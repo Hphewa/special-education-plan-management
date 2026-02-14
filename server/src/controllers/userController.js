@@ -1,0 +1,132 @@
+import bcrypt from "bcryptjs";
+import User from "../models/userModel.js";
+
+export const listUsers = async (req, res, next) => {
+  try {
+    const { q, role, isActive, page = 1, limit = 10 } = req.query;
+
+    const filter = {};
+    if (role) filter.role = role;
+    if (isActive !== undefined) filter.isActive = isActive === "true";
+    if (q) {
+      filter.$or = [
+        { fullName: { $regex: q, $options: "i" } },
+        { email: { $regex: q, $options: "i" } },
+      ];
+    }
+
+    const skip = (Number(page) - 1) * Number(limit);
+
+    const [items, total] = await Promise.all([
+      User.find(filter).select("-passwordHash").sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      User.countDocuments(filter),
+    ]);
+
+    res.json({
+      items,
+      page: Number(page),
+      limit: Number(limit),
+      total,
+      totalPages: Math.ceil(total / Number(limit)),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getUserById = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.params.id).select("-passwordHash");
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+    res.json(user);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createUser = async (req, res, next) => {
+  try {
+    const { fullName, email, password, role, phone } = req.body;
+
+    const exists = await User.findOne({ email });
+    if (exists) {
+      res.status(409);
+      throw new Error("Email already registered");
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(password, salt);
+
+    const user = await User.create({
+      fullName,
+      email,
+      passwordHash,
+      role,
+      phone: phone || "",
+    });
+
+    res.status(201).json({
+      id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      phone: user.phone,
+      isActive: user.isActive,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateUser = async (req, res, next) => {
+  try {
+    const { fullName, role, phone, isActive } = req.body;
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    if (fullName !== undefined) user.fullName = fullName;
+    if (role !== undefined) user.role = role;
+    if (phone !== undefined) user.phone = phone;
+    if (isActive !== undefined) user.isActive = isActive;
+
+    await user.save();
+
+    res.json({
+      id: user._id,
+      fullName: user.fullName,
+      email: user.email,
+      role: user.role,
+      phone: user.phone,
+      isActive: user.isActive,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const { newPassword } = req.body;
+
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    const salt = await bcrypt.genSalt(10);
+    user.passwordHash = await bcrypt.hash(newPassword, salt);
+    await user.save();
+
+    res.json({ message: "Password updated ✅" });
+  } catch (err) {
+    next(err);
+  }
+};
