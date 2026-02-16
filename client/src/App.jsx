@@ -1,35 +1,74 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from '/vite.svg'
-import './App.css'
+import { Routes, Route } from "react-router-dom";
+import ProtectedRoute from "./auth/ProtectedRoute";
 
-function App() {
-  const [count, setCount] = useState(0)
+import Login from "./pages/Login";
+import ForgotPassword from "./pages/ForgotPassword";
+import ResetPassword from "./pages/ResetPassword";
+import ChangePassword from "./pages/ChangePassword";
 
-  return (
-    <>
-      <div>
-        <a href="https://vite.dev" target="_blank">
-          <img src={viteLogo} className="logo" alt="Vite logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <h1>Vite + React</h1>
-      <div className="card">
-        <button onClick={() => setCount((count) => count + 1)}>
-          count is {count}
-        </button>
-        <p>
-          Edit <code>src/App.jsx</code> and save to test HMR
-        </p>
-      </div>
-      <p className="read-the-docs">
-        Click on the Vite and React logos to learn more
-      </p>
-    </>
-  )
+import AdminUsers from "./pages/AdminUsers";
+import AdminStudents from "./pages/AdminStudents";
+import TeacherStudents from "./pages/TeacherStudents";
+import ParentStudents from "./pages/ParentStudents";
+
+function Unauthorized() {
+  return <div className="p-8">Unauthorized</div>;
 }
 
-export default App
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<Login />} />
+      <Route path="/forgot-password" element={<ForgotPassword />} />
+      <Route path="/reset-password" element={<ResetPassword />} />
+      <Route path="/unauthorized" element={<Unauthorized />} />
+
+      <Route
+        path="/change-password"
+        element={
+          <ProtectedRoute roles={["ADMIN", "TEACHER", "PARENT"]}>
+            <ChangePassword />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/users"
+        element={
+          <ProtectedRoute roles={["ADMIN"]}>
+            <AdminUsers />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/admin/students"
+        element={
+          <ProtectedRoute roles={["ADMIN"]}>
+            <AdminStudents />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/teacher/students"
+        element={
+          <ProtectedRoute roles={["TEACHER"]}>
+            <TeacherStudents />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route
+        path="/parent/students"
+        element={
+          <ProtectedRoute roles={["PARENT"]}>
+            <ParentStudents />
+          </ProtectedRoute>
+        }
+      />
+
+      <Route path="*" element={<Login />} />
+    </Routes>
+  );
+}
