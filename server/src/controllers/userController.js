@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import User from "../models/userModel.js";
+import { generateUniqueUsername } from "../utils/username.js";
 
 export const listUsers = async (req, res, next) => {
   try {
@@ -57,10 +58,13 @@ export const createUser = async (req, res, next) => {
       throw new Error("Email already registered");
     }
 
+    const username = await generateUniqueUsername(role);
+
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
     const user = await User.create({
+      username,
       fullName,
       email,
       passwordHash,
@@ -70,6 +74,7 @@ export const createUser = async (req, res, next) => {
 
     res.status(201).json({
       id: user._id,
+      username: user.username,
       fullName: user.fullName,
       email: user.email,
       role: user.role,
