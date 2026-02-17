@@ -1,19 +1,30 @@
 import express from "express";
-import IEPPlan from "../models/iepPlanModel.js";
-import { protect } from "../middleware/authMiddleware.js";
-import { allowRoles } from "../middleware/roleMiddleware.js";
+import {
+  createIEPPlan,
+  getIEPPlans,
+  getIEPPlanById,
+  updateIEPPlan,
+  deleteIEPPlan,
+} from "../controllers/iepPlanController.js";
+
+import { protect, authorize } from "../middleware/authMiddleware.js";
 
 const router = express.Router();
 
-// create mock iep plan (Teacher only) for testing
-router.post("/mock", protect, allowRoles("TEACHER"), async (req, res, next) => {
-  try {
-    const { studentId, title } = req.body;
-    const plan = await IEPPlan.create({ studentId, title: title || "Mock IEP Plan" });
-    res.status(201).json(plan);
-  } catch (err) {
-    next(err);
-  }
-});
+// All routes require login
+router.use(protect);
+
+/**
+ * TEACHER only routes
+ */
+router.post("/", authorize("TEACHER"), createIEPPlan);
+router.get("/", authorize("TEACHER"), getIEPPlans);
+router.put("/:id", authorize("TEACHER"), updateIEPPlan);
+router.delete("/:id", authorize("TEACHER"), deleteIEPPlan);
+
+/**
+ * TEACHER + PARENT can view single plan
+ */
+router.get("/:id", authorize("TEACHER", "PARENT"), getIEPPlanById);
 
 export default router;
