@@ -9,6 +9,10 @@ import userRoutes from "./routes/userRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import studentRoutes from "./routes/studentRoutes.js";
 
+import iepPlanRoutes from "./routes/iepPlanRoutes.js";
+import activityRoutes from "./routes/activityRoutes.js";
+import studentActivityRoutes from "./routes/studentActivityRoutes.js";
+
 const app = express();
 
 app.use(helmet());
@@ -22,6 +26,11 @@ app.get("/", (req, res) => res.send("API running ✅"));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/students", studentRoutes);
+
+app.use("/api/ieps", iepPlanRoutes);
+
+app.use("/api/activities", activityRoutes);
+app.use("/api/student-activities", studentActivityRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

@@ -1,0 +1,189 @@
+import StudentActivity from "../models/studentActivityModel.js";
+import Activity from "../models/activityModel.js";
+import { successResponse } from "../utils/response.js";
+import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
+
+// POST /api/student-activities/assign-to-iep
+export const assignToIEP = async (req, res, next) => {
+  try {
+    const { iepId, studentId, activityId, dueDate } = req.body;
+
+    if (!iepId || !studentId || !activityId || !dueDate) {
+      return res.status(400).json({ message: "iepId, studentId, activityId, dueDate are required" });
+    }
+
+    // ensure activity exists
+    const activity = await Activity.findById(activityId);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    const record = await StudentActivity.create({
+      iepId,
+      studentId,
+      activityId,
+      dueDate,
+      assignedByTeacherId: req.user._id,
+      status: "ASSIGNED",
+    });
+
+    return successResponse(res, 201, "Assigned to IEP", record);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/student-activities/by-iep/:iepId
+export const getByIEP = async (req, res, next) => {
+  try {
+    const { iepId } = req.params;
+
+    const items = await StudentActivity.find({ iepId })
+      .populate("activityId")
+      .sort({ createdAt: -1 });
+
+    return successResponse(res, 200, "IEP activities fetched", items);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/student-activities/teacher/:teacherId?status=&studentId=
+export const getTeacherAssigned = async (req, res, next) => {
+  try {
+    const { status, studentId } = req.query;
+
+    const filter = { assignedByTeacherId: req.params.teacherId };
+    if (status) filter.status = status;
+    if (studentId) filter.studentId = studentId;
+
+    const items = await StudentActivity.find(filter).populate("activityId").sort({ createdAt: -1 });
+    return successResponse(res, 200, "Teacher assignments fetched", items);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/student-activities/parent/:parentId
+// NOTE: later you can enforce parent->child ownership. For now, just return by student's parent relation if you have it.
+export const getParentAssignments = async (req, res, next) => {
+  try {
+    // This depends on your Student model having parentId.
+    // We'll assume StudentActivity can be filtered by studentIds of that parent in your final implementation.
+    // For now, return empty guidance-friendly response (replace when you connect student-parent relation).
+    return successResponse(res, 200, "Use studentIds of this parent to filter assignments", []);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/student-activities/:id/tick-done
+export const tickDone = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    item.homeSupportTicked = true;
+    item.status = "COMPLETED";
+    await item.save();
+
+    return successResponse(res, 200, "Practice marked done", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/student-activities/:id/quiz-attempt
+export const submitQuizAttempt = async (req, res, next) => {
+  try {
+    const { answers } = req.body;
+
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    const activity = item.activityId;
+    if (!activity || activity.type !== "QUIZ") return res.status(400).json({ message: "Not a quiz activity" });
+
+    const questions = activity.quiz?.questions || [];
+    if (!Array.isArray(answers) || answers.length !== questions.length) {
+      return res.status(400).json({ message: "Answers length must match questions length" });
+    }
+
+    let score = 0;
+    questions.forEach((q, idx) => {
+      // single-answer marking (if you want multi-correct, handle arrays)
+      const correct = q.correctIndexes?.[0];
+      if (answers[idx] === correct) score += 1;
+    });
+
+    item.quizAttempt = { answers, score, attemptedAt: new Date() };
+    item.status = "COMPLETED";
+    await item.save();
+
+    return successResponse(res, 200, "Quiz submitted", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/student-activities/:id/submit (Upload Submission Activity)  + Cloudinary
+export const submitWork = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    const activity = item.activityId;
+    if (!activity || activity.type !== "UPLOAD") {
+      return res.status(400).json({ message: "This activity is not an upload submission activity" });
+    }
+
+    if (!req.file) return res.status(400).json({ message: "File is required" });
+
+    const folder = "special-education/submissions";
+    const result = await uploadBufferToCloudinary(req.file.buffer, folder, "auto");
+
+    item.submission = {
+      fileUrl: result.secure_url,
+      filePublicId: result.public_id,
+      note: req.body.note || "",
+      submittedAt: new Date(),
+    };
+
+    item.status = "SUBMITTED";
+    await item.save();
+
+    return successResponse(res, 200, "Submission uploaded", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/student-activities/:id/feedback
+export const giveFeedback = async (req, res, next) => {
+  try {
+    const { comment } = req.body;
+
+    const item = await StudentActivity.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    item.teacherFeedback = { comment: comment || "", markedAt: new Date() };
+    await item.save();
+
+    return successResponse(res, 200, "Feedback saved", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// PATCH /api/student-activities/:id/mark-complete
+export const markComplete = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    item.status = "COMPLETED";
+    await item.save();
+
+    return successResponse(res, 200, "Marked completed", item);
+  } catch (err) {
+    next(err);
+  }
+};
