@@ -13,6 +13,10 @@ import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 
+
+
+
+
 const app = express();
 
 app.use(helmet());
@@ -27,10 +31,13 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/students", studentRoutes);
 
-app.use("/api/ieps", iepPlanRoutes);
+app.use("/api/iep-plans", iepPlanRoutes);
+
 
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
+
+
 
 app.use(notFound);
 app.use(errorHandler);
