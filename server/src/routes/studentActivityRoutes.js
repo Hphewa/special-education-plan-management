@@ -38,4 +38,12 @@ router.post("/:id/submit", protect, allowRoles("PARENT"), uploadSingle, submitWo
 router.patch("/:id/feedback", protect, allowRoles("TEACHER"), giveFeedback);
 router.patch("/:id/mark-complete", protect, allowRoles("TEACHER"), markComplete);
 
+router.get(
+  "/parent/:parentId",
+  protect,
+  allowRoles("PARENT"),
+  getParentAssignments
+);
+
+
 export default router;

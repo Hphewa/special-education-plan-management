@@ -68,12 +68,56 @@ export const getTeacherAssigned = async (req, res, next) => {
 // GET /api/student-activities/parent/:parentId
 // NOTE: later you can enforce parent->child ownership. For now, just return by student's parent relation if you have it.
 //Parent should see assignments for their child(ren).
+
+
+// GET /api/student-activities/parent/:parentId?status=&iepId=&page=&limit=
 export const getParentAssignments = async (req, res, next) => {
   try {
-    // This depends on your Student model having parentId.
-    // We'll assume StudentActivity can be filtered by studentIds of that parent in your final implementation.
-    // For now, return empty guidance-friendly response (replace when you connect student-parent relation).
-    return successResponse(res, 200, "Use studentIds of this parent to filter assignments", []);
+    const { parentId } = req.params;
+    const { status, iepId, page = 1, limit = 20 } = req.query;
+
+    // 1) Find students belonging to this parent
+    const students = await Student.find({ "parentInfo.parentUser": parentId }).select("_id");
+
+    const studentIds = students.map((s) => s._id);
+
+    // if parent has no students
+    if (studentIds.length === 0) {
+      return successResponse(res, 200, "No students found for this parent", {
+        items: [],
+        total: 0,
+        page: Number(page),
+        limit: Number(limit),
+        pages: 0,
+      });
+    }
+
+    // 2) Build filter for StudentActivity
+    const filter = { studentId: { $in: studentIds } };
+    if (status) filter.status = status;
+    if (iepId) filter.iepId = iepId;
+
+    const skip = (Number(page) - 1) * Number(limit);
+
+    // 3) Fetch assignments + total count
+    const [items, total] = await Promise.all([
+      StudentActivity.find(filter)
+        .populate("activityId") // gives resources, quiz, title, etc.
+        .populate("studentId", "fullName studentCode") // optional: show student name
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
+
+      StudentActivity.countDocuments(filter),
+    ]);
+
+    return successResponse(res, 200, "Parent assignments fetched", {
+      items,
+      total,
+      page: Number(page),
+      limit: Number(limit),
+      pages: Math.ceil(total / Number(limit)),
+    });
   } catch (err) {
     next(err);
   }
