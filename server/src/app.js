@@ -8,6 +8,8 @@ import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 import studentRoutes from "./routes/studentRoutes.js";
+import meetingRoutes from "./routes/meetingRoutes.js";
+
 
 import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
@@ -30,6 +32,8 @@ app.get("/", (req, res) => res.send("API running ✅"));
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/students", studentRoutes);
+app.use("/api/meetings", meetingRoutes);
+
 
 app.use("/api/iep-plans", iepPlanRoutes);
 
