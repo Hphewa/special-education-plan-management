@@ -1,9 +1,10 @@
-import StudentActivity from "../models/studentActivityModel.js";
-import Activity from "../models/activityModel.js";
-import { successResponse } from "../utils/response.js";
-import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
+import StudentActivity from "../models/studentActivityModel.js"; // Connects to MongoDB collection StudentActivity.
+import Activity from "../models/activityModel.js"; // Connects to MongoDB collection Activity.
+import { successResponse } from "../utils/response.js"; // Helper to send consistent JSON output.
+import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js"; // Helper to upload file buffer to Cloudinary and get URL.
 
 // POST /api/student-activities/assign-to-iep
+// When teacher chooses an Activity and assigns it to a student in an IEP plan
 export const assignToIEP = async (req, res, next) => {
   try {
     const { iepId, studentId, activityId, dueDate } = req.body;
@@ -32,12 +33,13 @@ export const assignToIEP = async (req, res, next) => {
 };
 
 // GET /api/student-activities/by-iep/:iepId
+// Teacher/parent wants to see “all activities assigned under this IEP plan”.
 export const getByIEP = async (req, res, next) => {
   try {
     const { iepId } = req.params;
 
     const items = await StudentActivity.find({ iepId })
-      .populate("activityId")
+      .populate("activityId") //Populate replaces it with full object from Activity collection: "activityId": { "_id": "...", "title": "...", "type": "...", ... }
       .sort({ createdAt: -1 });
 
     return successResponse(res, 200, "IEP activities fetched", items);
@@ -47,6 +49,7 @@ export const getByIEP = async (req, res, next) => {
 };
 
 // GET /api/student-activities/teacher/:teacherId?status=&studentId=
+// Teacher wants to see activities they assigned:
 export const getTeacherAssigned = async (req, res, next) => {
   try {
     const { status, studentId } = req.query;
@@ -54,7 +57,7 @@ export const getTeacherAssigned = async (req, res, next) => {
     const filter = { assignedByTeacherId: req.params.teacherId };
     if (status) filter.status = status;
     if (studentId) filter.studentId = studentId;
-
+//Populate replaces it with full object from Activity collection: "activityId": { "_id": "...", "title": "...", "type": "...", ... }
     const items = await StudentActivity.find(filter).populate("activityId").sort({ createdAt: -1 });
     return successResponse(res, 200, "Teacher assignments fetched", items);
   } catch (err) {
@@ -64,6 +67,7 @@ export const getTeacherAssigned = async (req, res, next) => {
 
 // GET /api/student-activities/parent/:parentId
 // NOTE: later you can enforce parent->child ownership. For now, just return by student's parent relation if you have it.
+//Parent should see assignments for their child(ren).
 export const getParentAssignments = async (req, res, next) => {
   try {
     // This depends on your Student model having parentId.
@@ -75,7 +79,9 @@ export const getParentAssignments = async (req, res, next) => {
   }
 };
 
+
 // PATCH /api/student-activities/:id/tick-done
+// For PRACTICE type activities: parent/student just “tick done”.
 export const tickDone = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");

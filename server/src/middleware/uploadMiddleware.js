@@ -1,5 +1,5 @@
-import multer from "multer";
-import streamifier from "streamifier";
+import multer from "multer"; //Read an uploaded file from the request (from Postman / frontend) using multer , multer is a Node.js middleware
+import streamifier from "streamifier"; // Upload that file to Cloudinary using stream upload (because file is in memory as a buffer)
 import { getCloudinary } from "../config/cloudinary.js";
 
 // keep files in memory (buffer)
