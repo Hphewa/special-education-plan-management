@@ -261,6 +261,13 @@ export const updateIEPPlan = async (req, res, next) => {
 
     const updates = req.body;
 
+    if (updates.goals) {
+  updates.goals = updates.goals.map((g) => {
+    const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
+    return safeGoal;
+  });
+}
+
     // Validate teacher still assigned to the current student (or the new student if changing)
     const effectiveStudentId = updates.studentId || plan.studentId;
 

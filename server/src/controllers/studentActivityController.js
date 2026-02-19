@@ -3,6 +3,8 @@
 import mongoose from "mongoose";
 import StudentActivity from "../models/studentActivityModel.js";
 import Activity from "../models/activityModel.js";
+import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
+
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
 import { successResponse } from "../utils/response.js";
@@ -45,60 +47,41 @@ const ensureParentOwnsActivity = async (activityItem, parentUserId) => {
 // POST /api/student-activities/assign-to-iep
 export const assignToIEP = async (req, res, next) => {
   try {
-    const { iepId, studentId, activityId, dueDate } = req.body;
+   // inside assignToIEP
+const { iepId, studentId, activityId, dueDate, goalId } = req.body;
 
-    if (!iepId || !studentId || !activityId || !dueDate) {
-      return res.status(400).json({ message: "iepId, studentId, activityId, dueDate are required" });
-    }
+if (!iepId || !studentId || !activityId || !dueDate || !goalId) {
+  return res.status(400).json({ message: "iepId, studentId, activityId, dueDate, goalId are required" });
+}
 
-    if (!isValidObjectId(iepId) || !isValidObjectId(studentId) || !isValidObjectId(activityId)) {
-      return res.status(400).json({ message: "Invalid ids provided" });
-    }
+if (!isValidObjectId(goalId)) {
+  return res.status(400).json({ message: "Invalid goalId" });
+}
 
-    // Validate IEP exists and belongs to this teacher
-    const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId startDate endDate isActive planStatus");
-    if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+// fetch iep with goals
+const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId startDate endDate isActive goals");
+if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
-    if (String(iep.createdByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied: not your IEP plan" });
-    }
+if (String(iep.createdByTeacherId) !== String(req.user._id)) {
+  return res.status(403).json({ message: "Access denied: not your IEP plan" });
+}
 
-    // Ensure studentId matches IEP studentId
-    if (String(iep.studentId) !== String(studentId)) {
-      return res.status(400).json({ message: "studentId does not match this IEP plan" });
-    }
+// ensure goalId belongs to that IEP plan
+const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
+if (!goalExists) {
+  return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
+}
 
-    // Validate student is assigned to this teacher
-    const student = await Student.findById(studentId).select("assignedTeacher assignedTeacherId assignedTeacher teacherId");
-    if (!student) return res.status(404).json({ message: "Student not found" });
+const record = await StudentActivity.create({
+  iepId,
+  studentId,
+  activityId,
+  goalId,
+  dueDate,
+  assignedByTeacherId: req.user._id,
+  status: "ASSIGNED",
+});
 
-    if (!ensureStudentAssignedToTeacher(student, req.user._id)) {
-      return res.status(403).json({ message: "Access denied: student is not assigned to you" });
-    }
-
-    // Validate dueDate is inside IEP range
-    const d = new Date(dueDate);
-    if (isNaN(d.getTime())) return res.status(400).json({ message: "Invalid dueDate format" });
-
-    if (iep.startDate && d < new Date(iep.startDate)) {
-      return res.status(400).json({ message: "dueDate cannot be before IEP startDate" });
-    }
-    if (iep.endDate && d > new Date(iep.endDate)) {
-      return res.status(400).json({ message: "dueDate cannot be after IEP endDate" });
-    }
-
-    // Ensure activity exists
-    const activity = await Activity.findById(activityId);
-    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
-
-    const record = await StudentActivity.create({
-      iepId,
-      studentId,
-      activityId,
-      dueDate,
-      assignedByTeacherId: req.user._id,
-      status: "ASSIGNED",
-    });
 
     return successResponse(res, 201, "Assigned to IEP", record);
   } catch (err) {
@@ -236,7 +219,6 @@ export const tickDone = async (req, res, next) => {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
     if (!item) return res.status(404).json({ message: "StudentActivity not found" });
 
-    // Parent ownership check
     const own = await ensureParentOwnsActivity(item, req.user._id);
     if (!own.ok) return res.status(own.code).json({ message: own.message });
 
@@ -244,11 +226,28 @@ export const tickDone = async (req, res, next) => {
     item.status = "COMPLETED";
     await item.save();
 
+    // Apply goal progress once
+    if (!item.progressApplied) {
+      const delta = 1;
+
+      const result = await applyActivityProgressToGoal({
+        iepId: item.iepId,
+        goalId: item.goalId,
+        delta,
+      });
+
+      if (result.ok) {
+        item.progressApplied = true;
+        await item.save();
+      }
+    }
+
     return successResponse(res, 200, "Practice marked done", item);
   } catch (err) {
     next(err);
   }
 };
+
 
 // POST /api/student-activities/:id/quiz-attempt
 export const submitQuizAttempt = async (req, res, next) => {
@@ -281,6 +280,22 @@ export const submitQuizAttempt = async (req, res, next) => {
     item.quizAttempt = { answers, score, attemptedAt: new Date() };
     item.status = "COMPLETED";
     await item.save();
+
+    // Apply goal progress once (use quiz score)
+if (!item.progressApplied) {
+  const delta = score;
+
+  const result = await applyActivityProgressToGoal({
+    iepId: item.iepId,
+    goalId: item.goalId,
+    delta,
+  });
+
+  if (result.ok) {
+    item.progressApplied = true;
+    await item.save();
+  }
+}
 
     return successResponse(res, 200, "Quiz submitted", item);
   } catch (err) {
@@ -350,8 +365,25 @@ export const markComplete = async (req, res, next) => {
     item.status = "COMPLETED";
     await item.save();
 
+    // Apply goal progress once (teacher confirmation)
+    if (!item.progressApplied) {
+      const delta = 1;
+
+      const result = await applyActivityProgressToGoal({
+        iepId: item.iepId,
+        goalId: item.goalId,
+        delta,
+      });
+
+      if (result.ok) {
+        item.progressApplied = true;
+        await item.save();
+      }
+    }
+
     return successResponse(res, 200, "Marked completed", item);
   } catch (err) {
     next(err);
   }
 };
+
