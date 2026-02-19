@@ -10,15 +10,27 @@ const meetingSchema = new mongoose.Schema(
       required: true,
     },
 
+    // ✅ link IEP plans to review meeting per student
+    reviewLinks: {
+      type: [
+        {
+          studentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Student",
+            required: true,
+          },
+          iepPlanIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IEPPlan" }],
+        },
+      ],
+      default: [],
+    },
+
     objectives: { type: String, default: "" },
 
-    // who created/scheduled this meeting
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    // selected students
     students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
-    // automatically included parent user accounts (derived from selected students)
     parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
 
     startAt: { type: Date, required: true },
@@ -47,7 +59,6 @@ const meetingSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-// Helpful index for listing/searching
 meetingSchema.index({ title: "text", agendaNotes: "text" });
 meetingSchema.index({ startAt: 1 });
 meetingSchema.index({ parentUsers: 1 });

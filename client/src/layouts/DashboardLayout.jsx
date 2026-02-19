@@ -77,9 +77,9 @@ export default function DashboardLayout({ children }) {
                   My Child
                 </Link>
 
-                <Link className="block text-sm hover:text-blue-600" to="/meetings">
+                {/* <Link className="block text-sm hover:text-blue-600" to="/meetings">
                   Meetings
-                </Link>
+                </Link> */}
               </>
             )}
           </div>

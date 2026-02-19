@@ -11,23 +11,36 @@ import {
   updateMeeting,
   deleteMeeting,
   cancelMeeting,
+  getParentMeetingOverview, // ✅ ADD THIS
 } from "../controllers/meetingController.js";
 
 const router = express.Router();
-
 router.use(protect);
 
-// small helpers
+// helpers
 const isObjectId = (v) => mongoose.Types.ObjectId.isValid(String(v));
 
-const isZoomHost = (urlStr) => {
+const hostMatches = (host, allowedHosts) => {
+  const h = String(host || "").toLowerCase();
+  return allowedHosts.some((a) => h === a || h.endsWith(`.${a}`));
+};
+
+const validateLinkForPlatform = (platform, link) => {
+  if (!link) return true;
+  let u;
   try {
-    const u = new URL(urlStr);
-    const host = u.hostname.toLowerCase();
-    return host.endsWith("zoom.us") || host.endsWith("zoom.com");
+    u = new URL(link);
   } catch {
     return false;
   }
+
+  const host = u.hostname.toLowerCase();
+
+  if (platform === "ZOOM") return hostMatches(host, ["zoom.us", "zoom.com"]);
+  if (platform === "GOOGLE_MEET") return hostMatches(host, ["meet.google.com"]);
+  if (platform === "TEAMS") return hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"]);
+
+  return true;
 };
 
 // LIST (Admin/Teacher/Parent)
@@ -40,22 +53,19 @@ router.post(
   [
     body("title").notEmpty().withMessage("Meeting title required"),
 
-    // keep same allowed list (role restriction is enforced in controller)
+    // keep 4 meeting types here because BOTH roles use different subsets.
+    // role restriction is enforced in controller.
     body("meetingType")
       .isIn(["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"])
       .withMessage("Invalid meeting type"),
 
-    // ✅ FIX: allow ["ALL"] OR array of ObjectIds
+    // ✅ allow ["ALL"] OR array of ObjectIds
     body("students")
       .isArray({ min: 1 })
       .withMessage("Students array required")
       .custom((arr) => {
         if (!Array.isArray(arr) || arr.length === 0) return false;
-
-        // allow exactly ["ALL"]
         if (arr.length === 1 && String(arr[0]).toUpperCase() === "ALL") return true;
-
-        // otherwise must all be ObjectIds
         return arr.every((id) => isObjectId(id));
       })
       .withMessage("Students must be ['ALL'] or an array of valid student IDs"),
@@ -67,27 +77,26 @@ router.post(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
-    // optional but must be URL
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
       .withMessage("meetingLink must be a valid URL")
-      // ✅ FIX: if platform=ZOOM, must be zoom.us or zoom.com
-      .custom((link, { req }) => {
-        if (!link) return true;
-        if (req.body.platform === "ZOOM") return isZoomHost(link);
-        return true;
-      })
-      .withMessage("When platform is ZOOM, link must be zoom.us or zoom.com"),
+      .custom((link, { req }) => validateLinkForPlatform(req.body.platform, link))
+      .withMessage("Meeting link domain does not match selected platform"),
 
     body("reminderOption")
       .optional()
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
+
+    // reviewLinks is optional; controller enforces rules only when meetingType=REVIEW
+    body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
   ],
   validate,
   createMeeting
 );
+// ✅ PARENT overview (parent + children + meetings)
+router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
 // GET ONE
 router.get("/:id", allowRoles("ADMIN", "TEACHER", "PARENT"), getMeetingById);
@@ -107,25 +116,19 @@ router.put(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
+    // For update: we only check URL format here.
+    // Domain/platform correctness is enforced in controller using final (new/old) values.
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
-      .withMessage("meetingLink must be a valid URL")
-      .custom((link, { req }) => {
-        if (!link) return true;
-
-        // platform might be updated OR existing platform stays same
-        const platform = req.body.platform; // if omitted, controller/model uses old platform
-        if (platform === "ZOOM") return isZoomHost(link);
-
-        return true;
-      })
-      .withMessage("When platform is ZOOM, link must be zoom.us or zoom.com"),
+      .withMessage("meetingLink must be a valid URL"),
 
     body("reminderOption")
       .optional()
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
+
+    body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
   ],
   validate,
   updateMeeting
