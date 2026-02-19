@@ -29,8 +29,12 @@ router.put(
   "/change-password",
   protect,
   [
-    body("currentPassword").notEmpty().withMessage("Current password required"),
-    body("newPassword").isLength({ min: 6 }).withMessage("New password min 6 characters"),
+    body("currentPassword")
+      .notEmpty()
+      .withMessage("Current password required"),
+    body("newPassword")
+      .isLength({ min: 6 })
+      .withMessage("New password min 6 characters"),
   ],
   validate,
   changeMyPassword
@@ -50,7 +54,9 @@ router.post(
   [
     body("email").isEmail().withMessage("Valid email required"),
     body("token").notEmpty().withMessage("Token required"),
-    body("newPassword").isLength({ min: 6 }).withMessage("New password min 6 characters"),
+    body("newPassword")
+      .isLength({ min: 6 })
+      .withMessage("New password min 6 characters"),
   ],
   validate,
   resetPassword

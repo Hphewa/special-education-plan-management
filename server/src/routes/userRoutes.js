@@ -25,8 +25,12 @@ router.post(
   [
     body("fullName").notEmpty().withMessage("Full name required"),
     body("email").isEmail().withMessage("Valid email required"),
-    body("password").isLength({ min: 6 }).withMessage("Password min 6 characters"),
-    body("role").isIn(["ADMIN", "TEACHER", "PARENT"]).withMessage("Invalid role"),
+    body("password")
+      .isLength({ min: 6 })
+      .withMessage("Password min 6 characters"),
+    body("role")
+      .isIn(["ADMIN", "TEACHER", "PARENT"])
+      .withMessage("Invalid role"),
   ],
   validate,
   createUser
@@ -35,8 +39,14 @@ router.post(
 router.put(
   "/:id",
   [
-    body("role").optional().isIn(["ADMIN", "TEACHER", "PARENT"]).withMessage("Invalid role"),
-    body("isActive").optional().isBoolean().withMessage("isActive must be boolean"),
+    body("role")
+      .optional()
+      .isIn(["ADMIN", "TEACHER", "PARENT"])
+      .withMessage("Invalid role"),
+    body("isActive")
+      .optional()
+      .isBoolean()
+      .withMessage("isActive must be boolean"),
   ],
   validate,
   updateUser
@@ -44,7 +54,11 @@ router.put(
 
 router.put(
   "/:id/reset-password",
-  [body("newPassword").isLength({ min: 6 }).withMessage("Password min 6 characters")],
+  [
+    body("newPassword")
+      .isLength({ min: 6 })
+      .withMessage("Password min 6 characters"),
+  ],
   validate,
   resetPassword
 );

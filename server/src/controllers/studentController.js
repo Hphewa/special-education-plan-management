@@ -33,7 +33,9 @@ export const listStudentsAdmin = async (req, res, next) => {
 // TEACHER: list only assigned students
 export const listStudentsForTeacher = async (req, res, next) => {
   try {
-    const students = await Student.find({ assignedTeacher: req.user._id })
+    const students = await Student.find({
+      assignedTeacher: req.user._id,
+    })
       .populate("assignedTeacher", "fullName email username")
       .populate("parentInfo.parentUser", "fullName email username phone");
 
@@ -46,7 +48,9 @@ export const listStudentsForTeacher = async (req, res, next) => {
 // PARENT: list only their child(ren)
 export const listStudentsForParent = async (req, res, next) => {
   try {
-    const students = await Student.find({ "parentInfo.parentUser": req.user._id })
+    const students = await Student.find({
+      "parentInfo.parentUser": req.user._id,
+    })
       .populate("assignedTeacher", "fullName email username")
       .populate("parentInfo.parentUser", "fullName email username phone");
 
@@ -70,8 +74,12 @@ export const getStudentById = async (req, res, next) => {
 
     // Access check
     const isAdmin = req.user.role === "ADMIN";
-    const isTeacher = req.user.role === "TEACHER" && student.assignedTeacher._id.equals(req.user._id);
-    const isParent = req.user.role === "PARENT" && student.parentInfo.parentUser._id.equals(req.user._id);
+    const isTeacher =
+      req.user.role === "TEACHER" &&
+      student.assignedTeacher._id.equals(req.user._id);
+    const isParent =
+      req.user.role === "PARENT" &&
+      student.parentInfo.parentUser._id.equals(req.user._id);
 
     if (!isAdmin && !isTeacher && !isParent) {
       res.status(403);
@@ -87,11 +95,17 @@ export const getStudentById = async (req, res, next) => {
 // ADMIN: update
 export const updateStudent = async (req, res, next) => {
   try {
-    const updated = await Student.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updated = await Student.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true }
+    );
+
     if (!updated) {
       res.status(404);
       throw new Error("Student not found");
     }
+
     res.json(updated);
   } catch (err) {
     next(err);
@@ -102,10 +116,12 @@ export const updateStudent = async (req, res, next) => {
 export const deleteStudent = async (req, res, next) => {
   try {
     const deleted = await Student.findByIdAndDelete(req.params.id);
+
     if (!deleted) {
       res.status(404);
       throw new Error("Student not found");
     }
+
     res.json({ message: "Student deleted ✅" });
   } catch (err) {
     next(err);
