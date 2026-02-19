@@ -1,3 +1,5 @@
+// iepPlanRoutes.js
+
 import express from "express";
 import {
   createIEPPlan,
@@ -8,23 +10,49 @@ import {
 } from "../controllers/iepPlanController.js";
 
 import { protect, authorize } from "../middleware/authMiddleware.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 
 const router = express.Router();
 
-// All routes require login
 router.use(protect);
 
-/**
- * TEACHER only routes
- */
-router.post("/", authorize("TEACHER"), createIEPPlan);
-router.get("/", authorize("TEACHER"), getIEPPlans);
-router.put("/:id", authorize("TEACHER"), updateIEPPlan);
-router.delete("/:id", authorize("TEACHER"), deleteIEPPlan);
+// Teacher create
+router.post(
+  "/",
+  authorize("TEACHER"),
+  validateObjectId("studentId", "body"),
+  createIEPPlan
+);
 
-/**
- * TEACHER + PARENT can view single plan
- */
-router.get("/:id", authorize("TEACHER", "PARENT"), getIEPPlanById);
+// Teacher + Admin list
+router.get(
+  "/",
+  authorize("TEACHER", "ADMIN"),
+  getIEPPlans
+);
+
+// Teacher + Parent + Admin view single
+router.get(
+  "/:id",
+  authorize("TEACHER", "PARENT", "ADMIN"),
+  validateObjectId("id", "params"),
+  getIEPPlanById
+);
+
+// Teacher update
+router.put(
+  "/:id",
+  authorize("TEACHER"),
+  validateObjectId("id", "params"),
+  updateIEPPlan
+);
+
+// Teacher delete
+router.delete(
+  "/:id",
+  authorize("TEACHER"),
+  validateObjectId("id", "params"),
+  deleteIEPPlan
+);
 
 export default router;
