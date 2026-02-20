@@ -362,7 +362,7 @@ export const getMeetingById = async (req, res, next) => {
   }
 };
 
-// ------------------------
+/// ------------------------
 // UPDATE (ADMIN/TEACHER)
 // ------------------------
 export const updateMeeting = async (req, res, next) => {
@@ -407,6 +407,31 @@ export const updateMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
+    // ✅ NEW: block past startAt on update (only if dates changed)
+    // Reason: Admin/Teacher should not set meeting startAt in the past.
+    const finalStart = new Date(req.body.startAt ?? meeting.startAt);
+    const finalEnd = new Date(req.body.endAt ?? meeting.endAt);
+    const now = new Date();
+
+    if (("startAt" in req.body) || ("endAt" in req.body)) {
+      if (isNaN(finalStart.getTime()) || isNaN(finalEnd.getTime())) {
+        res.status(400);
+        throw new Error("Invalid startAt or endAt date");
+      }
+
+      if (finalStart < now) {
+        res.status(400);
+        throw new Error("startAt cannot be in the past");
+      }
+
+      // (endAt > startAt is already enforced by validateTimeRange above,
+      // but we keep this rule here too because you requested this exact validation)
+      if (finalEnd <= finalStart) {
+        res.status(400);
+        throw new Error("endAt must be after startAt");
+      }
+    }
+
     // ✅ validate final platform/link
     try {
       validateMeetingLinkByPlatform(newPlatform, newLink || "");
@@ -430,6 +455,17 @@ export const updateMeeting = async (req, res, next) => {
     updatable.forEach((k) => {
       if (req.body[k] !== undefined) meeting[k] = req.body[k];
     });
+
+    // ✅ NEW: reset reminder flags when schedule/reminder option changes
+    // Reason: If you change startAt OR reminderOption, the old reminder becomes invalid.
+    // Without resetting, cron job won't send the new reminder because reminderSent is already true.
+    const shouldResetReminder =
+      ("startAt" in req.body) || ("reminderOption" in req.body);
+
+    if (shouldResetReminder) {
+      meeting.reminderSent = false;
+      meeting.reminderSentAt = null;
+    }
 
     // ✅ reviewLinks handling
     if (req.body.reviewLinks && newMeetingType === "REVIEW") {

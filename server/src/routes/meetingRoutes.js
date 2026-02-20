@@ -1,3 +1,4 @@
+// server/src/routes/meetingRoutes.js
 import express from "express";
 import { body } from "express-validator";
 import mongoose from "mongoose";
@@ -27,6 +28,7 @@ const hostMatches = (host, allowedHosts) => {
 
 const validateLinkForPlatform = (platform, link) => {
   if (!link) return true;
+
   let u;
   try {
     u = new URL(link);
@@ -38,7 +40,8 @@ const validateLinkForPlatform = (platform, link) => {
 
   if (platform === "ZOOM") return hostMatches(host, ["zoom.us", "zoom.com"]);
   if (platform === "GOOGLE_MEET") return hostMatches(host, ["meet.google.com"]);
-  if (platform === "TEAMS") return hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"]);
+  if (platform === "TEAMS")
+    return hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"]);
 
   return true;
 };
@@ -46,12 +49,22 @@ const validateLinkForPlatform = (platform, link) => {
 // LIST (Admin/Teacher/Parent)
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
+// ✅ PARENT overview (parent + children + meetings)
+router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
+
 // CREATE (Admin/Teacher)
 router.post(
   "/",
   allowRoles("ADMIN", "TEACHER"),
   [
-    body("title").notEmpty().withMessage("Meeting title required"),
+    // ✅ NEW: title trim + first letter must be capital
+    // Reason: Admin/Teacher requirement - meeting title must start with a capital letter
+    body("title")
+      .trim()
+      .notEmpty()
+      .withMessage("Meeting title required")
+      .matches(/^[A-Z]/)
+      .withMessage("Meeting title must start with a capital letter"),
 
     // keep 4 meeting types here because BOTH roles use different subsets.
     // role restriction is enforced in controller.
@@ -70,8 +83,19 @@ router.post(
       })
       .withMessage("Students must be ['ALL'] or an array of valid student IDs"),
 
-    body("startAt").notEmpty().withMessage("startAt required (ISO date)"),
-    body("endAt").notEmpty().withMessage("endAt required (ISO date)"),
+    // ✅ NEW: ISO date format validation
+    // Reason: prevent invalid date strings reaching controller/db
+    body("startAt")
+      .notEmpty()
+      .withMessage("startAt required (ISO date)")
+      .isISO8601()
+      .withMessage("startAt must be a valid ISO date"),
+
+    body("endAt")
+      .notEmpty()
+      .withMessage("endAt required (ISO date)")
+      .isISO8601()
+      .withMessage("endAt must be a valid ISO date"),
 
     body("platform")
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
@@ -89,14 +113,24 @@ router.post(
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
 
+    // ✅ NEW (safe): text length limits (does not change business logic)
+    // Reason: avoid extremely large payloads
+    body("agendaNotes")
+      .optional()
+      .isLength({ max: 1000 })
+      .withMessage("agendaNotes too long (max 1000)"),
+
+    body("objectives")
+      .optional()
+      .isLength({ max: 500 })
+      .withMessage("objectives too long (max 500)"),
+
     // reviewLinks is optional; controller enforces rules only when meetingType=REVIEW
     body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
   ],
   validate,
   createMeeting
 );
-// ✅ PARENT overview (parent + children + meetings)
-router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
 // GET ONE
 router.get("/:id", allowRoles("ADMIN", "TEACHER", "PARENT"), getMeetingById);
@@ -106,6 +140,16 @@ router.put(
   "/:id",
   allowRoles("ADMIN", "TEACHER"),
   [
+    // ✅ NEW: optional title validation (capital first letter)
+    // Reason: same title rule applies during updates too
+    body("title")
+      .optional()
+      .trim()
+      .notEmpty()
+      .withMessage("Meeting title cannot be empty")
+      .matches(/^[A-Z]/)
+      .withMessage("Meeting title must start with a capital letter"),
+
     body("meetingType")
       .optional()
       .isIn(["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"])
@@ -115,6 +159,18 @@ router.put(
       .optional()
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
+
+    // ✅ NEW: ISO date format validation (optional)
+    // Reason: prevent invalid date strings reaching controller/db
+    body("startAt")
+      .optional()
+      .isISO8601()
+      .withMessage("startAt must be a valid ISO date"),
+
+    body("endAt")
+      .optional()
+      .isISO8601()
+      .withMessage("endAt must be a valid ISO date"),
 
     // For update: we only check URL format here.
     // Domain/platform correctness is enforced in controller using final (new/old) values.
@@ -127,6 +183,17 @@ router.put(
       .optional()
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
+
+    // ✅ NEW (safe): text length limits
+    body("agendaNotes")
+      .optional()
+      .isLength({ max: 1000 })
+      .withMessage("agendaNotes too long (max 1000)"),
+
+    body("objectives")
+      .optional()
+      .isLength({ max: 500 })
+      .withMessage("objectives too long (max 500)"),
 
     body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
   ],

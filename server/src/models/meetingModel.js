@@ -27,16 +27,28 @@ const meetingSchema = new mongoose.Schema(
 
     objectives: { type: String, default: "" },
 
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
 
-    students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
+    students: [
+      { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
+    ],
 
-    parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
+    parentUsers: [
+      { type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] },
+    ],
 
     startAt: { type: Date, required: true },
     endAt: { type: Date, required: true },
 
-    platform: { type: String, enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"], required: true },
+    platform: {
+      type: String,
+      enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"],
+      required: true,
+    },
     meetingLink: { type: String, default: "" },
 
     agendaNotes: { type: String, default: "" },
@@ -55,6 +67,14 @@ const meetingSchema = new mongoose.Schema(
       enum: ["NONE", "BEFORE_24H", "BEFORE_1H"],
       default: "NONE",
     },
+
+    // ✅ NEW: Track whether the reminder email was already sent
+    // Reason: the cron job must avoid sending the same reminder multiple times.
+    reminderSent: { type: Boolean, default: false },
+
+    // ✅ NEW: Save when the reminder was sent
+    // Reason: helps debugging + audit (you can check exact time email was triggered).
+    reminderSentAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
