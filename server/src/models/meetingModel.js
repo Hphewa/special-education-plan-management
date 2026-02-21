@@ -6,11 +6,17 @@ const meetingSchema = new mongoose.Schema(
 
     meetingType: {
       type: String,
-      enum: ["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"],
+      enum: [
+        "PARENT_MEETING",     // ADMIN only
+        "REVIEW",             // TEACHER
+        "ONLINE_TEACHING",    // TEACHER
+        "THERAPY_SESSION",    // TEACHER
+        "PARENT_CONSULTATION" // TEACHER
+      ],
       required: true,
     },
 
-    // ✅ link IEP plans to review meeting per student
+    // Link IEP plans to review meeting per student
     reviewLinks: {
       type: [
         {
@@ -27,19 +33,12 @@ const meetingSchema = new mongoose.Schema(
 
     objectives: { type: String, default: "" },
 
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    students: [
-      { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
-    ],
+    // Always store real student ObjectIds here (even if request was ["ALL"])
+    students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
-    parentUsers: [
-      { type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] },
-    ],
+    parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
 
     startAt: { type: Date, required: true },
     endAt: { type: Date, required: true },
@@ -68,12 +67,7 @@ const meetingSchema = new mongoose.Schema(
       default: "NONE",
     },
 
-    // ✅ NEW: Track whether the reminder email was already sent
-    // Reason: the cron job must avoid sending the same reminder multiple times.
     reminderSent: { type: Boolean, default: false },
-
-    // ✅ NEW: Save when the reminder was sent
-    // Reason: helps debugging + audit (you can check exact time email was triggered).
     reminderSentAt: { type: Date, default: null },
   },
   { timestamps: true }

@@ -1,4 +1,3 @@
-// server/src/routes/meetingRoutes.js
 import express from "express";
 import { body } from "express-validator";
 import mongoose from "mongoose";
@@ -12,7 +11,7 @@ import {
   updateMeeting,
   deleteMeeting,
   cancelMeeting,
-  getParentMeetingOverview, // ✅ ADD THIS
+  getParentMeetingOverview,
 } from "../controllers/meetingController.js";
 
 const router = express.Router();
@@ -49,7 +48,7 @@ const validateLinkForPlatform = (platform, link) => {
 // LIST (Admin/Teacher/Parent)
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
-// ✅ PARENT overview (parent + children + meetings)
+// PARENT overview (optional API)
 router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
 // CREATE (Admin/Teacher)
@@ -57,34 +56,36 @@ router.post(
   "/",
   allowRoles("ADMIN", "TEACHER"),
   [
-    // ✅ NEW: title trim + first letter must be capital
-    // Reason: Admin/Teacher requirement - meeting title must start with a capital letter
-    body("title")
-      .trim()
-      .notEmpty()
-      .withMessage("Meeting title required")
-      .matches(/^[A-Z]/)
-      .withMessage("Meeting title must start with a capital letter"),
+    body("title").trim().notEmpty().withMessage("Meeting title required"),
 
-    // keep 4 meeting types here because BOTH roles use different subsets.
-    // role restriction is enforced in controller.
     body("meetingType")
-      .isIn(["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"])
+      .isIn([
+        "PARENT_MEETING",
+        "REVIEW",
+        "ONLINE_TEACHING",
+        "THERAPY_SESSION",
+        "PARENT_CONSULTATION",
+      ])
       .withMessage("Invalid meeting type"),
 
-    // ✅ allow ["ALL"] OR array of ObjectIds
+    // ✅ ADMIN must be ONLY ["ALL"] ; TEACHER must be only ObjectIds
     body("students")
       .isArray({ min: 1 })
       .withMessage("Students array required")
-      .custom((arr) => {
+      .custom((arr, { req }) => {
         if (!Array.isArray(arr) || arr.length === 0) return false;
-        if (arr.length === 1 && String(arr[0]).toUpperCase() === "ALL") return true;
-        return arr.every((id) => isObjectId(id));
-      })
-      .withMessage("Students must be ['ALL'] or an array of valid student IDs"),
 
-    // ✅ NEW: ISO date format validation
-    // Reason: prevent invalid date strings reaching controller/db
+        const isAll = arr.length === 1 && String(arr[0]).toUpperCase() === "ALL";
+
+        if (req.user?.role === "ADMIN") return isAll;
+        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id));
+
+        return false;
+      })
+      .withMessage(
+        "ADMIN must send students as ['ALL']. TEACHER must send an array of valid student IDs."
+      ),
+
     body("startAt")
       .notEmpty()
       .withMessage("startAt required (ISO date)")
@@ -113,8 +114,6 @@ router.post(
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
 
-    // ✅ NEW (safe): text length limits (does not change business logic)
-    // Reason: avoid extremely large payloads
     body("agendaNotes")
       .optional()
       .isLength({ max: 1000 })
@@ -125,7 +124,6 @@ router.post(
       .isLength({ max: 500 })
       .withMessage("objectives too long (max 500)"),
 
-    // reviewLinks is optional; controller enforces rules only when meetingType=REVIEW
     body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
   ],
   validate,
@@ -140,19 +138,15 @@ router.put(
   "/:id",
   allowRoles("ADMIN", "TEACHER"),
   [
-    // ✅ NEW: optional title validation (capital first letter)
-    // Reason: same title rule applies during updates too
-    body("title")
-      .optional()
-      .trim()
-      .notEmpty()
-      .withMessage("Meeting title cannot be empty")
-      .matches(/^[A-Z]/)
-      .withMessage("Meeting title must start with a capital letter"),
-
     body("meetingType")
       .optional()
-      .isIn(["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"])
+      .isIn([
+        "PARENT_MEETING",
+        "REVIEW",
+        "ONLINE_TEACHING",
+        "THERAPY_SESSION",
+        "PARENT_CONSULTATION",
+      ])
       .withMessage("Invalid meeting type"),
 
     body("platform")
@@ -160,20 +154,9 @@ router.put(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
-    // ✅ NEW: ISO date format validation (optional)
-    // Reason: prevent invalid date strings reaching controller/db
-    body("startAt")
-      .optional()
-      .isISO8601()
-      .withMessage("startAt must be a valid ISO date"),
+    body("startAt").optional().isISO8601().withMessage("startAt must be a valid ISO date"),
+    body("endAt").optional().isISO8601().withMessage("endAt must be a valid ISO date"),
 
-    body("endAt")
-      .optional()
-      .isISO8601()
-      .withMessage("endAt must be a valid ISO date"),
-
-    // For update: we only check URL format here.
-    // Domain/platform correctness is enforced in controller using final (new/old) values.
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
@@ -184,7 +167,6 @@ router.put(
       .isIn(["NONE", "BEFORE_24H", "BEFORE_1H"])
       .withMessage("Invalid reminder option"),
 
-    // ✅ NEW (safe): text length limits
     body("agendaNotes")
       .optional()
       .isLength({ max: 1000 })
@@ -201,7 +183,7 @@ router.put(
   updateMeeting
 );
 
-// CANCEL (Admin/Teacher)
+// CANCEL
 router.patch(
   "/:id/cancel",
   allowRoles("ADMIN", "TEACHER"),
@@ -210,7 +192,7 @@ router.patch(
   cancelMeeting
 );
 
-// DELETE (Admin/Teacher)
-router.delete("/:id", allowRoles("ADMIN", "TEACHER"), deleteMeeting);
+// DELETE (ADMIN only)
+router.delete("/:id", allowRoles("ADMIN"), deleteMeeting);
 
 export default router;

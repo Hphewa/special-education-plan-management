@@ -2,9 +2,7 @@ import Meeting from "../models/meetingModel.js";
 import Student from "../models/studentModel.js";
 import IEPPlan from "../models/iepPlanModel.js";
 
-// ------------------------
-// Platform link validation
-// ------------------------
+// Platform validation
 const isValidHttpUrl = (value) => {
   try {
     const u = new URL(value);
@@ -20,7 +18,7 @@ const hostMatches = (host, allowedHosts) => {
 };
 
 const validateMeetingLinkByPlatform = (platform, link) => {
-  if (!link) return; // allow empty
+  if (!link) return;
 
   if (!isValidHttpUrl(link)) {
     throw new Error("Meeting link must be a valid URL (https://...)");
@@ -29,28 +27,23 @@ const validateMeetingLinkByPlatform = (platform, link) => {
   const u = new URL(link);
   const host = u.hostname.toLowerCase();
 
-  if (platform === "ZOOM") {
-    if (!hostMatches(host, ["zoom.us", "zoom.com"])) {
-      throw new Error("For Zoom platform, link must be from zoom.us or zoom.com");
-    }
+  if (platform === "ZOOM" && !hostMatches(host, ["zoom.us", "zoom.com"])) {
+    throw new Error("For Zoom platform, link must be from zoom.us or zoom.com");
   }
 
-  if (platform === "GOOGLE_MEET") {
-    if (!hostMatches(host, ["meet.google.com"])) {
-      throw new Error("For Google Meet platform, link must be from meet.google.com");
-    }
+  if (platform === "GOOGLE_MEET" && !hostMatches(host, ["meet.google.com"])) {
+    throw new Error("For Google Meet platform, link must be from meet.google.com");
   }
 
-  if (platform === "TEAMS") {
-    if (!hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"])) {
-      throw new Error("For Teams platform, link must be from teams.microsoft.com");
-    }
+  if (
+    platform === "TEAMS" &&
+    !hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"])
+  ) {
+    throw new Error("For Teams platform, link must be from teams.microsoft.com");
   }
 };
 
-// ------------------------
 // Time validation
-// ------------------------
 const validateTimeRange = (startAt, endAt) => {
   const s = new Date(startAt);
   const e = new Date(endAt);
@@ -63,26 +56,27 @@ const validateTimeRange = (startAt, endAt) => {
   }
 };
 
-// ------------------------
 // Meeting type rules by role
-// ------------------------
 const validateMeetingTypeByRole = (role, meetingType) => {
   if (role === "ADMIN") {
-    if (!["THERAPY", "PARENT_CONSULTATION"].includes(meetingType)) {
-      throw new Error("Admin can create/update only Therapy or Parent Consultation");
+    if (meetingType !== "PARENT_MEETING") {
+      throw new Error("ADMIN can create/update only PARENT_MEETING");
     }
   }
 
   if (role === "TEACHER") {
-    if (!["REVIEW", "ONLINE_TEACHING"].includes(meetingType)) {
-      throw new Error("Teacher can create/update only Review or Online Teaching");
+    if (
+      !["REVIEW", "ONLINE_TEACHING", "THERAPY_SESSION", "PARENT_CONSULTATION"].includes(
+        meetingType
+      )
+    ) {
+      throw new Error(
+        "TEACHER can create/update only REVIEW, ONLINE_TEACHING, THERAPY_SESSION, PARENT_CONSULTATION"
+      );
     }
   }
 };
 
-// ------------------------
-// helper: compute list category status
-// ------------------------
 const computeListStatus = (meeting) => {
   if (meeting.status === "CANCELLED") return "CANCELLED";
   const now = new Date();
@@ -97,6 +91,7 @@ const canAccessMeeting = async (reqUser, meeting) => {
   }
 
   if (reqUser.role === "TEACHER") {
+    // teacher can see meetings they created OR meetings containing their assigned students
     if (meeting.createdBy.equals(reqUser._id)) return true;
 
     const count = await Student.countDocuments({
@@ -109,9 +104,7 @@ const canAccessMeeting = async (reqUser, meeting) => {
   return false;
 };
 
-// ------------------------
-// CREATE (ADMIN/TEACHER)
-// ------------------------
+// CREATE
 export const createMeeting = async (req, res, next) => {
   try {
     const {
@@ -127,7 +120,7 @@ export const createMeeting = async (req, res, next) => {
       reminderOption,
     } = req.body;
 
-    // ✅ meetingType restriction by role
+    // meetingType restriction by role
     try {
       validateMeetingTypeByRole(req.user.role, meetingType);
     } catch (e) {
@@ -135,7 +128,7 @@ export const createMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
-    // ✅ validate time
+    // validate time
     try {
       validateTimeRange(startAt, endAt);
     } catch (e) {
@@ -143,7 +136,7 @@ export const createMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
-    // ✅ validate platform + meetingLink domain
+    // validate meetingLink domain based on platform
     try {
       validateMeetingLinkByPlatform(platform, meetingLink || "");
     } catch (e) {
@@ -151,11 +144,17 @@ export const createMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
-    // ✅ FIX: handle ["ALL"] BEFORE any _id $in query
+    // detect ["ALL"]
     const isAll =
       Array.isArray(students) &&
       students.length === 1 &&
       String(students[0]).toUpperCase() === "ALL";
+
+    // ✅ ADMIN must be ALL only
+    if (req.user.role === "ADMIN" && !isAll) {
+      res.status(400);
+      throw new Error("Admin must create meetings only for ALL students (students: ['ALL'])");
+    }
 
     let studentDocs = [];
 
@@ -166,19 +165,13 @@ export const createMeeting = async (req, res, next) => {
       }
       studentDocs = await Student.find();
     } else {
-      if (!Array.isArray(students) || students.length === 0) {
-        res.status(400);
-        throw new Error("Students array required");
-      }
-
+      // Teacher: only assigned students
       if (req.user.role === "TEACHER") {
-        // teacher can only choose assigned students
         studentDocs = await Student.find({
           _id: { $in: students },
           assignedTeacher: req.user._id,
         });
       } else {
-        // admin can pick any explicit student ids (but in your UI admin uses ALL)
         studentDocs = await Student.find({ _id: { $in: students } });
       }
     }
@@ -188,7 +181,7 @@ export const createMeeting = async (req, res, next) => {
       throw new Error("No valid students selected");
     }
 
-    // auto include parents for selected students
+    // auto include parents
     const parentUserIds = [
       ...new Set(
         studentDocs
@@ -197,7 +190,7 @@ export const createMeeting = async (req, res, next) => {
       ),
     ];
 
-    // ✅ REVIEW meeting: validate reviewLinks (teacher plans only)
+    // REVIEW meeting: reviewLinks validation
     let reviewLinks = [];
     if (meetingType === "REVIEW") {
       const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
@@ -216,7 +209,7 @@ export const createMeeting = async (req, res, next) => {
 
         const planIds = Array.isArray(link.iepPlanIds) ? link.iepPlanIds : [];
 
-        // teacher restriction: only their plans for that student
+        // teacher can only link their own plans for that student
         if (req.user.role === "TEACHER" && planIds.length > 0) {
           const count = await IEPPlan.countDocuments({
             _id: { $in: planIds },
@@ -242,6 +235,7 @@ export const createMeeting = async (req, res, next) => {
       meetingType,
       objectives: objectives || "",
       createdBy: req.user._id,
+      // store actual student IDs (even if request was ["ALL"])
       students: studentDocs.map((s) => s._id),
       parentUsers: parentUserIds,
       startAt,
@@ -263,9 +257,7 @@ export const createMeeting = async (req, res, next) => {
   }
 };
 
-// ------------------------
 // LIST
-// ------------------------
 export const listMeetings = async (req, res, next) => {
   try {
     const { q, meetingType, listStatus } = req.query;
@@ -277,6 +269,7 @@ export const listMeetings = async (req, res, next) => {
     }
 
     if (req.user.role === "TEACHER") {
+      // teacher sees meetings created by them OR meetings that include their assigned students
       const myStudentIds = await Student.find({ assignedTeacher: req.user._id }).distinct("_id");
       filter.$or = [{ createdBy: req.user._id }, { students: { $in: myStudentIds } }];
     }
@@ -299,9 +292,7 @@ export const listMeetings = async (req, res, next) => {
   }
 };
 
-// ------------------------
 // GET ONE
-// ------------------------
 export const getMeetingById = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id)
@@ -324,47 +315,13 @@ export const getMeetingById = async (req, res, next) => {
       throw new Error("Forbidden");
     }
 
-    // participants preview
-    const studentIds = meeting.students.map((s) => s._id);
-
-    const studentDocs = await Student.find({ _id: { $in: studentIds } })
-      .populate("assignedTeacher", "fullName email username")
-      .populate("parentInfo.parentUser", "fullName email username phone username");
-
-    const participantsPreview = studentDocs.map((s) => ({
-      student: { id: s._id, studentCode: s.studentCode, fullName: s.fullName },
-      parent: s.parentInfo?.parentUser
-        ? {
-            id: s.parentInfo.parentUser._id,
-            fullName: s.parentInfo.parentUser.fullName,
-            email: s.parentInfo.parentUser.email,
-            phone: s.parentInfo.parentUser.phone,
-            username: s.parentInfo.parentUser.username,
-          }
-        : null,
-      teacher: s.assignedTeacher
-        ? {
-            id: s.assignedTeacher._id,
-            fullName: s.assignedTeacher.fullName,
-            email: s.assignedTeacher.email,
-            username: s.assignedTeacher.username,
-          }
-        : null,
-    }));
-
-    res.json({
-      ...meeting.toObject(),
-      listStatus: computeListStatus(meeting),
-      participantsPreview,
-    });
+    res.json({ ...meeting.toObject(), listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
   }
 };
 
-/// ------------------------
-// UPDATE (ADMIN/TEACHER)
-// ------------------------
+// UPDATE
 export const updateMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -384,14 +341,12 @@ export const updateMeeting = async (req, res, next) => {
       throw new Error("Cancelled meeting cannot be updated");
     }
 
-    // final values (new or old)
     const newMeetingType = req.body.meetingType ?? meeting.meetingType;
     const newPlatform = req.body.platform ?? meeting.platform;
     const newLink = req.body.meetingLink ?? meeting.meetingLink;
     const newStartAt = req.body.startAt ?? meeting.startAt;
     const newEndAt = req.body.endAt ?? meeting.endAt;
 
-    // ✅ enforce role rules on update too
     try {
       validateMeetingTypeByRole(req.user.role, newMeetingType);
     } catch (e) {
@@ -399,7 +354,6 @@ export const updateMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
-    // ✅ validate final time range
     try {
       validateTimeRange(newStartAt, newEndAt);
     } catch (e) {
@@ -407,32 +361,6 @@ export const updateMeeting = async (req, res, next) => {
       throw new Error(e.message);
     }
 
-    // ✅ NEW: block past startAt on update (only if dates changed)
-    // Reason: Admin/Teacher should not set meeting startAt in the past.
-    const finalStart = new Date(req.body.startAt ?? meeting.startAt);
-    const finalEnd = new Date(req.body.endAt ?? meeting.endAt);
-    const now = new Date();
-
-    if (("startAt" in req.body) || ("endAt" in req.body)) {
-      if (isNaN(finalStart.getTime()) || isNaN(finalEnd.getTime())) {
-        res.status(400);
-        throw new Error("Invalid startAt or endAt date");
-      }
-
-      if (finalStart < now) {
-        res.status(400);
-        throw new Error("startAt cannot be in the past");
-      }
-
-      // (endAt > startAt is already enforced by validateTimeRange above,
-      // but we keep this rule here too because you requested this exact validation)
-      if (finalEnd <= finalStart) {
-        res.status(400);
-        throw new Error("endAt must be after startAt");
-      }
-    }
-
-    // ✅ validate final platform/link
     try {
       validateMeetingLinkByPlatform(newPlatform, newLink || "");
     } catch (e) {
@@ -456,18 +384,7 @@ export const updateMeeting = async (req, res, next) => {
       if (req.body[k] !== undefined) meeting[k] = req.body[k];
     });
 
-    // ✅ NEW: reset reminder flags when schedule/reminder option changes
-    // Reason: If you change startAt OR reminderOption, the old reminder becomes invalid.
-    // Without resetting, cron job won't send the new reminder because reminderSent is already true.
-    const shouldResetReminder =
-      ("startAt" in req.body) || ("reminderOption" in req.body);
-
-    if (shouldResetReminder) {
-      meeting.reminderSent = false;
-      meeting.reminderSentAt = null;
-    }
-
-    // ✅ reviewLinks handling
+    // reviewLinks only for REVIEW
     if (req.body.reviewLinks && newMeetingType === "REVIEW") {
       const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
       const meetingStudentIds = meeting.students.map((id) => String(id));
@@ -505,7 +422,6 @@ export const updateMeeting = async (req, res, next) => {
       meeting.reviewLinks = newLinks;
     }
 
-    // if not REVIEW, keep reviewLinks empty
     if (newMeetingType !== "REVIEW") {
       meeting.reviewLinks = [];
     }
@@ -518,9 +434,7 @@ export const updateMeeting = async (req, res, next) => {
   }
 };
 
-// ------------------------
 // CANCEL
-// ------------------------
 export const cancelMeeting = async (req, res, next) => {
   try {
     const { cancelReason } = req.body;
@@ -557,9 +471,7 @@ export const cancelMeeting = async (req, res, next) => {
   }
 };
 
-// ------------------------
-// DELETE
-// ------------------------
+// DELETE (ADMIN only)
 export const deleteMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -568,10 +480,9 @@ export const deleteMeeting = async (req, res, next) => {
       throw new Error("Meeting not found");
     }
 
-    const ok = await canAccessMeeting(req.user, meeting);
-    if (!ok || req.user.role === "PARENT") {
+    if (req.user.role !== "ADMIN") {
       res.status(403);
-      throw new Error("Forbidden");
+      throw new Error("Only ADMIN can delete meetings");
     }
 
     await meeting.deleteOne();
@@ -580,32 +491,25 @@ export const deleteMeeting = async (req, res, next) => {
     next(err);
   }
 };
-// ✅ PARENT: dashboard/overview (parent + children + meetings)
-// GET /api/meetings/my/parent
+
+// PARENT overview
 export const getParentMeetingOverview = async (req, res, next) => {
   try {
-    // must be PARENT (route will enforce too)
     if (req.user.role !== "PARENT") {
       res.status(403);
       throw new Error("Forbidden");
     }
 
-    // 1) Find parent’s children
     const children = await Student.find({ "parentInfo.parentUser": req.user._id })
       .select("fullName studentCode dob gender studentClass category assignedTeacher parentInfo")
       .populate("assignedTeacher", "fullName email username");
 
-    // If no children → still return empty arrays (no crash)
-    const childIds = children.map((c) => c._id);
-
-    // 2) Find meetings for this parent (your system already stores parentUsers in Meeting)
     const meetings = await Meeting.find({ parentUsers: req.user._id })
       .sort({ startAt: 1 })
       .populate("createdBy", "fullName email username role")
       .populate("students", "fullName studentCode assignedTeacher")
       .lean();
 
-    // 3) Add listStatus (same logic you used in other endpoints)
     const now = new Date();
     const meetingsWithStatus = meetings.map((m) => {
       let listStatus = "UPCOMING";
