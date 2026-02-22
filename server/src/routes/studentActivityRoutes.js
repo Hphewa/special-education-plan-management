@@ -26,6 +26,8 @@ router.post(
   validateObjectId("iepId", "body"),
   validateObjectId("studentId", "body"),
   validateObjectId("activityId", "body"),
+  validateObjectId("goalId", "body"), // ✅ ADD THIS
+
   assignToIEP
 );
 

@@ -1,50 +1,152 @@
-// Controller functions meaning (each API)
 import Activity from "../models/activityModel.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 
+/** helpers */
+const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
+
+const isValidUrl = (v) => {
+  if (!isNonEmptyString(v)) return false;
+  try {
+    new URL(v);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// YouTube thumbnail generator (no API)
+const getYoutubeId = (url) => {
+  if (!isNonEmptyString(url)) return null;
+  const m = url.match(/(?:v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{6,})/);
+  return m ? m[1] : null;
+};
+
+const getYoutubeThumbnail = (url) => {
+  const id = getYoutubeId(url);
+  if (!id) return "";
+  return `https://img.youtube.com/vi/${id}/hqdefault.jpg`;
+};
+
+const validateRequirements = (requirements) => {
+  if (requirements === undefined) return null; // optional
+  if (!Array.isArray(requirements)) return "requirements must be an array";
+
+  for (let i = 0; i < requirements.length; i++) {
+    const r = requirements[i];
+    if (!r || typeof r !== "object") return `requirements[${i}] must be an object`;
+    if (!isNonEmptyString(r.label)) return `requirements[${i}].label is required`;
+
+    if (r.needsUpload === true) {
+      if (!Array.isArray(r.uploadTypes) || r.uploadTypes.length === 0) {
+        return `requirements[${i}].uploadTypes is required when needsUpload=true`;
+      }
+      const allowed = ["IMAGE", "AUDIO", "VIDEO", "DOC"];
+      const bad = r.uploadTypes.find((t) => !allowed.includes(t));
+      if (bad) return `requirements[${i}].uploadTypes contains invalid value: ${bad}`;
+    }
+  }
+  return null;
+};
+
+const validateResources = (resources) => {
+  if (resources === undefined) return null; // optional
+  if (!Array.isArray(resources)) return "resources must be an array";
+
+  for (let i = 0; i < resources.length; i++) {
+    const r = resources[i];
+    if (!r || typeof r !== "object") return `resources[${i}] must be an object`;
+    if (!["YOUTUBE", "FILE", "LINK"].includes(r.kind)) return `resources[${i}].kind invalid`;
+    if (!isValidUrl(r.url)) return `resources[${i}].url must be a valid URL`;
+
+    // If youtube, thumbnail must exist (we can auto-fill if missing)
+    if (r.kind === "YOUTUBE") {
+      const thumb = r.thumbnail || getYoutubeThumbnail(r.url);
+      if (!isValidUrl(thumb)) return `resources[${i}].thumbnail is required for YOUTUBE`;
+    }
+  }
+  return null;
+};
+
+const validateQuiz = (type, quiz) => {
+  if (type !== "QUIZ") return null; // quiz optional for others
+
+  const questions = quiz?.questions;
+  if (!Array.isArray(questions) || questions.length === 0) {
+    return "quiz.questions is required for QUIZ type";
+  }
+
+  if (questions.length < 3 || questions.length > 5) {
+    return "QUIZ must have 3 to 5 questions only";
+  }
+
+  // model handles options length etc., but we add clearer messages
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (!isNonEmptyString(q.q)) return `quiz.questions[${i}].q is required`;
+    if (!Array.isArray(q.options) || q.options.length !== 4) return `quiz.questions[${i}].options must have 4 items`;
+
+    for (let j = 0; j < q.options.length; j++) {
+      const opt = q.options[j];
+      if (!opt || typeof opt !== "object") return `quiz.questions[${i}].options[${j}] must be an object`;
+      if (!isNonEmptyString(opt.text)) return `quiz.questions[${i}].options[${j}].text is required`;
+    }
+
+    if (!Array.isArray(q.correctIndexes) || q.correctIndexes.length < 1) {
+      return `quiz.questions[${i}].correctIndexes is required`;
+    }
+  }
+
+  return null;
+};
+
 // POST /api/activities
-/*
-
-Activity.create() → insert a new document into MongoDB
-
-Activity.find() → get documents from MongoDB
-
-Activity.findById() → get one document by ID
-
-Activity.countDocuments() → count how many documents match filter
-
-activity.save() → UPDATE
-------------------------------------------------------------------------------------------------------------------
-export: makes this function available to use in routes.
-
-async: function uses await (waiting for DB work).
-
-req: request (data coming from client)
-
-res: response (what you send back)
-
-next: go to error middleware if something fails */
-
 export const createActivity = async (req, res, next) => {
   try {
-    const { title, description, type, categoryTag, ageRange, grade, language, resources, quiz } = req.body;
+    const { title, description, steps, type, categoryTag, resources, requirements, quiz } = req.body;
 
-    // Activity.create() → insert a new document into MongoDB
+    // ✅ Required fields
+    if (!isNonEmptyString(title)) return res.status(400).json({ message: "title is required" });
+    if (!isNonEmptyString(description)) return res.status(400).json({ message: "description is required" });
+    if (!isNonEmptyString(steps)) return res.status(400).json({ message: "steps is required" });
+
+    const allowedTypes = ["READING", "LISTENING", "DRAWING", "SPEAKING", "QUIZ", "PRACTICE", "OTHER"];
+    if (!allowedTypes.includes(type)) {
+      return res.status(400).json({ message: `type must be one of: ${allowedTypes.join(", ")}` });
+    }
+
+    // ✅ Validate arrays with proper messages
+    const reqErr = validateRequirements(requirements);
+    if (reqErr) return res.status(400).json({ message: reqErr });
+
+    const resErr = validateResources(resources);
+    if (resErr) return res.status(400).json({ message: resErr });
+
+    const quizErr = validateQuiz(type, quiz);
+    if (quizErr) return res.status(400).json({ message: quizErr });
+
+    // ✅ Auto-fill youtube thumbnails if missing
+    const normalizedResources = Array.isArray(resources)
+      ? resources.map((r) => {
+          if (r.kind === "YOUTUBE") {
+            return { ...r, thumbnail: r.thumbnail || getYoutubeThumbnail(r.url) };
+          }
+          return r;
+        })
+      : [];
+
     const activity = await Activity.create({
-      title,
-      description,
+      title: title.trim(),
+      description: description.trim(),
+      steps: steps.trim(),
       type,
-      categoryTag,
-      ageRange,
-      grade,
-      language,
-      resources: resources || [], //If client doesn’t send resources, save empty array []
-      quiz: quiz || { questions: [] }, // If client doesn’t send quiz, save default {questions:[]}
+      categoryTag: categoryTag || "",
+      resources: normalizedResources,
+      requirements: requirements || [],
+      quiz: type === "QUIZ" ? quiz : { questions: [] },
       createdByTeacherId: req.user._id,
     });
 
-    // successResponse(res, statusCode, message, data)
     return successResponse(res, 201, "Activity created", activity);
   } catch (err) {
     next(err);
@@ -52,40 +154,30 @@ export const createActivity = async (req, res, next) => {
 };
 
 // GET /api/activities?type=&tag=&search=&page=&limit=
-/*
-This fetches activities with:
-✅ filters
-✅ search
-✅ pagination 
-
-req.query = URL query parameters:
-
-/api/activities?type=QUIZ&tag=Autism&page=2
-
-*/
-
-export const getActivities = async (req, res, next) => { 
+export const getActivities = async (req, res, next) => {
   try {
     const { type, tag, search, page = 1, limit = 10 } = req.query;
 
     const filter = { isActive: true };
     if (type) filter.type = type;
     if (tag) filter.categoryTag = tag;
-    if (search) filter.title = { $regex: search, $options: "i" }; //$regex: search means “match this text” , $options: "i" means case-insensitive (A = a)
+    if (search) filter.title = { $regex: search, $options: "i" };
 
-    const skip = (Number(page) - 1) * Number(limit);
+    const pg = Math.max(1, Number(page) || 1);
+    const lim = Math.min(50, Math.max(1, Number(limit) || 10));
+    const skip = (pg - 1) * lim;
 
     const [items, total] = await Promise.all([
-      Activity.find(filter).sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      Activity.find(filter).sort({ createdAt: -1 }).skip(skip).limit(lim),
       Activity.countDocuments(filter),
     ]);
 
     return successResponse(res, 200, "Activities fetched", {
       items,
       total,
-      page: Number(page),
-      limit: Number(limit),
-      pages: Math.ceil(total / Number(limit)),
+      page: pg,
+      limit: lim,
+      pages: Math.ceil(total / lim),
     });
   } catch (err) {
     next(err);
@@ -93,8 +185,6 @@ export const getActivities = async (req, res, next) => {
 };
 
 // GET /api/activities/:id
-/* req.params.id comes from URL:`
-/api/activities/65fd...*/
 export const getActivityById = async (req, res, next) => {
   try {
     const activity = await Activity.findById(req.params.id);
@@ -115,15 +205,56 @@ export const updateActivity = async (req, res, next) => {
     // only creator can update
     if (String(activity.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "You can only edit your own activities" });
-      //403 = forbidden (you are authenticated but don’t have permission to do this)
     }
 
-    //Update fields sent by client (in req.body)
-    Object.assign(activity, req.body);
-    await activity.save();
-    /* copies all properties from req.body into activity.
+    // prevent changing ownership
+    if (req.body.createdByTeacherId) {
+      return res.status(400).json({ message: "createdByTeacherId cannot be changed" });
+    }
 
-      Example: if body has {title:"New"}, it updates title. */
+    // Apply updates but validate required fields if provided
+    const nextDoc = {
+      title: req.body.title !== undefined ? req.body.title : activity.title,
+      description: req.body.description !== undefined ? req.body.description : activity.description,
+      steps: req.body.steps !== undefined ? req.body.steps : activity.steps,
+      type: req.body.type !== undefined ? req.body.type : activity.type,
+      categoryTag: req.body.categoryTag !== undefined ? req.body.categoryTag : activity.categoryTag,
+      resources: req.body.resources !== undefined ? req.body.resources : activity.resources,
+      requirements: req.body.requirements !== undefined ? req.body.requirements : activity.requirements,
+      quiz: req.body.quiz !== undefined ? req.body.quiz : activity.quiz,
+    };
+
+    // enforce required always
+    if (!isNonEmptyString(nextDoc.title)) return res.status(400).json({ message: "title is required" });
+    if (!isNonEmptyString(nextDoc.description)) return res.status(400).json({ message: "description is required" });
+    if (!isNonEmptyString(nextDoc.steps)) return res.status(400).json({ message: "steps is required" });
+
+    const allowedTypes = ["READING", "LISTENING", "DRAWING", "SPEAKING", "QUIZ", "PRACTICE", "OTHER"];
+    if (!allowedTypes.includes(nextDoc.type)) {
+      return res.status(400).json({ message: `type must be one of: ${allowedTypes.join(", ")}` });
+    }
+
+    const reqErr = validateRequirements(nextDoc.requirements);
+    if (reqErr) return res.status(400).json({ message: reqErr });
+
+    const resErr = validateResources(nextDoc.resources);
+    if (resErr) return res.status(400).json({ message: resErr });
+
+    const quizErr = validateQuiz(nextDoc.type, nextDoc.quiz);
+    if (quizErr) return res.status(400).json({ message: quizErr });
+
+    // normalize youtube thumbnails
+    if (Array.isArray(nextDoc.resources)) {
+      nextDoc.resources = nextDoc.resources.map((r) => {
+        if (r.kind === "YOUTUBE") {
+          return { ...r, thumbnail: r.thumbnail || getYoutubeThumbnail(r.url) };
+        }
+        return r;
+      });
+    }
+
+    Object.assign(activity, nextDoc);
+    await activity.save();
 
     return successResponse(res, 200, "Activity updated", activity);
   } catch (err) {
@@ -150,8 +281,6 @@ export const deactivateActivity = async (req, res, next) => {
   }
 };
 
-
-
 // POST /api/activities/:id/resources/upload
 export const uploadActivityResource = async (req, res, next) => {
   try {
@@ -172,15 +301,14 @@ export const uploadActivityResource = async (req, res, next) => {
     const folder = "special-education/activity-resources";
     const result = await uploadBufferToCloudinary(req.file.buffer, folder, "auto");
 
-    // detect file type quickly
-    const fileType = req.file.mimetype; // e.g. application/pdf, video/mp4
+    const fileType = req.file.mimetype;
 
     activity.resources.push({
       kind: "FILE",
       url: result.secure_url,
       filePublicId: result.public_id,
       fileType,
-      thumbnail: "", // optional (you can add later)
+      thumbnail: "",
     });
 
     await activity.save();

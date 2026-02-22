@@ -11,22 +11,27 @@ import {
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
+import { validateObjectId } from "../middleware/validateObjectId.js"; // ✅ ADD
 
 const router = express.Router();
 
 // Teacher only
 router.post("/", protect, allowRoles("TEACHER"), createActivity);
-router.get("/", protect, getActivities);
-router.get("/:id", protect, getActivityById);
-router.put("/:id", protect, allowRoles("TEACHER"), updateActivity);
-router.delete("/:id", protect, allowRoles("TEACHER"), deactivateActivity);
 
-// NEW: upload resource file into activity
+router.get("/", protect, getActivities);
+
+router.get("/:id", protect, validateObjectId("id", "params"), getActivityById); // ✅ ADD
+
+router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity); // ✅ ADD
+
+router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity); // ✅ ADD
+
 router.post(
   "/:id/resources/upload",
   protect,
   allowRoles("TEACHER"),
-  uploadSingle,              // multer reads form-data file
+  validateObjectId("id", "params"), // ✅ ADD
+  uploadSingle,
   uploadActivityResource
 );
 

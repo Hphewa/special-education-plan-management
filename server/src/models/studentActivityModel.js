@@ -8,14 +8,17 @@ const studentActivitySchema = new mongoose.Schema(
     activityId: { type: mongoose.Schema.Types.ObjectId, ref: "Activity", required: true },
     assignedByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-     // NEW: link activity to one goal in IEPPlan.goals[]
     goalId: { type: mongoose.Schema.Types.ObjectId, required: true },
 
-    // NEW: prevent double counting
     progressApplied: { type: Boolean, default: false },
 
-
     dueDate: { type: Date, required: true },
+
+    activityMode: {
+      type: String,
+      enum: ["SCHOOL", "HOMEWORK"],
+      default: "HOMEWORK",
+    },
 
     status: {
       type: String,
@@ -23,15 +26,17 @@ const studentActivitySchema = new mongoose.Schema(
       default: "ASSIGNED",
     },
 
-    // Practice
+    // Tick done (for homework)
     homeSupportTicked: { type: Boolean, default: false },
 
-    // Upload
+    // ✅ Upload submission (single file) - now linked with requirements
     submission: {
-      fileUrl: String,
-      filePublicId: String,
-      note: String,
-      submittedAt: Date,
+      fileUrl: { type: String, default: "" },
+      filePublicId: { type: String, default: "" },
+      fileType: { type: String, default: "" }, // image/png, audio/mpeg, video/mp4, application/pdf
+      requirementLabel: { type: String, default: "" }, // optional (which requirement this file is for)
+      note: { type: String, default: "" },
+      submittedAt: { type: Date, default: null },
     },
 
     // Quiz
@@ -41,7 +46,6 @@ const studentActivitySchema = new mongoose.Schema(
       attemptedAt: Date,
     },
 
-    // Teacher review
     teacherFeedback: {
       comment: String,
       markedAt: Date,
