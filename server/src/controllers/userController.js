@@ -1,6 +1,10 @@
+// src/controllers/userController.js
 import bcrypt from "bcryptjs";
 import User from "../models/userModel.js";
 import { generateUniqueUsername } from "../utils/username.js";
+
+// NEW: to check if Teacher/Parent is linked to any student before deleting
+import Student from "../models/studentModel.js";
 
 export const listUsers = async (req, res, next) => {
   try {
@@ -19,7 +23,11 @@ export const listUsers = async (req, res, next) => {
     const skip = (Number(page) - 1) * Number(limit);
 
     const [items, total] = await Promise.all([
-      User.find(filter).select("-passwordHash").sort({ createdAt: -1 }).skip(skip).limit(Number(limit)),
+      User.find(filter)
+        .select("-passwordHash")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(Number(limit)),
       User.countDocuments(filter),
     ]);
 
@@ -130,7 +138,44 @@ export const resetPassword = async (req, res, next) => {
     user.passwordHash = await bcrypt.hash(newPassword, salt);
     await user.save();
 
-    res.json({ message: "Password updated ✅" });
+    res.json({ message: "Password updated" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// NEW: DELETE USER (Admin only via routes middleware)
+export const deleteUser = async (req, res, next) => {
+  try {
+    const user = await User.findById(req.params.id);
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
+
+    // Safety: do not allow deleting ADMIN accounts
+    if (user.role === "ADMIN") {
+      res.status(400);
+      throw new Error("Cannot delete an ADMIN account");
+    }
+
+    // Prevent deleting Teacher/Parent if linked to any student
+    const linked = await Student.findOne({
+      $or: [
+        { assignedTeacher: user._id },
+        { "parentInfo.parentUser": user._id },
+      ],
+    });
+
+    if (linked) {
+      res.status(400);
+      throw new Error(
+        `Cannot delete this ${user.role}. They are linked to at least one student.`
+      );
+    }
+
+    await user.deleteOne();
+    res.json({ message: `${user.role} deleted ✅` });
   } catch (err) {
     next(err);
   }

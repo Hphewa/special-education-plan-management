@@ -10,6 +10,7 @@ import {
   listUsers,
   resetPassword,
   updateUser,
+  deleteUser, // NEW: allow admin to delete Teacher/Parent users
 } from "../controllers/userController.js";
 
 //  CHANGE: custom validation helpers (you must create this file)
@@ -23,25 +24,25 @@ router.use(protect, allowRoles("ADMIN"));
 // List users (supports filters/pagination in controller)
 router.get("/", listUsers);
 
-//  Get a single user by id
+// Get a single user by id
 router.get("/:id", getUserById);
 
-//  Create user (Teacher/Parent/Admin)
+// Create user (Teacher/Parent/Admin)
 router.post(
   "/",
   [
-    //  CHANGE: trim + not empty
+    // CHANGE: trim + not empty
     body("fullName").trim().notEmpty().withMessage("Full name required"),
 
     body("email").isEmail().withMessage("Valid email required"),
 
-    //  CHANGE: phone validation (only digits, 9–12 length)
+    // CHANGE: phone validation (only digits, 9–12 length)
     body("phone")
       .optional()
       .custom((v) => isValidPhone(v))
       .withMessage("Phone must be numeric (9-12 digits)"),
 
-    //  CHANGE: strong password rule
+    // CHANGE: strong password rule
     body("password")
       .custom((v) => isStrongPassword(v))
       .withMessage(
@@ -56,7 +57,7 @@ router.post(
   createUser
 );
 
-//  Update user (Admin updates role/isActive/phone/fullName etc.)
+// Update user (Admin updates role/isActive/phone/fullName etc.)
 router.put(
   "/:id",
   [
@@ -70,7 +71,7 @@ router.put(
       .isBoolean()
       .withMessage("isActive must be boolean"),
 
-    //  CHANGE: validate phone on update too
+    // CHANGE: validate phone on update too
     body("phone")
       .optional()
       .custom((v) => isValidPhone(v))
@@ -84,7 +85,7 @@ router.put(
 router.put(
   "/:id/reset-password",
   [
-    //  CHANGE: strong password for reset too
+    // CHANGE: strong password for reset too
     body("newPassword")
       .custom((v) => isStrongPassword(v))
       .withMessage(
@@ -94,5 +95,8 @@ router.put(
   validate,
   resetPassword
 );
+
+// NEW: Delete user (Teacher/Parent only; controller blocks ADMIN + linked users)
+router.delete("/:id", deleteUser);
 
 export default router;

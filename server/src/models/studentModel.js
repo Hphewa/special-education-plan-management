@@ -2,8 +2,8 @@
 import mongoose from "mongoose";
 
 /**
- * UPDATED: Parent/Guardian details are stored inside Student profile
- * NEW fields added: email, address
+ * Parent/Guardian details stored inside Student profile
+ * (Already includes: email, address)
  */
 const parentInfoSchema = new mongoose.Schema(
   {
@@ -17,13 +17,10 @@ const parentInfoSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
 
-    // NEW: parent email saved inside student profile (useful for reports/contact)
     email: { type: String, required: true, lowercase: true, trim: true },
-
     nic: { type: String, required: true, trim: true },
     job: { type: String, required: true, trim: true },
 
-    // NEW: parent/guardian address for admin records
     address: { type: String, required: true, trim: true },
   },
   { _id: false }
@@ -35,8 +32,8 @@ const parentInfoSchema = new mongoose.Schema(
  */
 const emergencyUploadSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    url: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true }, // file name
+    url: { type: String, required: true, trim: true }, // uploaded url
     uploadedAt: { type: Date, default: Date.now },
   },
   { _id: false }
@@ -60,14 +57,42 @@ const studentSchema = new mongoose.Schema(
       required: true,
     },
 
-    // NEW: Admin can keep notes about teacher assignment / special remarks
+    // Admin can keep notes about teacher assignment / special remarks
     adminTeacherNotes: { type: String, default: "", trim: true },
 
     // Section 2: Parent Info (embedded)
     parentInfo: { type: parentInfoSchema, required: true },
 
+    // ✅ UPDATED: category is now a controlled dropdown list + supports OTHER
+    category: {
+      type: String,
+      enum: [
+        "SPECIFIC_LEARNING_DISABILITIES",
+        "AUTISM_SPECTRUM_DISORDER_ASD",
+        "ADHD",
+        "SPEECH_LANGUAGE_DISORDERS",
+        "OTHER",
+      ],
+      required: true,
+      trim: true,
+    },
+
+    // ✅ NEW: only required when category === "OTHER"
+    categoryOther: {
+      type: String,
+      default: "",
+      trim: true,
+      validate: {
+        validator: function (v) {
+          // If admin selects OTHER, they must type a value
+          if (this.category === "OTHER") return v && v.trim().length > 0;
+          return true;
+        },
+        message: "categoryOther is required when category is OTHER",
+      },
+    },
+
     // Section 4: Special Education Info
-    category: { type: String, required: true, trim: true }, // Autism / ADHD / etc.
     primaryChallenges: { type: String, required: true, trim: true },
     strengths: { type: String, required: true, trim: true },
     medicalNotes: { type: String, default: "", trim: true },
@@ -75,8 +100,7 @@ const studentSchema = new mongoose.Schema(
     emergencyNotes: { type: String, default: "", trim: true },
     emergencyUploads: { type: [emergencyUploadSchema], default: [] },
 
-    // NEW: Enrollment control for fee approval flow
-    // Admin can set ACTIVE after payment verified
+    // Enrollment control for fee approval flow
     enrolmentStatus: {
       type: String,
       enum: ["PENDING", "ACTIVE"],
