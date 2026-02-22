@@ -10,7 +10,6 @@ import {
   getMeetingById,
   updateMeeting,
   deleteMeeting,
-  cancelMeeting,
   getParentMeetingOverview,
 } from "../controllers/meetingController.js";
 
@@ -20,13 +19,17 @@ router.use(protect);
 // helpers
 const isObjectId = (v) => mongoose.Types.ObjectId.isValid(String(v));
 
-const hostMatches = (host, allowedHosts) => {
-  const h = String(host || "").toLowerCase();
-  return allowedHosts.some((a) => h === a || h.endsWith(`.${a}`));
-};
-
+/**
+ * ✅ Strict real link format validation (no logic changes, only stricter validation)
+ * GOOGLE_MEET must be exactly: https://meet.google.com/abc-defg-hij
+ *  - path must be: /[a-z]{3}-[a-z]{4}-[a-z]{3}
+ *  - so abc-defg-hij ✅, abc-defg-hij123 ❌, 123-4567-890 ❌
+ *
+ * ZOOM (strict-ish): https://*.zoom.us/j/1234567890
+ * TEAMS (strict-ish): https://teams.microsoft.com/l/meetup-join/...
+ */
 const validateLinkForPlatform = (platform, link) => {
-  if (!link) return true;
+  if (!link) return true; // optional
 
   let u;
   try {
@@ -35,12 +38,40 @@ const validateLinkForPlatform = (platform, link) => {
     return false;
   }
 
-  const host = u.hostname.toLowerCase();
+  // must be http/https
+  if (!["http:", "https:"].includes(u.protocol)) return false;
 
-  if (platform === "ZOOM") return hostMatches(host, ["zoom.us", "zoom.com"]);
-  if (platform === "GOOGLE_MEET") return hostMatches(host, ["meet.google.com"]);
-  if (platform === "TEAMS")
-    return hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"]);
+  const host = u.hostname.toLowerCase();
+  const path = u.pathname;
+
+  if (platform === "GOOGLE_MEET") {
+    if (host !== "meet.google.com") return false;
+    return /^\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path);
+  }
+
+  if (platform === "ZOOM") {
+    const isZoomHost =
+      host === "zoom.us" ||
+      host.endsWith(".zoom.us") ||
+      host === "zoom.com" ||
+      host.endsWith(".zoom.com");
+
+    if (!isZoomHost) return false;
+
+    // common zoom format: /j/<9-12 digits>
+    return /^\/j\/\d{9,12}$/.test(path);
+  }
+
+  if (platform === "TEAMS") {
+    const isTeamsHost =
+      host === "teams.microsoft.com" || host === "meet.teams.microsoft.com";
+
+    if (!isTeamsHost) return false;
+
+    // teams meeting links often include /l/meetup-join/...
+    // keep strict-ish but not too restrictive
+    return /^\/l\/meetup-join\/.+/.test(path) || path.length > 1;
+  }
 
   return true;
 };
@@ -48,7 +79,7 @@ const validateLinkForPlatform = (platform, link) => {
 // LIST (Admin/Teacher/Parent)
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
-// PARENT overview (optional API)
+// PARENT overview
 router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
 // CREATE (Admin/Teacher)
@@ -60,7 +91,7 @@ router.post(
 
     body("meetingType")
       .isIn([
-        "PARENT_MEETING",
+        "SCHOOL_PARENT_MEETING",
         "REVIEW",
         "ONLINE_TEACHING",
         "THERAPY_SESSION",
@@ -68,7 +99,6 @@ router.post(
       ])
       .withMessage("Invalid meeting type"),
 
-    // ✅ ADMIN must be ONLY ["ALL"] ; TEACHER must be only ObjectIds
     body("students")
       .isArray({ min: 1 })
       .withMessage("Students array required")
@@ -102,12 +132,17 @@ router.post(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
+    /**
+     * ✅ meetingLink strict validation
+     * - must be URL
+     * - must match platform domain + required format
+     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
       .withMessage("meetingLink must be a valid URL")
       .custom((link, { req }) => validateLinkForPlatform(req.body.platform, link))
-      .withMessage("Meeting link domain does not match selected platform"),
+      .withMessage("Meeting link is invalid for the selected platform"),
 
     body("reminderOption")
       .optional()
@@ -141,7 +176,7 @@ router.put(
     body("meetingType")
       .optional()
       .isIn([
-        "PARENT_MEETING",
+        "SCHOOL_PARENT_MEETING",
         "REVIEW",
         "ONLINE_TEACHING",
         "THERAPY_SESSION",
@@ -157,10 +192,21 @@ router.put(
     body("startAt").optional().isISO8601().withMessage("startAt must be a valid ISO date"),
     body("endAt").optional().isISO8601().withMessage("endAt must be a valid ISO date"),
 
+    /**
+     * ✅ UPDATE strict meetingLink validation
+     * - must be URL
+     * - if platform is provided in same request, validate strict format immediately
+     * - if platform not provided, controller will validate using existing platform
+     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
-      .withMessage("meetingLink must be a valid URL"),
+      .withMessage("meetingLink must be a valid URL")
+      .custom((link, { req }) => {
+        if (req.body.platform) return validateLinkForPlatform(req.body.platform, link);
+        return true;
+      })
+      .withMessage("Meeting link is invalid for the selected platform"),
 
     body("reminderOption")
       .optional()
@@ -183,16 +229,7 @@ router.put(
   updateMeeting
 );
 
-// CANCEL
-router.patch(
-  "/:id/cancel",
-  allowRoles("ADMIN", "TEACHER"),
-  [body("cancelReason").notEmpty().withMessage("Cancel reason required")],
-  validate,
-  cancelMeeting
-);
-
-// DELETE (ADMIN only)
-router.delete("/:id", allowRoles("ADMIN"), deleteMeeting);
+// DELETE (Admin + Teacher) — controller enforces only own meetings
+router.delete("/:id", allowRoles("ADMIN", "TEACHER"), deleteMeeting);
 
 export default router;

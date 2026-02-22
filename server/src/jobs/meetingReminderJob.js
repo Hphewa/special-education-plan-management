@@ -24,12 +24,16 @@ const getOffsetMs = (reminderOption) => {
 export const runMeetingReminderOnce = async () => {
   const now = new Date();
 
-  // Find meetings that still need reminders
+  // ✅ Find meetings that still need reminders (UPCOMING by time)
   const meetings = await Meeting.find({
-    status: "UPCOMING",
     reminderOption: { $in: ["BEFORE_1H", "BEFORE_24H"] },
     reminderSent: false,
-    startAt: { $gt: now }, // meeting must be in future
+
+    // meeting must be in future
+    startAt: { $gt: now },
+
+    // ✅ upcoming check (because no "status" field now)
+    endAt: { $gt: now },
   }).lean();
 
   for (const m of meetings) {
@@ -51,7 +55,6 @@ export const runMeetingReminderOnce = async () => {
       const toEmails = parents.map((p) => p.email).filter(Boolean);
 
       if (toEmails.length === 0) {
-        // keep warning (useful)
         console.log("⚠️ No parent emails found for meeting:", m._id);
         continue;
       }
@@ -77,7 +80,6 @@ export const runMeetingReminderOnce = async () => {
           { $set: { reminderSent: true, reminderSentAt: new Date() } }
         );
 
-        // keep success log (useful)
         console.log("✅ Reminder email sent for meeting:", m._id);
       } catch (e) {
         console.error("❌ Email send failed:", e.message);

@@ -7,16 +7,19 @@ const meetingSchema = new mongoose.Schema(
     meetingType: {
       type: String,
       enum: [
-        "PARENT_MEETING",     // ADMIN only
-        "REVIEW",             // TEACHER
-        "ONLINE_TEACHING",    // TEACHER
-        "THERAPY_SESSION",    // TEACHER
-        "PARENT_CONSULTATION" // TEACHER
+        // ✅ ADMIN only
+        "SCHOOL_PARENT_MEETING",
+
+        // ✅ TEACHER only
+        "REVIEW",
+        "ONLINE_TEACHING",
+        "THERAPY_SESSION",
+        "PARENT_CONSULTATION",
       ],
       required: true,
     },
 
-    // Link IEP plans to review meeting per student
+    // ✅ Link IEP plans to review meeting per student
     reviewLinks: {
       type: [
         {
@@ -33,9 +36,13 @@ const meetingSchema = new mongoose.Schema(
 
     objectives: { type: String, default: "" },
 
-    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+    },
 
-    // Always store real student ObjectIds here (even if request was ["ALL"])
+    // ✅ Always store real student ObjectIds here (even if request was ["ALL"])
     students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
     parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
@@ -48,18 +55,11 @@ const meetingSchema = new mongoose.Schema(
       enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"],
       required: true,
     },
+
+    // ✅ Validated in routes + controller (must be real URL + platform match)
     meetingLink: { type: String, default: "" },
 
     agendaNotes: { type: String, default: "" },
-
-    status: {
-      type: String,
-      enum: ["UPCOMING", "CANCELLED"],
-      default: "UPCOMING",
-    },
-
-    cancelReason: { type: String, default: "" },
-    cancelledAt: { type: Date, default: null },
 
     reminderOption: {
       type: String,
