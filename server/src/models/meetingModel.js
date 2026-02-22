@@ -6,25 +6,48 @@ const meetingSchema = new mongoose.Schema(
 
     meetingType: {
       type: String,
-      enum: ["REVIEW", "THERAPY", "ONLINE_TEACHING", "PARENT_CONSULTATION"],
+      enum: [
+        "PARENT_MEETING",     // ADMIN only
+        "REVIEW",             // TEACHER
+        "ONLINE_TEACHING",    // TEACHER
+        "THERAPY_SESSION",    // TEACHER
+        "PARENT_CONSULTATION" // TEACHER
+      ],
       required: true,
+    },
+
+    // Link IEP plans to review meeting per student
+    reviewLinks: {
+      type: [
+        {
+          studentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Student",
+            required: true,
+          },
+          iepPlanIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IEPPlan" }],
+        },
+      ],
+      default: [],
     },
 
     objectives: { type: String, default: "" },
 
-    // who created/scheduled this meeting
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    // selected students
+    // Always store real student ObjectIds here (even if request was ["ALL"])
     students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
-    // automatically included parent user accounts (derived from selected students)
     parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
 
     startAt: { type: Date, required: true },
     endAt: { type: Date, required: true },
 
-    platform: { type: String, enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"], required: true },
+    platform: {
+      type: String,
+      enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"],
+      required: true,
+    },
     meetingLink: { type: String, default: "" },
 
     agendaNotes: { type: String, default: "" },
@@ -43,11 +66,13 @@ const meetingSchema = new mongoose.Schema(
       enum: ["NONE", "BEFORE_24H", "BEFORE_1H"],
       default: "NONE",
     },
+
+    reminderSent: { type: Boolean, default: false },
+    reminderSentAt: { type: Date, default: null },
   },
   { timestamps: true }
 );
 
-// Helpful index for listing/searching
 meetingSchema.index({ title: "text", agendaNotes: "text" });
 meetingSchema.index({ startAt: 1 });
 meetingSchema.index({ parentUsers: 1 });

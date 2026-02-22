@@ -11,6 +11,23 @@ const typeLabel = {
   PARENT_CONSULTATION: "Parent Consultation",
 };
 
+// ✅ FIX helpers: convert ISO <-> datetime-local WITHOUT UTC shift
+const toLocalDateTimeInputValue = (isoString) => {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  // shift date by timezone offset so the input shows local time
+  const tzOffset = d.getTimezoneOffset() * 60000;
+  const local = new Date(d.getTime() - tzOffset);
+  return local.toISOString().slice(0, 16);
+};
+
+const fromLocalDateTimeInputToISO = (localValue) => {
+  if (!localValue) return "";
+  // localValue like "2026-02-20T13:30"
+  const d = new Date(localValue);
+  return d.toISOString(); // store as ISO UTC (same as your existing logic)
+};
+
 export default function MeetingDetails() {
   const { user } = useAuth();
   const { id } = useParams();
@@ -41,7 +58,6 @@ export default function MeetingDetails() {
       const res = await http.get(`/api/meetings/${id}`);
       setMeeting(res.data);
 
-      // prefill edit state
       const m = res.data;
       setEdit({
         title: m.title || "",
@@ -173,7 +189,6 @@ export default function MeetingDetails() {
             </div>
           )}
 
-          {/* Meeting info */}
           <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
             <div className="border rounded-xl p-3">
               <p className="text-slate-500 text-xs">Date</p>
@@ -201,7 +216,12 @@ export default function MeetingDetails() {
             <div className="border rounded-xl p-3 md:col-span-2">
               <p className="text-slate-500 text-xs">Meeting Link</p>
               {meeting?.meetingLink ? (
-                <a className="text-blue-600 break-all" href={meeting.meetingLink} target="_blank" rel="noreferrer">
+                <a
+                  className="text-blue-600 break-all"
+                  href={meeting.meetingLink}
+                  target="_blank"
+                  rel="noreferrer"
+                >
                   {meeting.meetingLink}
                 </a>
               ) : (
@@ -228,7 +248,6 @@ export default function MeetingDetails() {
           </div>
         </div>
 
-        {/* Participants preview */}
         <div className="bg-white border rounded-xl p-5">
           <h3 className="font-semibold">Participants Preview</h3>
 
@@ -256,7 +275,6 @@ export default function MeetingDetails() {
           </div>
         </div>
 
-        {/* Edit (Admin/Teacher only, not cancelled) */}
         {canManage && meeting?.listStatus !== "CANCELLED" && (
           <div className="bg-white border rounded-xl p-5">
             <h3 className="font-semibold">Update Meeting</h3>
@@ -300,12 +318,13 @@ export default function MeetingDetails() {
                 <option value="BEFORE_1H">1h before</option>
               </select>
 
+              {/* ✅ FIXED: show local datetime in input */}
               <input
                 className="border rounded-lg px-3 py-2"
                 type="datetime-local"
-                value={edit.startAt ? new Date(edit.startAt).toISOString().slice(0, 16) : ""}
+                value={toLocalDateTimeInputValue(edit.startAt)}
                 onChange={(e) =>
-                  setEdit({ ...edit, startAt: new Date(e.target.value).toISOString() })
+                  setEdit({ ...edit, startAt: fromLocalDateTimeInputToISO(e.target.value) })
                 }
                 required
               />
@@ -313,9 +332,9 @@ export default function MeetingDetails() {
               <input
                 className="border rounded-lg px-3 py-2"
                 type="datetime-local"
-                value={edit.endAt ? new Date(edit.endAt).toISOString().slice(0, 16) : ""}
+                value={toLocalDateTimeInputValue(edit.endAt)}
                 onChange={(e) =>
-                  setEdit({ ...edit, endAt: new Date(e.target.value).toISOString() })
+                  setEdit({ ...edit, endAt: fromLocalDateTimeInputToISO(e.target.value) })
                 }
                 required
               />

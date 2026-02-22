@@ -14,12 +14,13 @@ import meetingRoutes from "./routes/meetingRoutes.js";
 import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
-
+import testMailRoutes from "./routes/testMailRoutes.js";
 
 
 
 
 const app = express();
+app.use("/api/test-mail", testMailRoutes);
 
 app.use(helmet());
 app.use(morgan("dev"));

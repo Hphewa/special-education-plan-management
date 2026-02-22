@@ -13,6 +13,55 @@ const validateGoals = (goals = []) => {
   return null;
 };
 
+/**
+ * ✅ NEW: get plans for selected students (teacher only)
+ * GET /api/iep-plans/review-options?studentIds=id1,id2
+ */
+export const getReviewOptions = async (req, res, next) => {
+  try {
+    const { studentIds } = req.query;
+
+    if (!studentIds) {
+      res.status(400);
+      throw new Error("studentIds query required");
+    }
+
+    const ids = String(studentIds)
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
+
+    if (!ids.length) {
+      res.status(400);
+      throw new Error("studentIds must contain at least one id");
+    }
+
+    // ✅ teacher only sees plans created by them, only for those studentIds
+    const plans = await IEPPlan.find({
+      createdByTeacherId: req.user._id,
+      studentId: { $in: ids },
+      isActive: true,
+    })
+      .select(
+        "planTitle studentId studentName academicYear planStatus startDate endDate createdAt"
+      )
+      .sort({ createdAt: -1 });
+
+    // ✅ group by studentId for easy UI usage
+    const grouped = {};
+    for (const p of plans) {
+      const key = String(p.studentId);
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(p);
+    }
+
+    res.json({ items: grouped });
+  } catch (err) {
+    next(err);
+  }
+};
+
+
 // ✅ CREATE PLAN
 // POST /api/iep-plans
 export const createIEPPlan = async (req, res, next) => {

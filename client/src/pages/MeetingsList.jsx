@@ -18,9 +18,13 @@ export default function MeetingsList() {
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(true);
 
-  const [tab, setTab] = useState("UPCOMING"); // UPCOMING | COMPLETED | CANCELLED
+  const [tab, setTab] = useState("UPCOMING");
   const [q, setQ] = useState("");
   const [meetingType, setMeetingType] = useState("");
+
+  const isAdmin = user?.role === "ADMIN";
+  const isTeacher = user?.role === "TEACHER";
+  const isParent = user?.role === "PARENT";
 
   const load = async () => {
     setErr("");
@@ -60,7 +64,7 @@ export default function MeetingsList() {
           <div>
             <h2 className="text-lg font-semibold">Meetings</h2>
             <p className="text-xs text-slate-500">
-              {user?.role === "PARENT"
+              {isParent
                 ? "You can view meetings for your child."
                 : "You can create, update, cancel, and delete meetings."}
             </p>
@@ -74,7 +78,7 @@ export default function MeetingsList() {
               Refresh
             </button>
 
-            {(user?.role === "ADMIN" || user?.role === "TEACHER") && (
+            {(isAdmin || isTeacher) && (
               <Link
                 to="/meetings/new"
                 className="text-sm bg-slate-900 text-white px-3 py-1.5 rounded-lg"
@@ -115,10 +119,32 @@ export default function MeetingsList() {
             onChange={(e) => setMeetingType(e.target.value)}
           >
             <option value="">All Meeting Types</option>
-            <option value="REVIEW">Review</option>
-            <option value="THERAPY">Therapy</option>
-            <option value="ONLINE_TEACHING">Online Teaching</option>
-            <option value="PARENT_CONSULTATION">Parent Consultation</option>
+
+            {/* ✅ ADMIN dropdown: only Therapy + Parent Consultation */}
+            {isAdmin && (
+              <>
+                <option value="THERAPY">Therapy</option>
+                <option value="PARENT_CONSULTATION">Parent Consultation</option>
+              </>
+            )}
+
+            {/* ✅ TEACHER dropdown: only Review + Online Teaching */}
+            {isTeacher && (
+              <>
+                <option value="REVIEW">Review</option>
+                <option value="ONLINE_TEACHING">Online Teaching</option>
+              </>
+            )}
+
+            {/* Parent can view all types */}
+            {isParent && (
+              <>
+                <option value="REVIEW">Review</option>
+                <option value="THERAPY">Therapy</option>
+                <option value="ONLINE_TEACHING">Online Teaching</option>
+                <option value="PARENT_CONSULTATION">Parent Consultation</option>
+              </>
+            )}
           </select>
 
           <button
@@ -172,10 +198,7 @@ export default function MeetingsList() {
                         </span>
                       </td>
                       <td className="text-right">
-                        <Link
-                          className="text-blue-600"
-                          to={`/meetings/${m._id}`}
-                        >
+                        <Link className="text-blue-600" to={`/meetings/${m._id}`}>
                           View
                         </Link>
                       </td>
