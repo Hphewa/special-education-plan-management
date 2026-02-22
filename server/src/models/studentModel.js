@@ -63,7 +63,7 @@ const studentSchema = new mongoose.Schema(
     // Section 2: Parent Info (embedded)
     parentInfo: { type: parentInfoSchema, required: true },
 
-    // ✅ UPDATED: category is now a controlled dropdown list + supports OTHER
+    // UPDATED: category is now a controlled dropdown list + supports OTHER
     category: {
       type: String,
       enum: [
@@ -77,7 +77,7 @@ const studentSchema = new mongoose.Schema(
       trim: true,
     },
 
-    // ✅ NEW: only required when category === "OTHER"
+    // NEW: only required when category === "OTHER"
     categoryOther: {
       type: String,
       default: "",

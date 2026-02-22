@@ -5,7 +5,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { validate } from "../middleware/validateMiddleware.js";
 
-// ✅ NEW: your OWN PDF upload middleware (NOT your friend's uploadMiddleware.js)
+// NEW: your OWN PDF upload middleware (NOT your friend's uploadMiddleware.js)
 import { uploadStudentPDFs } from "../middleware/studentPdfUploadMiddleware.js";
 
 import {
@@ -33,13 +33,13 @@ router.get("/", allowRoles("ADMIN"), listStudentsAdmin);
 
 /**
  * ADMIN: Create student + upload PDFs (optional)
- * ✅ NEW: uploadStudentPDFs.array("emergencyUploads", 5)
+ * NEW: uploadStudentPDFs.array("emergencyUploads", 5)
  * NOTE: field name "emergencyUploads" must match Postman/frontend
  */
 router.post(
   "/",
   allowRoles("ADMIN"),
-  uploadStudentPDFs.array("emergencyUploads", 5), // ✅ NEW: upload up to 5 PDFs
+  uploadStudentPDFs.array("emergencyUploads", 5), // NEW: upload up to 5 PDFs
   [
     body("fullName").trim().notEmpty().withMessage("Student full name required"),
 

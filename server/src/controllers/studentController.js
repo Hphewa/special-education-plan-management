@@ -41,12 +41,12 @@ export const createStudent = async (req, res, next) => {
   try {
     const studentCode = await generateStudentCode();
 
-    // ✅ If using multipart/form-data, nested objects may come as strings
+    // If using multipart/form-data, nested objects may come as strings
     if (typeof req.body.parentInfo === "string") {
       req.body.parentInfo = JSON.parse(req.body.parentInfo);
     }
 
-    // ✅ DOB safety check (routes validate too; controller double-check)
+    // DOB safety check (routes validate too; controller double-check)
     if (req.body?.dob) {
       const dob = new Date(req.body.dob);
       if (Number.isNaN(dob.getTime())) {
@@ -59,7 +59,7 @@ export const createStudent = async (req, res, next) => {
       }
     }
 
-    // ✅ Validate teacher role
+    // Validate teacher role
     const teacherCheck = await ensureUserRole(
       req.body.assignedTeacher,
       "TEACHER"
@@ -69,7 +69,7 @@ export const createStudent = async (req, res, next) => {
       throw new Error(teacherCheck.message);
     }
 
-    // ✅ Validate parent role
+    // Validate parent role
     const parentId = req.body?.parentInfo?.parentUser;
     const parentCheck = await ensureUserRole(parentId, "PARENT");
     if (!parentCheck.ok) {
@@ -77,7 +77,7 @@ export const createStudent = async (req, res, next) => {
       throw new Error(parentCheck.message);
     }
 
-    // ✅ NEW: Save uploaded PDFs into emergencyUploads (served via /uploads static)
+    // NEW: Save uploaded PDFs into emergencyUploads (served via /uploads static)
     const emergencyUploads = [];
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
@@ -92,7 +92,7 @@ export const createStudent = async (req, res, next) => {
     const student = await Student.create({
       studentCode,
       ...req.body,
-      emergencyUploads, // ✅ stored in MongoDB
+      emergencyUploads, // stored in MongoDB
     });
 
     res.status(201).json(student);
@@ -286,7 +286,7 @@ export const deleteStudent = async (req, res, next) => {
       throw new Error("Student not found");
     }
 
-    res.json({ message: "Student deleted ✅" });
+    res.json({ message: "Student deleted" });
   } catch (err) {
     next(err);
   }

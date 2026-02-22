@@ -175,7 +175,7 @@ export const deleteUser = async (req, res, next) => {
     }
 
     await user.deleteOne();
-    res.json({ message: `${user.role} deleted ✅` });
+    res.json({ message: `${user.role} deleted ` });
   } catch (err) {
     next(err);
   }
