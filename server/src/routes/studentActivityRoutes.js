@@ -14,36 +14,88 @@ import {
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
+import { validateObjectId } from "../middleware/validateObjectId.js";
 
 const router = express.Router();
 
-// Teacher: assign inside IEP
-router.post("/assign-to-iep", protect, allowRoles("TEACHER"), assignToIEP);
+// Assign: validate body ids ✅
+router.post(
+  "/assign-to-iep",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("iepId", "body"),
+  validateObjectId("studentId", "body"),
+  validateObjectId("activityId", "body"),
+  assignToIEP
+);
 
-// IEP tab fetch
-router.get("/by-iep/:iepId", protect, getByIEP);
+// Get by IEP: validate :iepId ✅
+router.get(
+  "/by-iep/:iepId",
+  protect,
+  validateObjectId("iepId", "params"),
+  getByIEP
+);
 
-// Teacher list
-router.get("/teacher/:teacherId", protect, allowRoles("TEACHER"), getTeacherAssigned);
+// Teacher list: validate :teacherId ✅
+router.get(
+  "/teacher/:teacherId",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("teacherId", "params"),
+  getTeacherAssigned
+);
 
-// Parent list (you will finalize once Student-parent relation ready)
-router.get("/parent/:parentId", protect, allowRoles("PARENT"), getParentAssignments);
-
-// Parent actions
-router.patch("/:id/tick-done", protect, allowRoles("PARENT"), tickDone);
-router.post("/:id/quiz-attempt", protect, allowRoles("PARENT"), submitQuizAttempt);
-router.post("/:id/submit", protect, allowRoles("PARENT"), uploadSingle, submitWork);
-
-// Teacher review
-router.patch("/:id/feedback", protect, allowRoles("TEACHER"), giveFeedback);
-router.patch("/:id/mark-complete", protect, allowRoles("TEACHER"), markComplete);
-
+// Parent list: validate :parentId ✅
 router.get(
   "/parent/:parentId",
   protect,
   allowRoles("PARENT"),
+  validateObjectId("parentId", "params"),
   getParentAssignments
 );
 
+// Parent actions: validate :id ✅
+router.patch(
+  "/:id/tick-done",
+  protect,
+  allowRoles("PARENT"),
+  validateObjectId("id", "params"),
+  tickDone
+);
+
+router.post(
+  "/:id/quiz-attempt",
+  protect,
+  allowRoles("PARENT"),
+  validateObjectId("id", "params"),
+  submitQuizAttempt
+);
+
+router.post(
+  "/:id/submit",
+  protect,
+  allowRoles("PARENT"),
+  validateObjectId("id", "params"),
+  uploadSingle,
+  submitWork
+);
+
+// Teacher review: validate :id ✅
+router.patch(
+  "/:id/feedback",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  giveFeedback
+);
+
+router.patch(
+  "/:id/mark-complete",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  markComplete
+);
 
 export default router;

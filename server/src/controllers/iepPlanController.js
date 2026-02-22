@@ -1,9 +1,44 @@
+// iepPlanController.js
+
+import mongoose from "mongoose";
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
 import { successResponse } from "../utils/response.js";
 import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
 
-// Validation helper
+/* -------------------------------------------------------
+   Helper Functions
+-------------------------------------------------------- */
+
+const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const isValidAcademicYear = (year) => {
+  if (typeof year !== "string") return false;
+  const re = /^\d{4}\/\d{4}$/;
+  if (!re.test(year)) return false;
+  const [y1, y2] = year.split("/").map(Number);
+  return y2 === y1 + 1;
+};
+
+const validatePlanDates = (startDate, endDate) => {
+  const s = new Date(startDate);
+  const e = new Date(endDate);
+
+  if (isNaN(s.getTime()) || isNaN(e.getTime())) return "Invalid date format";
+  if (s > e) return "startDate must be before endDate";
+
+  const oneYearAgo = new Date();
+  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
+  if (s < oneYearAgo) return "startDate is too far in the past";
+
+  return null;
+};
+
+const isValidStatusTransition = (current, next) => {
+  const order = ["DRAFT", "ACTIVE", "CLOSED"];
+  return order.indexOf(next) >= order.indexOf(current);
+};
+
 const validateGoals = (goals = []) => {
   for (const g of goals) {
     if (g.targetValue <= g.baselineValue) {
@@ -64,6 +99,39 @@ export const getReviewOptions = async (req, res, next) => {
 
 // ✅ CREATE PLAN
 // POST /api/iep-plans
+
+const applyGoalAutoFields = (goals = []) => {
+  return goals.map((g) => {
+    const currentValue = g.currentValue ?? g.baselineValue;
+    const progressPercent = calcProgressPercent(g.baselineValue, g.targetValue, currentValue);
+    const goalStatus = calcGoalStatus(progressPercent);
+    return { ...g, currentValue, progressPercent, goalStatus };
+  });
+};
+
+// Extract assigned teacher id from Student document
+// Adjust this if your Student model uses a different field name.
+const getStudentAssignedTeacherId = (studentDoc) => {
+  return (
+    studentDoc.assignedTeacher ||
+    studentDoc.assignedTeacherId ||
+    studentDoc.assignedTeacher?.teacherId ||
+    null
+  );
+};
+
+// Teacher can operate only if student is assigned to them
+const ensureStudentAssignedToTeacher = (studentDoc, teacherId) => {
+  const assignedTeacherId = getStudentAssignedTeacherId(studentDoc);
+  if (!assignedTeacherId) return false;
+  return String(assignedTeacherId) === String(teacherId);
+};
+
+/* -------------------------------------------------------
+   CREATE PLAN
+   POST /api/iep-plans
+-------------------------------------------------------- */
+
 export const createIEPPlan = async (req, res, next) => {
   try {
     const {
@@ -81,30 +149,41 @@ export const createIEPPlan = async (req, res, next) => {
     } = req.body;
 
     if (!planTitle || !studentId || !academicYear || !startDate || !endDate) {
-      return res.status(400).json({ message: "planTitle, studentId, academicYear, startDate, endDate are required" });
+      return res.status(400).json({
+        message: "planTitle, studentId, academicYear, startDate, endDate are required",
+      });
     }
 
-    if (new Date(startDate) > new Date(endDate)) {
-      return res.status(400).json({ message: "startDate must be before endDate" });
+    if (!isValidObjectId(studentId)) {
+      return res.status(400).json({ message: "Invalid studentId" });
+    }
+
+    if (!isValidAcademicYear(academicYear)) {
+      return res.status(400).json({ message: "academicYear must be like 2025/2026" });
+    }
+
+    const dateErr = validatePlanDates(startDate, endDate);
+    if (dateErr) return res.status(400).json({ message: dateErr });
+
+    if (planStatus === "ACTIVE" && dateErr) {
+      return res.status(400).json({ message: "Plan cannot be ACTIVE with invalid dates" });
     }
 
     const goalErr = validateGoals(goals);
     if (goalErr) return res.status(400).json({ message: goalErr });
 
-    // Get studentName snapshot
-    const student = await Student.findById(studentId).select("fullName name");
+    // Fetch student and validate teacher assignment
+    const student = await Student.findById(studentId).select(
+      "fullName name assignedTeacher assignedTeacherId assignedTeacher teacherId"
+    );
     if (!student) return res.status(404).json({ message: "Student not found" });
 
+    if (!ensureStudentAssignedToTeacher(student, req.user._id)) {
+      return res.status(403).json({ message: "Access denied: student is not assigned to you" });
+    }
+
     const studentName = student.fullName || student.name || "Unknown Student";
-
-    // AUTO calculate goal fields
-    const goalsWithAuto = goals.map((g) => {
-      const currentValue = g.currentValue ?? g.baselineValue;
-      const progressPercent = calcProgressPercent(g.baselineValue, g.targetValue, currentValue);
-      const goalStatus = calcGoalStatus(progressPercent);
-
-      return { ...g, currentValue, progressPercent, goalStatus };
-    });
+    const goalsWithAuto = applyGoalAutoFields(goals);
 
     const plan = await IEPPlan.create({
       planTitle,
@@ -118,7 +197,6 @@ export const createIEPPlan = async (req, res, next) => {
       strengths,
       challenges,
       priorityAreas,
-
       goals: goalsWithAuto,
       parentHomeSupport,
 
@@ -132,14 +210,31 @@ export const createIEPPlan = async (req, res, next) => {
   }
 };
 
-// ✅ READ ALL (Teacher's plans)
-// GET /api/iep-plans
+/* -------------------------------------------------------
+   READ ALL
+   GET /api/iep-plans?studentId=&status=
+   TEACHER: only own plans
+   ADMIN: all plans
+-------------------------------------------------------- */
 export const getIEPPlans = async (req, res, next) => {
   try {
     const { studentId, status } = req.query;
 
-    const filter = { createdByTeacherId: req.user._id, isActive: true };
-    if (studentId) filter.studentId = studentId;
+    const filter = { isActive: true };
+
+    if (req.user.role === "TEACHER") {
+      filter.createdByTeacherId = req.user._id;
+    } else if (req.user.role === "ADMIN") {
+      // admin sees all, no extra filter
+    } else {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    if (studentId) {
+      if (!isValidObjectId(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      filter.studentId = studentId;
+    }
+
     if (status) filter.planStatus = status;
 
     const plans = await IEPPlan.find(filter).sort({ createdAt: -1 });
@@ -149,16 +244,26 @@ export const getIEPPlans = async (req, res, next) => {
   }
 };
 
-// ✅ READ ONE
-// GET /api/iep-plans/:id
+/* -------------------------------------------------------
+   READ ONE
+   GET /api/iep-plans/:id
+   TEACHER: only own
+   PARENT: only own child
+   ADMIN: view any
+-------------------------------------------------------- */
 export const getIEPPlanById = async (req, res, next) => {
   try {
-    const plan = await IEPPlan.findById(req.params.id);
-    if (!plan || !plan.isActive) {
-      return res.status(404).json({ message: "IEP Plan not found" });
+    const { id } = req.params;
+
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const plan = await IEPPlan.findById(id);
+    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+
+    if (req.user.role === "ADMIN") {
+      return successResponse(res, 200, "IEP Plan fetched", plan);
     }
 
-    // 👩‍🏫 TEACHER can view only plans they created
     if (req.user.role === "TEACHER") {
       if (String(plan.createdByTeacherId) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied" });
@@ -166,13 +271,13 @@ export const getIEPPlanById = async (req, res, next) => {
       return successResponse(res, 200, "IEP Plan fetched", plan);
     }
 
-    // 👨‍👩‍👧 PARENT can view only their child's plan
     if (req.user.role === "PARENT") {
-      // Student must have parentId field
-      const student = await Student.findById(plan.studentId).select("parentId");
+      const student = await Student.findById(plan.studentId).select("parentId parentInfo");
       if (!student) return res.status(404).json({ message: "Student not found" });
 
-      if (String(student.parentId) !== String(req.user._id)) {
+      const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
+
+      if (String(parentIdFromStudent) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied (not your child)" });
       }
 
@@ -185,42 +290,80 @@ export const getIEPPlanById = async (req, res, next) => {
   }
 };
 
-// ✅ UPDATE PLAN
-// PUT /api/iep-plans/:id
+/* -------------------------------------------------------
+   UPDATE PLAN
+   PUT /api/iep-plans/:id
+   TEACHER only, only own plan, only for assigned student
+-------------------------------------------------------- */
 export const updateIEPPlan = async (req, res, next) => {
   try {
-    const plan = await IEPPlan.findById(req.params.id);
+    const { id } = req.params;
+
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const plan = await IEPPlan.findById(id);
     if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
+    if (plan.planStatus === "CLOSED") {
+      return res.status(400).json({ message: "CLOSED plan cannot be updated" });
+    }
+
     const updates = req.body;
 
-    if (updates.startDate && updates.endDate) {
-      if (new Date(updates.startDate) > new Date(updates.endDate)) {
-        return res.status(400).json({ message: "startDate must be before endDate" });
+    if (updates.goals) {
+  updates.goals = updates.goals.map((g) => {
+    const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
+    return safeGoal;
+  });
+}
+
+    // Validate teacher still assigned to the current student (or the new student if changing)
+    const effectiveStudentId = updates.studentId || plan.studentId;
+
+    if (!isValidObjectId(effectiveStudentId)) {
+      return res.status(400).json({ message: "Invalid studentId" });
+    }
+
+    const student = await Student.findById(effectiveStudentId).select(
+      "fullName name assignedTeacher assignedTeacherId assignedTeacher teacherId"
+    );
+    if (!student) return res.status(404).json({ message: "Student not found" });
+
+    if (!ensureStudentAssignedToTeacher(student, req.user._id)) {
+      return res.status(403).json({ message: "Access denied: student is not assigned to you" });
+    }
+
+    if (updates.academicYear) {
+      if (!isValidAcademicYear(updates.academicYear)) {
+        return res.status(400).json({ message: "academicYear must be like 2025/2026" });
+      }
+    }
+
+    const finalStartDate = updates.startDate || plan.startDate;
+    const finalEndDate = updates.endDate || plan.endDate;
+
+    const dateErr = validatePlanDates(finalStartDate, finalEndDate);
+    if (dateErr) return res.status(400).json({ message: dateErr });
+
+    if (updates.planStatus) {
+      if (!isValidStatusTransition(plan.planStatus, updates.planStatus)) {
+        return res.status(400).json({
+          message: `Invalid status transition: ${plan.planStatus} -> ${updates.planStatus}`,
+        });
       }
     }
 
     if (updates.goals) {
       const goalErr = validateGoals(updates.goals);
       if (goalErr) return res.status(400).json({ message: goalErr });
-
-      // recalc auto values
-      updates.goals = updates.goals.map((g) => {
-        const currentValue = g.currentValue ?? g.baselineValue;
-        const progressPercent = calcProgressPercent(g.baselineValue, g.targetValue, currentValue);
-        const goalStatus = calcGoalStatus(progressPercent);
-        return { ...g, currentValue, progressPercent, goalStatus };
-      });
+      updates.goals = applyGoalAutoFields(updates.goals);
     }
 
-    // if studentId updated -> refresh snapshot name
     if (updates.studentId) {
-      const student = await Student.findById(updates.studentId).select("fullName name");
-      if (!student) return res.status(404).json({ message: "Student not found" });
       updates.studentName = student.fullName || student.name || "Unknown Student";
     }
 
@@ -233,11 +376,18 @@ export const updateIEPPlan = async (req, res, next) => {
   }
 };
 
-// ✅ DELETE PLAN (Soft delete recommended)
-// DELETE /api/iep-plans/:id
+/* -------------------------------------------------------
+   DELETE PLAN (Soft delete)
+   DELETE /api/iep-plans/:id
+   TEACHER only, only own plan
+-------------------------------------------------------- */
 export const deleteIEPPlan = async (req, res, next) => {
   try {
-    const plan = await IEPPlan.findById(req.params.id);
+    const { id } = req.params;
+
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const plan = await IEPPlan.findById(id);
     if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {

@@ -8,6 +8,13 @@ const studentActivitySchema = new mongoose.Schema(
     activityId: { type: mongoose.Schema.Types.ObjectId, ref: "Activity", required: true },
     assignedByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
+     // NEW: link activity to one goal in IEPPlan.goals[]
+    goalId: { type: mongoose.Schema.Types.ObjectId, required: true },
+
+    // NEW: prevent double counting
+    progressApplied: { type: Boolean, default: false },
+
+
     dueDate: { type: Date, required: true },
 
     status: {
