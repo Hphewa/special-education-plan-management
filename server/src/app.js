@@ -16,7 +16,7 @@ import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 
-
+import translateRoutes from "./routes/translateRoutes.js";
 
 
 const app = express();
@@ -28,7 +28,7 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-app.get("/", (req, res) => res.send("API running ✅"));
+app.get("/", (reqcd, res) => res.send("API running ✅"));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
@@ -42,7 +42,7 @@ app.use("/api/iep-plans", iepPlanRoutes);
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
 
-
+app.use("/api/translate", translateRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
