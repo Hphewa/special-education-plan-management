@@ -31,7 +31,8 @@ app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/students", studentRoutes);
 app.use("/api/meetings", meetingRoutes);
-
+import translateTestRoutes from "./routes/translateTestRoutes.js";
+app.use("/api/translate-test", translateTestRoutes);
 
 app.use("/api/iep-plans", iepPlanRoutes);
 
