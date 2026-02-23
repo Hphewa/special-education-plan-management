@@ -10,6 +10,12 @@ import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
+const ensureStudentAssignedToTeacher = (studentDoc, teacherId) => {
+  const assignedTeacherId = getStudentAssignedTeacherId(studentDoc);
+  if (!assignedTeacherId) return false;
+  return String(assignedTeacherId) === String(teacherId);
+};
+
 const ensureParentOwnsStudent = (studentDoc, parentUserId) => {
   const parentIdFromStudent = studentDoc.parentId || studentDoc.parentInfo?.parentUser || null;
   if (!parentIdFromStudent) return false;
