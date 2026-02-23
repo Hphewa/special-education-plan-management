@@ -13,6 +13,8 @@ import {
 import { protect, authorize } from "../middleware/authMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js";
 
+import { getTranslatedIEPPlan } from "../controllers/iepPlanController.js";
+
 const router = express.Router();
 
 router.use(protect);
@@ -70,6 +72,13 @@ router.delete(
   authorize("TEACHER"),
   validateObjectId("id", "params"),
   deleteIEPPlan
+);
+
+router.get(
+  "/:id/translate",
+  authorize("TEACHER", "PARENT", "ADMIN"),
+  validateObjectId("id", "params"),
+  getTranslatedIEPPlan
 );
 
 export default router;

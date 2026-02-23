@@ -5,6 +5,7 @@ import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
 import { successResponse } from "../utils/response.js";
 import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
+import { translateText } from "../utils/googleTranslateClient.js";
 
 /* -------------------------------------------------------
    Helper Functions
@@ -398,6 +399,60 @@ export const deleteIEPPlan = async (req, res, next) => {
     await plan.save();
 
     return successResponse(res, 200, "IEP Plan deleted (soft)", { id: plan._id });
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+export const getTranslatedIEPPlan = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { lang } = req.query; // si or ta
+
+    const plan = await IEPPlan.findById(id);
+    if (!plan) return res.status(404).json({ message: "Plan not found" });
+
+    const translatedPlan = plan.toObject();
+
+    // Translate only text fields
+    translatedPlan.planTitle = await translateText(plan.planTitle, lang);
+
+    translatedPlan.strengths = await Promise.all(
+      plan.strengths.map(s => translateText(s, lang))
+    );
+
+    translatedPlan.challenges = await Promise.all(
+      plan.challenges.map(c => translateText(c, lang))
+    );
+
+    translatedPlan.priorityAreas = await Promise.all(
+      plan.priorityAreas.map(async (p) => ({
+        ...p,
+        description: await translateText(p.description, lang),
+      }))
+    );
+
+    translatedPlan.goals = await Promise.all(
+      plan.goals.map(async (g) => ({
+        ...g,
+        goalTitle: await translateText(g.goalTitle, lang),
+        goalDescription: await translateText(g.goalDescription, lang),
+      }))
+    );
+
+    translatedPlan.parentHomeSupport = await Promise.all(
+      plan.parentHomeSupport.map(async (h) => ({
+        ...h,
+        homeSupportInstruction: await translateText(
+          h.homeSupportInstruction,
+          lang
+        ),
+        parentComment: await translateText(h.parentComment, lang),
+      }))
+    );
+
+    res.json(translatedPlan);
   } catch (err) {
     next(err);
   }

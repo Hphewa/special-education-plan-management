@@ -17,11 +17,8 @@ import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 
 
-
-
 const app = express();
 app.use("/api/test-mail", testMailRoutes);
-
 app.use(helmet());
 app.use(morgan("dev"));
 app.use(cors({ origin: true, credentials: true }));
