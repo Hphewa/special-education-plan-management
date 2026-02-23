@@ -1,6 +1,8 @@
 import Meeting from "../models/meetingModel.js";
 import Student from "../models/studentModel.js";
 import IEPPlan from "../models/iepPlanModel.js";
+import User from "../models/userModel.js";
+import { createCalendarEvent, deleteCalendarEvent } from "../utils/googleCalendar.js";
 
 /**
  * ✅ Meeting link must be:
@@ -22,14 +24,8 @@ const hostMatches = (host, allowedHosts) => {
   return allowedHosts.some((a) => h === a || h.endsWith(`.${a}`));
 };
 
-/**
- * ✅ STRICT validation per platform
- * GOOGLE_MEET: https://meet.google.com/abc-defg-hij
- * Zoom: https://*.zoom.us/j/1234567890
- * Teams: https://teams.microsoft.com/l/meetup-join/...
- */
 const validateMeetingLinkByPlatform = (platform, link) => {
-  if (!link) return; // meetingLink optional
+  if (!link) return;
 
   if (!isValidHttpUrl(link)) {
     throw new Error("Meeting link must be a valid URL (https://...)");
@@ -67,9 +63,6 @@ const validateMeetingLinkByPlatform = (platform, link) => {
   }
 };
 
-/**
- * ✅ Time validation (same logic)
- */
 const validateTimeRange = (startAt, endAt) => {
   const s = new Date(startAt);
   const e = new Date(endAt);
@@ -82,9 +75,6 @@ const validateTimeRange = (startAt, endAt) => {
   }
 };
 
-/**
- * ✅ Meeting type rules by role (same)
- */
 const validateMeetingTypeByRole = (role, meetingType) => {
   if (role === "ADMIN") {
     if (meetingType !== "SCHOOL_PARENT_MEETING") {
@@ -105,17 +95,11 @@ const validateMeetingTypeByRole = (role, meetingType) => {
   }
 };
 
-/**
- * ✅ Only UPCOMING / COMPLETED (computed from endAt)
- */
 const computeListStatus = (meeting) => {
   const now = new Date();
   return new Date(meeting.endAt) <= now ? "COMPLETED" : "UPCOMING";
 };
 
-/**
- * ✅ View access rules (same)
- */
 const canAccessMeeting = async (reqUser, meeting) => {
   if (reqUser.role === "ADMIN") return true;
 
@@ -136,9 +120,6 @@ const canAccessMeeting = async (reqUser, meeting) => {
   return false;
 };
 
-/**
- * ✅ Modify rules (same)
- */
 const ensureCanModify = (reqUser, meeting) => {
   if (reqUser.role === "PARENT") return false;
   if (
@@ -150,19 +131,11 @@ const ensureCanModify = (reqUser, meeting) => {
   return false;
 };
 
-/**
- * ✅ IMPORTANT: Response rule (NO logic change)
- * - If meetingType !== "REVIEW" => remove reviewLinks from API response (not shown)
- * - If meetingType === "REVIEW" => reviewLinks included normally
- */
 const sanitizeMeetingResponse = (meetingObj) => {
   const obj = { ...meetingObj };
-
   if (obj.meetingType !== "REVIEW") {
-    // hide reviewLinks completely for non-review meeting types
     delete obj.reviewLinks;
   }
-
   return obj;
 };
 
@@ -296,6 +269,51 @@ export const createMeeting = async (req, res, next) => {
       reminderOption: reminderOption || "NONE",
       reviewLinks,
     });
+
+    // ✅ Google Calendar Integration (same logic, only description improved)
+    try {
+      let parentEmails = [];
+
+      if (parentUserIds.length > 0) {
+        const parents = await User.find({ _id: { $in: parentUserIds } })
+          .select("email")
+          .lean();
+        parentEmails = parents.map((p) => p.email).filter(Boolean);
+      }
+
+      const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
+
+      // ✅ ONLY ADD EXTRA INFO (no logic change)
+      const eventDescription =
+        `Created By Role: ${req.user.role}\n` +
+        `Created By Email: ${req.user.email}\n` +
+        `Scope: ${isAll ? "ALL_STUDENTS" : "SELECTED_STUDENTS"}\n` +
+        `Student Count: ${studentDocs.length}\n` +
+        `Parent Count: ${parentEmails.length}\n\n` +
+        `Meeting Type: ${meetingType}\n` +
+        `Objectives: ${objectives || ""}\n` +
+        `Agenda: ${agendaNotes || ""}\n` +
+        `Platform: ${platform}\n` +
+        `Link: ${meetingLink || "N/A"}\n`;
+
+      const { googleEventId, googleEventLink } = await createCalendarEvent({
+        title: `SEP - ${meetingType} - ${title}`,
+        description: eventDescription,
+        startAt,
+        endAt,
+        attendees,
+
+         // ✅ NEW (no logic change): pass platform & meetingLink for correct calendar behavior
+        platform,
+        meetingLink: meetingLink || "",
+      });
+
+      meeting.googleEventId = googleEventId;
+      meeting.googleEventLink = googleEventLink;
+      await meeting.save();
+    } catch (e) {
+      console.error("❌ Google Calendar create failed:", e.message);
+    }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
 
@@ -440,11 +458,6 @@ export const updateMeeting = async (req, res, next) => {
       if (req.body[k] !== undefined) meeting[k] = req.body[k];
     });
 
-    /**
-     * ✅ REVIEW LINKS RULE (same logic, just explained)
-     * - If meetingType becomes REVIEW and reviewLinks is provided -> validate + save
-     * - If meetingType becomes non-REVIEW -> clear reviewLinks (so it won't appear)
-     */
     if (req.body.reviewLinks && newMeetingType === "REVIEW") {
       const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
       const meetingStudentIds = meeting.students.map((id) => String(id));
@@ -508,6 +521,12 @@ export const deleteMeeting = async (req, res, next) => {
     if (!ensureCanModify(req.user, meeting)) {
       res.status(403);
       throw new Error("You can delete only your own meetings");
+    }
+
+    try {
+      await deleteCalendarEvent(meeting.googleEventId);
+    } catch (e) {
+      console.error("❌ Google Calendar delete failed:", e.message);
     }
 
     await meeting.deleteOne();

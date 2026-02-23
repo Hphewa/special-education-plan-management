@@ -69,6 +69,10 @@ const meetingSchema = new mongoose.Schema(
 
     reminderSent: { type: Boolean, default: false },
     reminderSentAt: { type: Date, default: null },
+
+    //  NEW: Google Calendar integration
+    googleEventId: { type: String, default: "" },
+    googleEventLink: { type: String, default: "" },
   },
   { timestamps: true }
 );

@@ -4,20 +4,24 @@ import { runMeetingReminderOnce } from "./meetingReminderJob.js";
 // ✅ prevents printing the same error every minute
 let loggedErrorOnce = false;
 
+// ✅ prevents job overlap (if one run is still running, skip next tick)
+let running = false;
+
 export const startJobs = () => {
-  // Runs every minute (keep this - reminder timing depends on it)
   cron.schedule("* * * * *", async () => {
+    if (running) return; // ✅ skip if previous still running
+    running = true;
+
     try {
       await runMeetingReminderOnce();
-
-      // ✅ if it succeeds, allow future errors to log again
       loggedErrorOnce = false;
     } catch (err) {
-      // ✅ log only once until it becomes successful again
       if (!loggedErrorOnce) {
         console.error("❌ Reminder job error:", err.message);
         loggedErrorOnce = true;
       }
+    } finally {
+      running = false;
     }
   });
 };
