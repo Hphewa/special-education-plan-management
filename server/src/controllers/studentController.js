@@ -77,13 +77,12 @@ export const createStudent = async (req, res, next) => {
       throw new Error(parentCheck.message);
     }
 
-    // NEW: Save uploaded PDFs into emergencyUploads (served via /uploads static)
+    // Save uploaded PDFs into emergencyUploads (served via /uploads static)
     const emergencyUploads = [];
     if (req.files && req.files.length > 0) {
       for (const file of req.files) {
         emergencyUploads.push({
           name: file.originalname,
-          // file.filename comes from multer diskStorage in studentPdfUploadMiddleware.js
           url: `/uploads/students/${file.filename}`,
         });
       }
@@ -92,7 +91,7 @@ export const createStudent = async (req, res, next) => {
     const student = await Student.create({
       studentCode,
       ...req.body,
-      emergencyUploads, // stored in MongoDB
+      emergencyUploads,
     });
 
     res.status(201).json(student);
@@ -119,10 +118,14 @@ export const listStudentsAdmin = async (req, res, next) => {
 
 /**
  * TEACHER: List only assigned students
+ * ✅ UPDATED: teacher sees only ACTIVE students
  */
 export const listStudentsForTeacher = async (req, res, next) => {
   try {
-    const students = await Student.find({ assignedTeacher: req.user._id })
+    const students = await Student.find({
+      assignedTeacher: req.user._id,
+      enrolmentStatus: "ACTIVE", // ✅ only allow active students
+    })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")
       .sort({ createdAt: -1 });
@@ -135,11 +138,13 @@ export const listStudentsForTeacher = async (req, res, next) => {
 
 /**
  * PARENT: List only their child(ren)
+ * ✅ Optional: enable ACTIVE filter if you want to hide pending students
  */
 export const listStudentsForParent = async (req, res, next) => {
   try {
     const students = await Student.find({
       "parentInfo.parentUser": req.user._id,
+      // enrolmentStatus: "ACTIVE", // ✅ uncomment if you want to hide pending
     })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")

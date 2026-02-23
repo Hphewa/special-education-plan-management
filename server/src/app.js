@@ -4,7 +4,7 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import morgan from "morgan";
-import path from "path"; // ✅ NEW: to serve local uploaded PDFs (static folder)
+import path from "path"; // serve local uploaded files (static folder)
 
 import authRoutes from "./routes/authRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
@@ -17,22 +17,37 @@ import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 
+// ✅ NEW: Payments routes (slip upload, stripe checkout, etc.)
+import paymentRoutes from "./routes/paymentRoutes.js";
+
+// ✅ NEW: Stripe webhook handler (needs raw body)
+import { stripeWebhook } from "./controllers/paymentController.js";
+
 const app = express();
 
-// ✅ Keep your existing test-mail route (no change)
+// ✅ Stripe webhook MUST use raw body and MUST be BEFORE express.json()
+app.post(
+  "/api/payments/stripe/webhook",
+  express.raw({ type: "application/json" }),
+  stripeWebhook
+);
+
+// existing test-mail route
 app.use("/api/test-mail", testMailRoutes);
 
 app.use(helmet());
 app.use(morgan("dev"));
 app.use(cors({ origin: true, credentials: true }));
+
+// ✅ JSON parser AFTER webhook raw route
 app.use(express.json());
+
 app.use(cookieParser());
 
-// ✅ NEW: Serve uploaded files (PDFs) publicly
-// Example URL: http://localhost:5000/uploads/students/<fileName>.pdf
+// Serve uploaded files publicly (PDFs/slips/etc.)
 app.use("/uploads", express.static(path.join(process.cwd(), "uploads")));
 
-app.get("/", (req, res) => res.send("API running ✅"));
+app.get("/", (req, res) => res.send("API running"));
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
@@ -43,6 +58,9 @@ app.use("/api/iep-plans", iepPlanRoutes);
 
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
+
+// ✅ NEW: payment routes (NON-webhook endpoints)
+app.use("/api/payments", paymentRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

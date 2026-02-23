@@ -28,7 +28,7 @@ const parentInfoSchema = new mongoose.Schema(
 
 /**
  * Emergency uploads: medical report / allergy letter etc.
- * (Later you can store Cloudinary URL in `url`)
+ * (Local URL stored in `url` e.g. /uploads/students/<file>.pdf)
  */
 const emergencyUploadSchema = new mongoose.Schema(
   {
@@ -101,10 +101,46 @@ const studentSchema = new mongoose.Schema(
     emergencyUploads: { type: [emergencyUploadSchema], default: [] },
 
     // Enrollment control for fee approval flow
+    // When student created -> PENDING, when payment approved -> ACTIVE
     enrolmentStatus: {
       type: String,
       enum: ["PENDING", "ACTIVE"],
       default: "PENDING",
+    },
+
+    // =========================
+    // ✅ NEW: Term fee payment tracking (Slip + Stripe)
+    // =========================
+
+    // Overall payment status for term fee
+    paymentStatus: {
+      type: String,
+      enum: ["NOT_PAID", "PENDING_APPROVAL", "PAID_AUTO", "APPROVED", "REJECTED"],
+      default: "NOT_PAID",
+    },
+
+    // Which method parent used
+    paymentMethod: {
+      type: String,
+      enum: ["NONE", "SLIP", "STRIPE"],
+      default: "NONE",
+    },
+
+    // Optional: store term fee amount (admin can set later)
+    termFeeAmount: { type: Number, default: 0 },
+
+    // Slip upload info (local upload path)
+    paymentSlip: {
+      name: { type: String, default: "" },
+      url: { type: String, default: "" }, // e.g. /uploads/payments/<file>
+      uploadedAt: { type: Date },
+    },
+
+    // Stripe payment info (for webhook + verification)
+    stripe: {
+      checkoutSessionId: { type: String, default: "" },
+      paymentIntentId: { type: String, default: "" },
+      paidAt: { type: Date },
     },
   },
   { timestamps: true }
