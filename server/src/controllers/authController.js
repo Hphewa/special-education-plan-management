@@ -59,7 +59,7 @@ export const changeMyPassword = async (req, res, next) => {
     user.passwordHash = await bcrypt.hash(newPassword, salt);
     await user.save();
 
-    res.json({ message: "Password updated ✅" });
+    res.json({ message: "Password updated" });
   } catch (err) {
     next(err);
   }
@@ -129,7 +129,7 @@ export const resetPassword = async (req, res, next) => {
     user.resetPasswordExpiresAt = null;
     await user.save();
 
-    res.json({ message: "Password reset successful ✅" });
+    res.json({ message: "Password reset successful" });
   } catch (err) {
     next(err);
   }

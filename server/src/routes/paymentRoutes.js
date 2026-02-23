@@ -4,7 +4,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadPaymentSlip } from "../middleware/paymentSlipUploadMiddleware.js";
 
-// ✅ Import EVERYTHING from paymentController (no stripeController.js)
+// Import EVERYTHING from paymentController (no stripeController.js)
 import {
   uploadSlip,
   approveSlip,
@@ -15,7 +15,7 @@ import {
 
 const router = express.Router();
 
-// ✅ Stripe webhook (RAW BODY) - must use express.raw
+// Stripe webhook (RAW BODY) - must use express.raw
 // NOTE: You already also set this in app.js. Keeping here is okay,
 // but you can remove ONE later if you want to avoid duplicates.
 router.post(
@@ -24,10 +24,10 @@ router.post(
   stripeWebhook
 );
 
-// ✅ All routes below need login
+// All routes below need login
 router.use(protect);
 
-// ✅ Parent uploads slip (image/pdf) - field name must be "slip"
+// Parent uploads slip (image/pdf) - field name must be "slip"
 router.post(
   "/students/:id/slip",
   allowRoles("PARENT"),
@@ -35,11 +35,11 @@ router.post(
   uploadSlip
 );
 
-// ✅ Admin approves / rejects slip
+// Admin approves / rejects slip
 router.put("/students/:id/approve", allowRoles("ADMIN"), approveSlip);
 router.put("/students/:id/reject", allowRoles("ADMIN"), rejectSlip);
 
-// ✅ Parent starts Stripe checkout
+// Parent starts Stripe checkout
 router.post(
   "/stripe/checkout-session",
   allowRoles("PARENT"),

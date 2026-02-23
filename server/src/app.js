@@ -17,15 +17,15 @@ import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 
-// ✅ NEW: Payments routes (slip upload, stripe checkout, etc.)
+// NEW: Payments routes (slip upload, stripe checkout, etc.)
 import paymentRoutes from "./routes/paymentRoutes.js";
 
-// ✅ NEW: Stripe webhook handler (needs raw body)
+// NEW: Stripe webhook handler (needs raw body)
 import { stripeWebhook } from "./controllers/paymentController.js";
 
 const app = express();
 
-// ✅ Stripe webhook MUST use raw body and MUST be BEFORE express.json()
+// Stripe webhook MUST use raw body and MUST be BEFORE express.json()
 app.post(
   "/api/payments/stripe/webhook",
   express.raw({ type: "application/json" }),
@@ -39,7 +39,7 @@ app.use(helmet());
 app.use(morgan("dev"));
 app.use(cors({ origin: true, credentials: true }));
 
-// ✅ JSON parser AFTER webhook raw route
+// JSON parser AFTER webhook raw route
 app.use(express.json());
 
 app.use(cookieParser());
@@ -59,7 +59,7 @@ app.use("/api/iep-plans", iepPlanRoutes);
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
 
-// ✅ NEW: payment routes (NON-webhook endpoints)
+// NEW: payment routes (NON-webhook endpoints)
 app.use("/api/payments", paymentRoutes);
 
 app.use(notFound);

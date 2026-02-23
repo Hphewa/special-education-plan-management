@@ -109,7 +109,7 @@ const studentSchema = new mongoose.Schema(
     },
 
     // =========================
-    // ✅ NEW: Term fee payment tracking (Slip + Stripe)
+    // NEW: Term fee payment tracking (Slip + Stripe)
     // =========================
 
     // Overall payment status for term fee

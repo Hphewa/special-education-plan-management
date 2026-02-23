@@ -2,7 +2,7 @@
 import Stripe from "stripe";
 import Student from "../models/studentModel.js";
 
-// ✅ Create Stripe only if key exists (prevents server crash at import time)
+// Create Stripe only if key exists (prevents server crash at import time)
 const STRIPE_KEY = process.env.STRIPE_SECRET_KEY;
 if (!STRIPE_KEY) {
   console.log("STRIPE_SECRET_KEY missing in .env");
@@ -72,7 +72,7 @@ export const approveSlip = async (req, res, next) => {
     student.enrolmentStatus = "ACTIVE";
 
     await student.save();
-    res.json({ message: "Payment approved ✅ Student is ACTIVE", student });
+    res.json({ message: "Payment approved,Student is ACTIVE", student });
   } catch (err) {
     next(err);
   }
@@ -113,7 +113,7 @@ export const rejectSlip = async (req, res, next) => {
 // ------------------------------------
 export const createCheckoutSession = async (req, res, next) => {
   try {
-    // ✅ Guard: Stripe not configured
+    // Guard: Stripe not configured
     if (!stripe) {
       res.status(500);
       throw new Error("Stripe is not configured (missing STRIPE_SECRET_KEY)");
@@ -173,7 +173,7 @@ export const createCheckoutSession = async (req, res, next) => {
 // POST /api/payments/stripe/webhook
 // ------------------------------------
 export const stripeWebhook = async (req, res) => {
-  // ✅ If stripe is not configured, don't crash server
+  // If stripe is not configured, don't crash server
   if (!stripe) {
     return res.status(500).json({ message: "Stripe not configured" });
   }

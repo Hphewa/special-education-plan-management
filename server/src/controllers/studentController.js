@@ -118,13 +118,13 @@ export const listStudentsAdmin = async (req, res, next) => {
 
 /**
  * TEACHER: List only assigned students
- * ✅ UPDATED: teacher sees only ACTIVE students
+ * UPDATED: teacher sees only ACTIVE students
  */
 export const listStudentsForTeacher = async (req, res, next) => {
   try {
     const students = await Student.find({
       assignedTeacher: req.user._id,
-      enrolmentStatus: "ACTIVE", // ✅ only allow active students
+      enrolmentStatus: "ACTIVE", // only allow active students
     })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")
@@ -138,13 +138,13 @@ export const listStudentsForTeacher = async (req, res, next) => {
 
 /**
  * PARENT: List only their child(ren)
- * ✅ Optional: enable ACTIVE filter if you want to hide pending students
+ * Optional: enable ACTIVE filter if you want to hide pending students
  */
 export const listStudentsForParent = async (req, res, next) => {
   try {
     const students = await Student.find({
       "parentInfo.parentUser": req.user._id,
-      // enrolmentStatus: "ACTIVE", // ✅ uncomment if you want to hide pending
+      // enrolmentStatus: "ACTIVE", // uncomment if  want to hide pending
     })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")
