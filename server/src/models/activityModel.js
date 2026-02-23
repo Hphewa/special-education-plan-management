@@ -60,6 +60,7 @@ const mediaSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// for options in quiz questions, we want text + optional media (e.g. image for visual learners)
 const quizOptionSchema = new mongoose.Schema(
   {
     text: { type: String, required: true, trim: true },
@@ -68,6 +69,7 @@ const quizOptionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// For quiz questions, we want the question text + optional media, 4 options (text + optional media), and correct answer indexes (1 or more correct)
 const quizQuestionSchema = new mongoose.Schema(
   {
     q: { type: String, required: true, trim: true },
@@ -93,15 +95,10 @@ const quizQuestionSchema = new mongoose.Schema(
 
 const activitySchema = new mongoose.Schema(
   {
-    // ✅ required
+    
     title: { type: String, required: true, trim: true },
-    // ✅ required (changed from default "")
     description: { type: String, required: true, trim: true },
-
-    // ✅ NEW required: steps / how to do
     steps: { type: String, required: true, trim: true },
-
-    // ✅ UPDATED types
     type: {
       type: String,
       enum: ["READING", "LISTENING", "DRAWING", "SPEAKING", "QUIZ", "PRACTICE", "OTHER"],
@@ -112,7 +109,6 @@ const activitySchema = new mongoose.Schema(
 
     createdByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    // Teacher resources (videos/audio/docs/images)
     resources: { type: [resourceSchema], default: [] },
 
     // ✅ NEW: requirements for parent/teacher actions (ticks + upload)
