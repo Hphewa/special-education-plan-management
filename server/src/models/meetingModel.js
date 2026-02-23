@@ -7,10 +7,7 @@ const meetingSchema = new mongoose.Schema(
     meetingType: {
       type: String,
       enum: [
-        // ✅ ADMIN only
         "SCHOOL_PARENT_MEETING",
-
-        // ✅ TEACHER only
         "REVIEW",
         "ONLINE_TEACHING",
         "THERAPY_SESSION",
@@ -19,15 +16,10 @@ const meetingSchema = new mongoose.Schema(
       required: true,
     },
 
-    // ✅ Link IEP plans to review meeting per student
     reviewLinks: {
       type: [
         {
-          studentId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Student",
-            required: true,
-          },
+          studentId: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
           iepPlanIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IEPPlan" }],
         },
       ],
@@ -36,13 +28,8 @@ const meetingSchema = new mongoose.Schema(
 
     objectives: { type: String, default: "" },
 
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "User",
-      required: true,
-    },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    // ✅ Always store real student ObjectIds here (even if request was ["ALL"])
     students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
     parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
@@ -56,7 +43,6 @@ const meetingSchema = new mongoose.Schema(
       required: true,
     },
 
-    // ✅ Validated in routes + controller (must be real URL + platform match)
     meetingLink: { type: String, default: "" },
 
     agendaNotes: { type: String, default: "" },
@@ -70,7 +56,7 @@ const meetingSchema = new mongoose.Schema(
     reminderSent: { type: Boolean, default: false },
     reminderSentAt: { type: Date, default: null },
 
-    //  NEW: Google Calendar integration
+    // ✅ Google Calendar integration
     googleEventId: { type: String, default: "" },
     googleEventLink: { type: String, default: "" },
   },

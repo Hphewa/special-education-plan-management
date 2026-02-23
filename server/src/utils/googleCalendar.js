@@ -1,7 +1,7 @@
 import { google } from "googleapis";
 
 const isEnabled = () =>
-  String(process.env.GOOGLE_CALENDAR_ENABLED || "false") === "true";
+  String(process.env.GOOGLE_CALENDAR_ENABLED || "false").toLowerCase() === "true";
 
 const getOAuthClient = () => {
   const clientId = process.env.GOOGLE_CLIENT_ID;
@@ -10,7 +10,9 @@ const getOAuthClient = () => {
   const refreshToken = process.env.GOOGLE_REFRESH_TOKEN;
 
   if (!clientId || !clientSecret || !redirectUri || !refreshToken) {
-    throw new Error("Google Calendar env vars missing (CLIENT_ID/SECRET/REDIRECT_URI/REFRESH_TOKEN)");
+    throw new Error(
+      "Google Calendar env vars missing (CLIENT_ID/SECRET/REDIRECT_URI/REFRESH_TOKEN)"
+    );
   }
 
   const oAuth2Client = new google.auth.OAuth2(clientId, clientSecret, redirectUri);
@@ -18,18 +20,16 @@ const getOAuthClient = () => {
   return oAuth2Client;
 };
 
-const getCalendarId = () =>
-  process.env.GOOGLE_CALENDAR_ID || "primary";
-
-const getTimezone = () =>
-  process.env.GOOGLE_TIMEZONE || "Asia/Colombo";
+const getCalendarId = () => process.env.GOOGLE_CALENDAR_ID || "primary";
+const getTimezone = () => process.env.GOOGLE_TIMEZONE || "Asia/Colombo";
 
 /**
  * ✅ Create Calendar event
- * - Always puts meeting link into `location` + `description` (clickable)
- * - ONLY creates Google Meet conferencing when platform === "GOOGLE_MEET"
- * - For ZOOM/TEAMS: conferenceData is NOT used (prevents "Join with Google Meet")
- * - Guests cannot modify event (parents can't edit/delete organizer's event)
+ * - meetingLink is placed into `location` + `description` (clickable)
+ * - For ZOOM/TEAMS: no conferenceData (prevents "Join with Google Meet")
+ * - For GOOGLE_MEET:
+ *    - if meetingLink is provided -> use it (no auto meet mismatch)
+ *    - if meetingLink is empty -> create conferenceData to generate Meet
  */
 export const createCalendarEvent = async ({
   title,
@@ -41,10 +41,7 @@ export const createCalendarEvent = async ({
   meetingLink,
 }) => {
   if (!isEnabled()) {
-    console.log(
-      `[CAL_DISABLED] Would create calendar event: ${title}`,
-      attendees
-    );
+    console.log(`[CAL_DISABLED] Would create calendar event: ${title}`, attendees);
     return { googleEventId: "", googleEventLink: "" };
   }
 
@@ -58,33 +55,25 @@ export const createCalendarEvent = async ({
     summary: title,
     description: description || "",
     location: meetingLink || "",
-
     start: { dateTime: new Date(startAt).toISOString(), timeZone: tz },
     end: { dateTime: new Date(endAt).toISOString(), timeZone: tz },
 
-    attendees: (attendees || [])
-      .filter(Boolean)
-      .map((email) => ({ email })),
+    attendees: (attendees || []).filter(Boolean).map((email) => ({ email })),
 
-    // ✅ important: parents/guests cannot modify/delete organizer event
     guestsCanModify: false,
     guestsCanInviteOthers: false,
     guestsCanSeeOtherGuests: true,
   };
 
-  // ✅ ONLY GOOGLE_MEET gets conferenceData (prevents Meet button on Zoom/Teams)
-  let conferenceDataVersion = undefined;
-
-  if (platform === "GOOGLE_MEET") {
+  // ✅ Only generate Meet if platform is GOOGLE_MEET AND no link provided
+  let conferenceDataVersion;
+  if (platform === "GOOGLE_MEET" && !meetingLink) {
     conferenceDataVersion = 1;
     event.conferenceData = {
-      createRequest: {
-        requestId: `sep-${Date.now()}`, // unique
-      },
+      createRequest: { requestId: `sep-${Date.now()}` },
     };
   }
 
-  // ✅ Insert event and send invites
   const response = await calendar.events.insert({
     calendarId,
     requestBody: event,
@@ -94,11 +83,53 @@ export const createCalendarEvent = async ({
 
   const created = response.data;
 
-  // Prefer Google’s event link
   return {
     googleEventId: created.id || "",
     googleEventLink: created.htmlLink || "",
   };
+};
+
+/**
+ * ✅ Update Calendar event (title/time/link/description)
+ * - keeps same eventId
+ * - does not change permissions
+ */
+export const updateCalendarEvent = async ({
+  googleEventId,
+  title,
+  description,
+  startAt,
+  endAt,
+  meetingLink,
+}) => {
+  if (!googleEventId) return;
+
+  if (!isEnabled()) {
+    console.log(`[CAL_DISABLED] Would update calendar event: ${googleEventId}`);
+    return;
+  }
+
+  const auth = getOAuthClient();
+  const calendar = google.calendar({ version: "v3", auth });
+
+  const tz = getTimezone();
+  const calendarId = getCalendarId();
+
+  await calendar.events.patch({
+    calendarId,
+    eventId: googleEventId,
+    sendUpdates: "all",
+    requestBody: {
+      summary: title,
+      description: description || "",
+      location: meetingLink || "",
+      start: { dateTime: new Date(startAt).toISOString(), timeZone: tz },
+      end: { dateTime: new Date(endAt).toISOString(), timeZone: tz },
+      guestsCanModify: false,
+      guestsCanInviteOthers: false,
+      guestsCanSeeOtherGuests: true,
+    },
+  });
 };
 
 export const deleteCalendarEvent = async (googleEventId) => {

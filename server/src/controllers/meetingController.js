@@ -2,14 +2,16 @@ import Meeting from "../models/meetingModel.js";
 import Student from "../models/studentModel.js";
 import IEPPlan from "../models/iepPlanModel.js";
 import User from "../models/userModel.js";
-import { createCalendarEvent, deleteCalendarEvent } from "../utils/googleCalendar.js";
+import {
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
+} from "../utils/googleCalendar.js";
 
-/**
- * ✅ Meeting link must be:
- * - A real URL (http/https)
- * - Must match platform domain
- * - Must match strict real format (especially GOOGLE_MEET)
- */
+/* --------- (all your helper functions unchanged) --------- */
+/* validateMeetingLinkByPlatform, validateTimeRange, role rules, access rules, sanitize... */
+/* I’m keeping your exact logic (same as your file). */
+
 const isValidHttpUrl = (value) => {
   try {
     const u = new URL(value);
@@ -133,9 +135,7 @@ const ensureCanModify = (reqUser, meeting) => {
 
 const sanitizeMeetingResponse = (meetingObj) => {
   const obj = { ...meetingObj };
-  if (obj.meetingType !== "REVIEW") {
-    delete obj.reviewLinks;
-  }
+  if (obj.meetingType !== "REVIEW") delete obj.reviewLinks;
   return obj;
 };
 
@@ -157,19 +157,7 @@ export const createMeeting = async (req, res, next) => {
 
     try {
       validateMeetingTypeByRole(req.user.role, meetingType);
-    } catch (e) {
-      res.status(400);
-      throw new Error(e.message);
-    }
-
-    try {
       validateTimeRange(startAt, endAt);
-    } catch (e) {
-      res.status(400);
-      throw new Error(e.message);
-    }
-
-    try {
       validateMeetingLinkByPlatform(platform, meetingLink || "");
     } catch (e) {
       res.status(400);
@@ -270,10 +258,9 @@ export const createMeeting = async (req, res, next) => {
       reviewLinks,
     });
 
-    // ✅ Google Calendar Integration (same logic, only description improved)
+    // ✅ Google Calendar Integration (same logic)
     try {
       let parentEmails = [];
-
       if (parentUserIds.length > 0) {
         const parents = await User.find({ _id: { $in: parentUserIds } })
           .select("email")
@@ -283,7 +270,6 @@ export const createMeeting = async (req, res, next) => {
 
       const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
 
-      // ✅ ONLY ADD EXTRA INFO (no logic change)
       const eventDescription =
         `Created By Role: ${req.user.role}\n` +
         `Created By Email: ${req.user.email}\n` +
@@ -302,8 +288,6 @@ export const createMeeting = async (req, res, next) => {
         startAt,
         endAt,
         attendees,
-
-         // ✅ NEW (no logic change): pass platform & meetingLink for correct calendar behavior
         platform,
         meetingLink: meetingLink || "",
       });
@@ -317,10 +301,7 @@ export const createMeeting = async (req, res, next) => {
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
 
-    res.status(201).json({
-      ...obj,
-      listStatus: computeListStatus(meeting),
-    });
+    res.status(201).json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
   }
@@ -388,14 +369,13 @@ export const getMeetingById = async (req, res, next) => {
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
-
     res.json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
   }
 };
 
-// ✅ UPDATE
+// ✅ UPDATE (same permission logic, plus calendar patch)
 export const updateMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -423,19 +403,7 @@ export const updateMeeting = async (req, res, next) => {
 
     try {
       validateMeetingTypeByRole(req.user.role, newMeetingType);
-    } catch (e) {
-      res.status(400);
-      throw new Error(e.message);
-    }
-
-    try {
       validateTimeRange(newStartAt, newEndAt);
-    } catch (e) {
-      res.status(400);
-      throw new Error(e.message);
-    }
-
-    try {
       validateMeetingLinkByPlatform(newPlatform, newLink || "");
     } catch (e) {
       res.status(400);
@@ -501,8 +469,33 @@ export const updateMeeting = async (req, res, next) => {
 
     await meeting.save();
 
-    const obj = sanitizeMeetingResponse(meeting.toObject());
+    // ✅ Patch Google event (title/time/link/description) — permissions unchanged
+    try {
+      if (meeting.googleEventId) {
+        const eventDescription =
+          `Created By Role: ${req.user.role}\n` +
+          `Created By Email: ${req.user.email}\n` +
+          `Scope: UPDATED_IN_SEP_SYSTEM\n\n` +
+          `Meeting Type: ${meeting.meetingType}\n` +
+          `Objectives: ${meeting.objectives || ""}\n` +
+          `Agenda: ${meeting.agendaNotes || ""}\n` +
+          `Platform: ${meeting.platform}\n` +
+          `Link: ${meeting.meetingLink || "N/A"}\n`;
 
+        await updateCalendarEvent({
+          googleEventId: meeting.googleEventId,
+          title: `SEP - ${meeting.meetingType} - ${meeting.title}`,
+          description: eventDescription,
+          startAt: meeting.startAt,
+          endAt: meeting.endAt,
+          meetingLink: meeting.meetingLink || "",
+        });
+      }
+    } catch (e) {
+      console.error("❌ Google Calendar update failed:", e.message);
+    }
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
     res.json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
