@@ -1,3 +1,4 @@
+// src/routes/authRoutes.js
 import express from "express";
 import { body } from "express-validator";
 import { validate } from "../middleware/validateMiddleware.js";
@@ -10,8 +11,12 @@ import {
   changeMyPassword,
 } from "../controllers/authController.js";
 
+// UPDATE: strong password validation helper
+import { isStrongPassword } from "../utils/validators.js";
+
 const router = express.Router();
 
+// LOGIN
 router.post(
   "/login",
   [
@@ -22,21 +27,26 @@ router.post(
   login
 );
 
+// ME (get logged-in user)
 router.get("/me", protect, me);
 
-// logged-in user changes own password
+// CHANGE PASSWORD (logged-in user)
 router.put(
   "/change-password",
   protect,
   [
     body("currentPassword").notEmpty().withMessage("Current password required"),
-    body("newPassword").isLength({ min: 6 }).withMessage("New password min 6 characters"),
+
+    // UPDATE: strong password rule
+    body("newPassword")
+      .custom((v) => isStrongPassword(v))
+      .withMessage("Password must be 8+ chars, include uppercase, number, special char"),
   ],
   validate,
   changeMyPassword
 );
 
-// forgot password (public)
+// FORGOT PASSWORD (send email)
 router.post(
   "/forgot-password",
   [body("email").isEmail().withMessage("Valid email required")],
@@ -44,13 +54,17 @@ router.post(
   forgotPassword
 );
 
-// reset password (public)
+// RESET PASSWORD (token + strong password)
 router.post(
   "/reset-password",
   [
     body("email").isEmail().withMessage("Valid email required"),
     body("token").notEmpty().withMessage("Token required"),
-    body("newPassword").isLength({ min: 6 }).withMessage("New password min 6 characters"),
+
+    // UPDATE: strong password rule
+    body("newPassword")
+      .custom((v) => isStrongPassword(v))
+      .withMessage("Password must be 8+ chars, include uppercase, number, special char"),
   ],
   validate,
   resetPassword

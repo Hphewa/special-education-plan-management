@@ -1,0 +1,572 @@
+import Meeting from "../models/meetingModel.js";
+import Student from "../models/studentModel.js";
+import IEPPlan from "../models/iepPlanModel.js";
+import User from "../models/userModel.js";
+import {
+  createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
+} from "../utils/googleCalendar.js";
+
+/* --------- (all your helper functions unchanged) --------- */
+/* validateMeetingLinkByPlatform, validateTimeRange, role rules, access rules, sanitize... */
+/* I’m keeping your exact logic (same as your file). */
+
+const isValidHttpUrl = (value) => {
+  try {
+    const u = new URL(value);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const hostMatches = (host, allowedHosts) => {
+  const h = host.toLowerCase();
+  return allowedHosts.some((a) => h === a || h.endsWith(`.${a}`));
+};
+
+const validateMeetingLinkByPlatform = (platform, link) => {
+  if (!link) return;
+
+  if (!isValidHttpUrl(link)) {
+    throw new Error("Meeting link must be a valid URL (https://...)");
+  }
+
+  const u = new URL(link);
+  const host = u.hostname.toLowerCase();
+  const path = u.pathname;
+
+  if (platform === "ZOOM") {
+    if (!hostMatches(host, ["zoom.us", "zoom.com"])) {
+      throw new Error("For Zoom platform, link must be from zoom.us or zoom.com");
+    }
+    if (!/^\/j\/\d{9,12}$/.test(path)) {
+      throw new Error("Zoom link must look like https://zoom.us/j/1234567890");
+    }
+  }
+
+  if (platform === "GOOGLE_MEET") {
+    if (host !== "meet.google.com") {
+      throw new Error("For Google Meet platform, link must be from meet.google.com");
+    }
+    if (!/^\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path)) {
+      throw new Error("Google Meet link must look like https://meet.google.com/abc-defg-hij");
+    }
+  }
+
+  if (platform === "TEAMS") {
+    if (!hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"])) {
+      throw new Error("For Teams platform, link must be from teams.microsoft.com");
+    }
+    if (!path || path.length < 2) {
+      throw new Error("Teams link format is invalid");
+    }
+  }
+};
+
+const validateTimeRange = (startAt, endAt) => {
+  const s = new Date(startAt);
+  const e = new Date(endAt);
+
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) {
+    throw new Error("startAt and endAt must be valid ISO date strings");
+  }
+  if (e <= s) {
+    throw new Error("endAt must be after startAt");
+  }
+};
+
+const validateMeetingTypeByRole = (role, meetingType) => {
+  if (role === "ADMIN") {
+    if (meetingType !== "SCHOOL_PARENT_MEETING") {
+      throw new Error("ADMIN can create/update only SCHOOL_PARENT_MEETING");
+    }
+  }
+
+  if (role === "TEACHER") {
+    if (
+      !["REVIEW", "ONLINE_TEACHING", "THERAPY_SESSION", "PARENT_CONSULTATION"].includes(
+        meetingType
+      )
+    ) {
+      throw new Error(
+        "TEACHER can create/update only REVIEW, ONLINE_TEACHING, THERAPY_SESSION, PARENT_CONSULTATION"
+      );
+    }
+  }
+};
+
+const computeListStatus = (meeting) => {
+  const now = new Date();
+  return new Date(meeting.endAt) <= now ? "COMPLETED" : "UPCOMING";
+};
+
+const canAccessMeeting = async (reqUser, meeting) => {
+  if (reqUser.role === "ADMIN") return true;
+
+  if (reqUser.role === "PARENT") {
+    return meeting.parentUsers.some((id) => id.equals(reqUser._id));
+  }
+
+  if (reqUser.role === "TEACHER") {
+    if (meeting.createdBy.equals(reqUser._id)) return true;
+
+    const count = await Student.countDocuments({
+      _id: { $in: meeting.students },
+      assignedTeacher: reqUser._id,
+    });
+    return count > 0;
+  }
+
+  return false;
+};
+
+const ensureCanModify = (reqUser, meeting) => {
+  if (reqUser.role === "PARENT") return false;
+  if (
+    (reqUser.role === "ADMIN" || reqUser.role === "TEACHER") &&
+    meeting.createdBy.equals(reqUser._id)
+  ) {
+    return true;
+  }
+  return false;
+};
+
+const sanitizeMeetingResponse = (meetingObj) => {
+  const obj = { ...meetingObj };
+  if (obj.meetingType !== "REVIEW") delete obj.reviewLinks;
+  return obj;
+};
+
+// ✅ CREATE
+export const createMeeting = async (req, res, next) => {
+  try {
+    const {
+      students,
+      title,
+      meetingType,
+      objectives,
+      startAt,
+      endAt,
+      platform,
+      meetingLink,
+      agendaNotes,
+      reminderOption,
+    } = req.body;
+
+    try {
+      validateMeetingTypeByRole(req.user.role, meetingType);
+      validateTimeRange(startAt, endAt);
+      validateMeetingLinkByPlatform(platform, meetingLink || "");
+    } catch (e) {
+      res.status(400);
+      throw new Error(e.message);
+    }
+
+    const isAll =
+      Array.isArray(students) &&
+      students.length === 1 &&
+      String(students[0]).toUpperCase() === "ALL";
+
+    if (req.user.role === "ADMIN" && !isAll) {
+      res.status(400);
+      throw new Error("Admin must create meetings only for ALL students (students: ['ALL'])");
+    }
+
+    let studentDocs = [];
+
+    if (isAll) {
+      if (req.user.role !== "ADMIN") {
+        res.status(403);
+        throw new Error("Only ADMIN can select ALL students");
+      }
+      studentDocs = await Student.find();
+    } else {
+      if (req.user.role === "TEACHER") {
+        studentDocs = await Student.find({
+          _id: { $in: students },
+          assignedTeacher: req.user._id,
+        });
+      } else {
+        studentDocs = await Student.find({ _id: { $in: students } });
+      }
+    }
+
+    if (!studentDocs.length) {
+      res.status(400);
+      throw new Error("No valid students selected");
+    }
+
+    const parentUserIds = [
+      ...new Set(
+        studentDocs.map((s) => s.parentInfo?.parentUser?.toString()).filter(Boolean)
+      ),
+    ];
+
+    let reviewLinks = [];
+    if (meetingType === "REVIEW") {
+      const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
+      const selectedStudentIds = studentDocs.map((s) => String(s._id));
+      const newLinks = [];
+
+      for (const link of inputLinks) {
+        if (!link?.studentId) continue;
+
+        const sid = String(link.studentId);
+
+        if (!selectedStudentIds.includes(sid)) {
+          res.status(400);
+          throw new Error("reviewLinks contains student not in meeting students list");
+        }
+
+        const planIds = Array.isArray(link.iepPlanIds) ? link.iepPlanIds : [];
+
+        if (req.user.role === "TEACHER" && planIds.length > 0) {
+          const count = await IEPPlan.countDocuments({
+            _id: { $in: planIds },
+            createdByTeacherId: req.user._id,
+            studentId: sid,
+            isActive: true,
+          });
+
+          if (count !== planIds.length) {
+            res.status(403);
+            throw new Error("One or more selected plans are not allowed for this teacher/student");
+          }
+        }
+
+        newLinks.push({ studentId: sid, iepPlanIds: planIds });
+      }
+
+      reviewLinks = newLinks;
+    }
+
+    const meeting = await Meeting.create({
+      title,
+      meetingType,
+      objectives: objectives || "",
+      createdBy: req.user._id,
+      students: studentDocs.map((s) => s._id),
+      parentUsers: parentUserIds,
+      startAt,
+      endAt,
+      platform,
+      meetingLink: meetingLink || "",
+      agendaNotes: agendaNotes || "",
+      reminderOption: reminderOption || "NONE",
+      reviewLinks,
+    });
+
+    // ✅ Google Calendar Integration (same logic)
+    try {
+      let parentEmails = [];
+      if (parentUserIds.length > 0) {
+        const parents = await User.find({ _id: { $in: parentUserIds } })
+          .select("email")
+          .lean();
+        parentEmails = parents.map((p) => p.email).filter(Boolean);
+      }
+
+      const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
+
+      const eventDescription =
+        `Created By Role: ${req.user.role}\n` +
+        `Created By Email: ${req.user.email}\n` +
+        `Scope: ${isAll ? "ALL_STUDENTS" : "SELECTED_STUDENTS"}\n` +
+        `Student Count: ${studentDocs.length}\n` +
+        `Parent Count: ${parentEmails.length}\n\n` +
+        `Meeting Type: ${meetingType}\n` +
+        `Objectives: ${objectives || ""}\n` +
+        `Agenda: ${agendaNotes || ""}\n` +
+        `Platform: ${platform}\n` +
+        `Link: ${meetingLink || "N/A"}\n`;
+
+      const { googleEventId, googleEventLink } = await createCalendarEvent({
+        title: `SEP - ${meetingType} - ${title}`,
+        description: eventDescription,
+        startAt,
+        endAt,
+        attendees,
+        platform,
+        meetingLink: meetingLink || "",
+      });
+
+      meeting.googleEventId = googleEventId;
+      meeting.googleEventLink = googleEventLink;
+      await meeting.save();
+    } catch (e) {
+      console.error("❌ Google Calendar create failed:", e.message);
+    }
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+
+    res.status(201).json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ LIST
+export const listMeetings = async (req, res, next) => {
+  try {
+    const { q, meetingType, listStatus } = req.query;
+
+    const filter = {};
+
+    if (req.user.role === "PARENT") {
+      filter.parentUsers = req.user._id;
+    }
+
+    if (req.user.role === "TEACHER") {
+      const myStudentIds = await Student.find({ assignedTeacher: req.user._id }).distinct("_id");
+      filter.$or = [{ createdBy: req.user._id }, { students: { $in: myStudentIds } }];
+    }
+
+    if (meetingType) filter.meetingType = meetingType;
+    if (q) filter.$text = { $search: q };
+
+    const meetings = await Meeting.find(filter)
+      .sort({ startAt: 1 })
+      .populate("createdBy", "fullName email username role")
+      .populate("students", "fullName studentCode assignedTeacher parentInfo")
+      .populate("parentUsers", "fullName email username phone");
+
+    let items = meetings.map((m) => {
+      const obj = sanitizeMeetingResponse(m.toObject());
+      return { ...obj, listStatus: computeListStatus(m) };
+    });
+
+    if (listStatus) items = items.filter((m) => m.listStatus === listStatus);
+
+    res.json(items);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ GET ONE
+export const getMeetingById = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id)
+      .populate("createdBy", "fullName email username role")
+      .populate("students", "fullName studentCode assignedTeacher parentInfo")
+      .populate("parentUsers", "fullName email username phone")
+      .populate(
+        "reviewLinks.iepPlanIds",
+        "planTitle planStatus academicYear startDate endDate studentId studentName createdByTeacherId"
+      );
+
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    const ok = await canAccessMeeting(req.user, meeting);
+    if (!ok) {
+      res.status(403);
+      throw new Error("Forbidden");
+    }
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ UPDATE (same permission logic, plus calendar patch)
+export const updateMeeting = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    const ok = await canAccessMeeting(req.user, meeting);
+    if (!ok) {
+      res.status(403);
+      throw new Error("Forbidden");
+    }
+
+    if (!ensureCanModify(req.user, meeting)) {
+      res.status(403);
+      throw new Error("You can update only your own meetings");
+    }
+
+    const newMeetingType = req.body.meetingType ?? meeting.meetingType;
+    const newPlatform = req.body.platform ?? meeting.platform;
+    const newLink = req.body.meetingLink ?? meeting.meetingLink;
+    const newStartAt = req.body.startAt ?? meeting.startAt;
+    const newEndAt = req.body.endAt ?? meeting.endAt;
+
+    try {
+      validateMeetingTypeByRole(req.user.role, newMeetingType);
+      validateTimeRange(newStartAt, newEndAt);
+      validateMeetingLinkByPlatform(newPlatform, newLink || "");
+    } catch (e) {
+      res.status(400);
+      throw new Error(e.message);
+    }
+
+    const updatable = [
+      "title",
+      "meetingType",
+      "objectives",
+      "startAt",
+      "endAt",
+      "platform",
+      "meetingLink",
+      "agendaNotes",
+      "reminderOption",
+    ];
+
+    updatable.forEach((k) => {
+      if (req.body[k] !== undefined) meeting[k] = req.body[k];
+    });
+
+    if (req.body.reviewLinks && newMeetingType === "REVIEW") {
+      const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
+      const meetingStudentIds = meeting.students.map((id) => String(id));
+      const newLinks = [];
+
+      for (const link of inputLinks) {
+        if (!link?.studentId) continue;
+
+        const sid = String(link.studentId);
+
+        if (!meetingStudentIds.includes(sid)) {
+          res.status(400);
+          throw new Error("reviewLinks contains student not in meeting students list");
+        }
+
+        const planIds = Array.isArray(link.iepPlanIds) ? link.iepPlanIds : [];
+
+        if (req.user.role === "TEACHER" && planIds.length > 0) {
+          const count = await IEPPlan.countDocuments({
+            _id: { $in: planIds },
+            createdByTeacherId: req.user._id,
+            studentId: sid,
+            isActive: true,
+          });
+
+          if (count !== planIds.length) {
+            res.status(403);
+            throw new Error("One or more selected plans are not allowed for this teacher/student");
+          }
+        }
+
+        newLinks.push({ studentId: sid, iepPlanIds: planIds });
+      }
+
+      meeting.reviewLinks = newLinks;
+    }
+
+    if (newMeetingType !== "REVIEW") {
+      meeting.reviewLinks = [];
+    }
+
+    await meeting.save();
+
+    // ✅ Patch Google event (title/time/link/description) — permissions unchanged
+    try {
+      if (meeting.googleEventId) {
+        const eventDescription =
+          `Created By Role: ${req.user.role}\n` +
+          `Created By Email: ${req.user.email}\n` +
+          `Scope: UPDATED_IN_SEP_SYSTEM\n\n` +
+          `Meeting Type: ${meeting.meetingType}\n` +
+          `Objectives: ${meeting.objectives || ""}\n` +
+          `Agenda: ${meeting.agendaNotes || ""}\n` +
+          `Platform: ${meeting.platform}\n` +
+          `Link: ${meeting.meetingLink || "N/A"}\n`;
+
+        await updateCalendarEvent({
+          googleEventId: meeting.googleEventId,
+          title: `SEP - ${meeting.meetingType} - ${meeting.title}`,
+          description: eventDescription,
+          startAt: meeting.startAt,
+          endAt: meeting.endAt,
+          meetingLink: meeting.meetingLink || "",
+        });
+      }
+    } catch (e) {
+      console.error("❌ Google Calendar update failed:", e.message);
+    }
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ DELETE
+export const deleteMeeting = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    if (!ensureCanModify(req.user, meeting)) {
+      res.status(403);
+      throw new Error("You can delete only your own meetings");
+    }
+
+    try {
+      await deleteCalendarEvent(meeting.googleEventId);
+    } catch (e) {
+      console.error("❌ Google Calendar delete failed:", e.message);
+    }
+
+    await meeting.deleteOne();
+    res.json({ message: "Meeting deleted ✅" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ PARENT overview
+export const getParentMeetingOverview = async (req, res, next) => {
+  try {
+    if (req.user.role !== "PARENT") {
+      res.status(403);
+      throw new Error("Forbidden");
+    }
+
+    const children = await Student.find({ "parentInfo.parentUser": req.user._id })
+      .select("fullName studentCode dob gender studentClass category assignedTeacher parentInfo")
+      .populate("assignedTeacher", "fullName email username");
+
+    const meetings = await Meeting.find({ parentUsers: req.user._id })
+      .sort({ startAt: 1 })
+      .populate("createdBy", "fullName email username role")
+      .populate("students", "fullName studentCode assignedTeacher")
+      .lean();
+
+    const now = new Date();
+    const meetingsWithStatus = meetings.map((m) => {
+      const listStatus = new Date(m.endAt) <= now ? "COMPLETED" : "UPCOMING";
+      const sanitized = sanitizeMeetingResponse(m);
+      return { ...sanitized, listStatus };
+    });
+
+    res.json({
+      parent: {
+        id: req.user._id,
+        fullName: req.user.fullName,
+        email: req.user.email,
+        username: req.user.username,
+        phone: req.user.phone,
+        role: req.user.role,
+      },
+      children,
+      meetings: meetingsWithStatus,
+    });
+  } catch (err) {
+    next(err);
+  }
+};

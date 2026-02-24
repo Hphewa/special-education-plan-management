@@ -26,3 +26,18 @@ export const protect = async (req, res, next) => {
     next(new Error("Not authorized, token failed"));
   }
 };
+
+export const authorize = (...roles) => {
+  return (req, res, next) => {
+    if (!req.user) {
+      return res.status(401).json({ message: "Not authenticated" });
+    }
+
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ message: "Forbidden: Access denied" });
+    }
+
+    next();
+  };
+};
+

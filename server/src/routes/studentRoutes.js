@@ -1,8 +1,13 @@
+// src/routes/studentRoutes.js
 import express from "express";
 import { body } from "express-validator";
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { validate } from "../middleware/validateMiddleware.js";
+
+// NEW: your OWN PDF upload middleware (NOT your friend's uploadMiddleware.js)
+import { uploadStudentPDFs } from "../middleware/studentPdfUploadMiddleware.js";
+
 import {
   createStudent,
   deleteStudent,
@@ -13,46 +18,112 @@ import {
   updateStudent,
 } from "../controllers/studentController.js";
 
+// custom validators
+import { isValidNIC, isValidPhone } from "../utils/validators.js";
+
 const router = express.Router();
 
+// All student routes are protected (must be logged in)
 router.use(protect);
 
-// Admin: full CRUD
+/**
+ * ADMIN: View all students
+ */
 router.get("/", allowRoles("ADMIN"), listStudentsAdmin);
 
+/**
+ * ADMIN: Create student + upload PDFs (optional)
+ * NEW: uploadStudentPDFs.array("emergencyUploads", 5)
+ * NOTE: field name "emergencyUploads" must match Postman/frontend
+ */
 router.post(
   "/",
   allowRoles("ADMIN"),
+  uploadStudentPDFs.array("emergencyUploads", 5), // NEW: upload up to 5 PDFs
   [
-    body("fullName").notEmpty().withMessage("Student full name required"),
-    body("dob").notEmpty().withMessage("DOB required"),
-    body("gender").isIn(["MALE", "FEMALE", "OTHER"]).withMessage("Invalid gender"),
-    body("studentClass").notEmpty().withMessage("Class required"),
+    body("fullName").trim().notEmpty().withMessage("Student full name required"),
 
-    body("assignedTeacher").notEmpty().withMessage("Assigned teacher required"),
+    body("dob")
+      .isISO8601()
+      .withMessage("DOB must be a valid date")
+      .custom((v) => new Date(v) <= new Date())
+      .withMessage("DOB cannot be in the future"),
 
-    body("parentInfo.parentUser").notEmpty().withMessage("Parent user id required"),
-    body("parentInfo.name").notEmpty().withMessage("Parent name required"),
-    body("parentInfo.phone").notEmpty().withMessage("Parent phone required"),
-    body("parentInfo.nic").notEmpty().withMessage("Parent NIC required"),
-    body("parentInfo.job").notEmpty().withMessage("Parent job required"),
+    body("gender")
+      .isIn(["MALE", "FEMALE", "OTHER"])
+      .withMessage("Invalid gender"),
 
-    body("category").notEmpty().withMessage("Category required"),
-    body("primaryChallenges").notEmpty().withMessage("Primary challenges required"),
-    body("strengths").notEmpty().withMessage("Strengths required"),
+    body("studentClass").trim().notEmpty().withMessage("Class required"),
+
+    body("assignedTeacher")
+      .notEmpty()
+      .withMessage("Assigned teacher required"),
+
+    body("parentInfo.parentUser")
+      .notEmpty()
+      .withMessage("Parent user id required"),
+
+    body("parentInfo.name")
+      .trim()
+      .notEmpty()
+      .withMessage("Parent name required"),
+
+    body("parentInfo.phone")
+      .custom(isValidPhone)
+      .withMessage("Parent phone must be numeric (9-12 digits)"),
+
+    body("parentInfo.email")
+      .isEmail()
+      .withMessage("Valid parent email required"),
+
+    body("parentInfo.nic")
+      .custom(isValidNIC)
+      .withMessage("Invalid NIC format"),
+
+    body("parentInfo.job")
+      .trim()
+      .notEmpty()
+      .withMessage("Parent job required"),
+
+    body("parentInfo.address")
+      .trim()
+      .notEmpty()
+      .withMessage("Parent address required"),
+
+    body("category").trim().notEmpty().withMessage("Category required"),
+    body("primaryChallenges")
+      .trim()
+      .notEmpty()
+      .withMessage("Primary challenges required"),
+    body("strengths").trim().notEmpty().withMessage("Strengths required"),
   ],
   validate,
   createStudent
 );
 
+/**
+ * ADMIN: Update student
+ */
 router.put("/:id", allowRoles("ADMIN"), validate, updateStudent);
+
+/**
+ * ADMIN: Delete student
+ */
 router.delete("/:id", allowRoles("ADMIN"), deleteStudent);
 
-// Teacher / Parent views
+/**
+ * TEACHER: View assigned students only
+ */
 router.get("/my/teacher", allowRoles("TEACHER"), listStudentsForTeacher);
+
+/**
+ * PARENT: View their child(ren) only
+ */
 router.get("/my/parent", allowRoles("PARENT"), listStudentsForParent);
 
-// Shared (Admin/Teacher/Parent with access check)
+/**
+ * Shared (ADMIN / TEACHER / PARENT): View single student with access check in controller
+ */
 router.get("/:id", allowRoles("ADMIN", "TEACHER", "PARENT"), getStudentById);
 
 export default router;

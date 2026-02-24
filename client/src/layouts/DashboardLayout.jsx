@@ -46,19 +46,41 @@ export default function DashboardLayout({ children }) {
                 <Link className="block text-sm hover:text-blue-600" to="/admin/students">
                   Manage Students
                 </Link>
+
+                <Link className="block text-sm hover:text-blue-600" to="/meetings">
+                  Meetings
+                </Link>
+                <Link className="block text-sm hover:text-blue-600" to="/meetings/new">
+                  Create Meeting
+                </Link>
               </>
             )}
 
             {user?.role === "TEACHER" && (
-              <Link className="block text-sm hover:text-blue-600" to="/teacher/students">
-                My Students
-              </Link>
+              <>
+                <Link className="block text-sm hover:text-blue-600" to="/teacher/students">
+                  My Students
+                </Link>
+
+                <Link className="block text-sm hover:text-blue-600" to="/meetings">
+                  Meetings
+                </Link>
+                <Link className="block text-sm hover:text-blue-600" to="/meetings/new">
+                  Create Meeting
+                </Link>
+              </>
             )}
 
             {user?.role === "PARENT" && (
-              <Link className="block text-sm hover:text-blue-600" to="/parent/students">
-                My Child
-              </Link>
+              <>
+                <Link className="block text-sm hover:text-blue-600" to="/parent/students">
+                  My Child
+                </Link>
+
+                {/* <Link className="block text-sm hover:text-blue-600" to="/meetings">
+                  Meetings
+                </Link> */}
+              </>
             )}
           </div>
         </aside>
