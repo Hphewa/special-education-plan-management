@@ -6,12 +6,16 @@ import { generateUniqueUsername } from "../utils/username.js";
 // NEW: to check if Teacher/Parent is linked to any student before deleting
 import Student from "../models/studentModel.js";
 
+// NEW: send credentials emails
+import { sendEmail } from "../utils/mailer.js";
+
 export const listUsers = async (req, res, next) => {
   try {
     const { q, role, isActive, page = 1, limit = 10 } = req.query;
 
     const filter = {};
     if (role) filter.role = role;
+    if (isActive !== undefined) filter.isActive === (isActive === "true");
     if (isActive !== undefined) filter.isActive = isActive === "true";
     if (q) {
       filter.$or = [
@@ -66,6 +70,7 @@ export const createUser = async (req, res, next) => {
       throw new Error("Email already registered");
     }
 
+    // username auto-generated
     const username = await generateUniqueUsername(role);
 
     const salt = await bcrypt.genSalt(10);
@@ -78,6 +83,23 @@ export const createUser = async (req, res, next) => {
       passwordHash,
       role,
       phone: phone || "",
+    });
+
+    // NEW: Send login credentials to the user's email
+    // Note: In real apps you'd send a reset link, but for your project requirement we email temp password.
+    await sendEmail({
+      to: user.email,
+      subject: "Your SEP System Login Credentials",
+      html: `
+        <p>Hello ${user.fullName},</p>
+        <p>Your account has been created in the SEP System.</p>
+        <p><b>Role:</b> ${user.role}</p>
+        <p><b>Username:</b> ${user.username}</p>
+        <p><b>Email:</b> ${user.email}</p>
+        <p><b>Temporary Password:</b> ${password}</p>
+        <p>Login here: <a href="${process.env.APP_URL}">${process.env.APP_URL}</a></p>
+        <p><i>After login, please change your password.</i></p>
+      `,
     });
 
     res.status(201).json({
@@ -137,6 +159,20 @@ export const resetPassword = async (req, res, next) => {
     const salt = await bcrypt.genSalt(10);
     user.passwordHash = await bcrypt.hash(newPassword, salt);
     await user.save();
+
+    // NEW: Email the reset password to the user (admin reset)
+    await sendEmail({
+      to: user.email,
+      subject: "Your SEP System Password Was Reset",
+      html: `
+        <p>Hello ${user.fullName},</p>
+        <p>Your SEP System password was reset by the admin.</p>
+        <p><b>Username:</b> ${user.username}</p>
+        <p><b>New Password:</b> ${newPassword}</p>
+        <p>Login here: <a href="${process.env.APP_URL}">${process.env.APP_URL}</a></p>
+        <p><i>Please change your password after login.</i></p>
+      `,
+    });
 
     res.json({ message: "Password updated" });
   } catch (err) {
