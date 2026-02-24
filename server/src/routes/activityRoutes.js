@@ -13,6 +13,13 @@ import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js"; // ✅ ADD
 
+/**
+ * express.Router() → Controller
+
+Controllers define routes/endpoints:
+
+“When request comes to /students, do this”
+ */
 const router = express.Router();
 
 // Teacher only

@@ -30,6 +30,8 @@ app.use(cookieParser());
 
 app.get("/", (req, res) => res.send("API running ✅"));
 
+//app.METHOD(PATH, HANDLER)
+
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/students", studentRoutes);
