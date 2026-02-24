@@ -1,4 +1,4 @@
-// iepPlanRoutes.js
+// server/src/routes/iepPlanRoutes.js
 
 import express from "express";
 import {
@@ -7,32 +7,28 @@ import {
   getIEPPlanById,
   updateIEPPlan,
   deleteIEPPlan,
-  getReviewOptions, // ✅ ADD
+  getReviewOptions,
 } from "../controllers/iepPlanController.js";
 
 import { protect, authorize } from "../middleware/authMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js";
+import { readLang } from "../middleware/langMiddleware.js";
 
 const router = express.Router();
 
+// ✅ all routes protected
 router.use(protect);
 
-
 /**
- * ✅ NEW: Teacher fetch plans by selected students (for review meeting linking)
+ * ✅ Teacher fetch plans by selected students (for review meeting linking)
  * GET /api/iep-plans/review-options?studentIds=id1,id2
  */
 router.get("/review-options", authorize("TEACHER"), getReviewOptions);
 
 /**
- * TEACHER only routes
+ * ✅ Create plan (TEACHER only)
+ * POST /api/iep-plans
  */
-router.post("/", authorize("TEACHER"), createIEPPlan);
-router.get("/", authorize("TEACHER"), getIEPPlans);
-router.put("/:id", authorize("TEACHER"), updateIEPPlan);
-router.delete("/:id", authorize("TEACHER"), deleteIEPPlan);
-
-// Teacher create
 router.post(
   "/",
   authorize("TEACHER"),
@@ -40,36 +36,34 @@ router.post(
   createIEPPlan
 );
 
+/**
+ * ✅ List plans (TEACHER + ADMIN)
+ * GET /api/iep-plans
+ */
+router.get("/", authorize("TEACHER", "ADMIN"), getIEPPlans);
 
-// Teacher + Admin list
-router.get(
-  "/",
-  authorize("TEACHER", "ADMIN"),
-  getIEPPlans
-);
-
-// Teacher + Parent + Admin view single
+/**
+ * ✅ View single plan (TEACHER + PARENT + ADMIN)
+ * GET /api/iep-plans/:id?lang=si
+ */
 router.get(
   "/:id",
   authorize("TEACHER", "PARENT", "ADMIN"),
   validateObjectId("id", "params"),
+  readLang,
   getIEPPlanById
 );
 
-// Teacher update
-router.put(
-  "/:id",
-  authorize("TEACHER"),
-  validateObjectId("id", "params"),
-  updateIEPPlan
-);
+/**
+ * ✅ Update plan (TEACHER only)
+ * PUT /api/iep-plans/:id
+ */
+router.put("/:id", authorize("TEACHER"), validateObjectId("id", "params"), updateIEPPlan);
 
-// Teacher delete
-router.delete(
-  "/:id",
-  authorize("TEACHER"),
-  validateObjectId("id", "params"),
-  deleteIEPPlan
-);
+/**
+ * ✅ Delete plan (TEACHER only)
+ * DELETE /api/iep-plans/:id
+ */
+router.delete("/:id", authorize("TEACHER"), validateObjectId("id", "params"), deleteIEPPlan);
 
 export default router;

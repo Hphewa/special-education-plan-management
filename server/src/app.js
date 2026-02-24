@@ -15,8 +15,8 @@ import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
-
-
+import { readLang } from "./middleware/langMiddleware.js";
+import translateRoutes from "./routes/translateRoutes.js";
 
 
 const app = express();
@@ -28,7 +28,7 @@ app.use(cors({ origin: true, credentials: true }));
 app.use(express.json());
 app.use(cookieParser());
 
-app.get("/", (req, res) => res.send("API running ✅"));
+app.get("/", (reqcd, res) => res.send("API running ✅"));
 
 //app.METHOD(PATH, HANDLER)
 
@@ -41,10 +41,12 @@ app.use("/api/meetings", meetingRoutes);
 app.use("/api/iep-plans", iepPlanRoutes);
 
 
+app.use(readLang);
+
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
 
-
+app.use("/api/translate", translateRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
