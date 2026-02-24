@@ -8,6 +8,7 @@ import Student from "../models/studentModel.js";
 
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
+import { translateText } from "./translate.js";
 
 
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
@@ -42,6 +43,13 @@ const hasUploadRequirement = (activityDoc) => {
   const reqs = activityDoc?.requirements || [];
   return Array.isArray(reqs) && reqs.some((r) => r?.needsUpload === true);
 };
+
+// small helper so we never crash on null/empty
+const safeTranslate = async (text, target) => {
+  if (!text || typeof text !== "string" || !text.trim()) return text;
+  return await translateText({ text, target });
+};
+
 
 // ✅ Helper: validate requirementLabel exists (if provided)
 const isValidRequirementLabel = (activityDoc, label) => {
@@ -472,6 +480,64 @@ export const markComplete = async (req, res, next) => {
     next(err);
   }
 };
-export const translateIEPPlanForParent = async (activityDoc, lang) => {
-  return translateActivityForParent(activityDoc, lang)
+
+
+export const translateActivityForParent = async (activityDoc, lang) => {
+  if (!activityDoc) return activityDoc;
+
+  const target = (lang || "en").toLowerCase();
+  if (target === "en") return activityDoc;
+
+  const obj = activityDoc.toObject ? activityDoc.toObject() : activityDoc;
+
+  // ✅ title
+  obj.title = await safeTranslate(obj.title, target);
+
+  // ✅ description
+  obj.description = await safeTranslate(obj.description, target);
+
+  // ✅ steps (your DB has it as STRING, not array)
+  // support both string + array
+  if (typeof obj.steps === "string") {
+    obj.steps = await safeTranslate(obj.steps, target);
+  } else if (Array.isArray(obj.steps)) {
+    obj.steps = await Promise.all(obj.steps.map((s) => safeTranslate(s, target)));
+  }
+
+  // ✅ requirements (label + uploadHint)
+  if (Array.isArray(obj.requirements)) {
+    obj.requirements = await Promise.all(
+      obj.requirements.map(async (r) => ({
+        ...r,
+        label: await safeTranslate(r?.label, target),
+        uploadHint: await safeTranslate(r?.uploadHint, target),
+      }))
+    );
+  }
+
+  // ✅ quiz questions + options text
+  if (obj.quiz && Array.isArray(obj.quiz.questions)) {
+    obj.quiz.questions = await Promise.all(
+      obj.quiz.questions.map(async (q) => {
+        const newQ = { ...q };
+
+        newQ.q = await safeTranslate(q?.q, target);
+
+        if (Array.isArray(q?.options)) {
+          newQ.options = await Promise.all(
+            q.options.map(async (opt) => ({
+              ...opt,
+              text: await safeTranslate(opt?.text, target),
+            }))
+          );
+        }
+
+        // (optional) if you later add any explanation field, translate here too
+
+        return newQ;
+      })
+    );
+  }
+
+  return obj;
 };

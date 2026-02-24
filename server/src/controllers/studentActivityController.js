@@ -7,7 +7,7 @@ import Student from "../models/studentModel.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
-import { translateIEPPlanForParent } from "../utils/activityTranslation.js";
+import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
 
@@ -168,7 +168,8 @@ export const getByIEP = async (req, res, next) => {
           obj.activityMode = mapActivityEnum(lang, "activityMode", obj.activityMode);
 
           // translate activity with Sinhala/Tamil keys like "ශීර්ෂය"
-          obj.activityId = await translateIEPPlanForParent(obj.activityId, lang);
+            obj.activityId = await translateActivityForParent(obj.activityId, lang);
+
           return obj;
         })
       );
