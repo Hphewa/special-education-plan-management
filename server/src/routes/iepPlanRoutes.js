@@ -17,7 +17,6 @@ const router = express.Router();
 
 router.use(protect);
 
-
 /**
  * ✅ NEW: Teacher fetch plans by selected students (for review meeting linking)
  * GET /api/iep-plans/review-options?studentIds=id1,id2
@@ -25,14 +24,8 @@ router.use(protect);
 router.get("/review-options", authorize("TEACHER"), getReviewOptions);
 
 /**
- * TEACHER only routes
+ * ✅ TEACHER create (kept same pattern, with validation)
  */
-router.post("/", authorize("TEACHER"), createIEPPlan);
-router.get("/", authorize("TEACHER"), getIEPPlans);
-router.put("/:id", authorize("TEACHER"), updateIEPPlan);
-router.delete("/:id", authorize("TEACHER"), deleteIEPPlan);
-
-// Teacher create
 router.post(
   "/",
   authorize("TEACHER"),
@@ -40,15 +33,14 @@ router.post(
   createIEPPlan
 );
 
+/**
+ * ✅ Teacher + Admin list
+ */
+router.get("/", authorize("TEACHER", "ADMIN"), getIEPPlans);
 
-// Teacher + Admin list
-router.get(
-  "/",
-  authorize("TEACHER", "ADMIN"),
-  getIEPPlans
-);
-
-// Teacher + Parent + Admin view single
+/**
+ * ✅ Teacher + Parent + Admin view single
+ */
 router.get(
   "/:id",
   authorize("TEACHER", "PARENT", "ADMIN"),
@@ -56,7 +48,9 @@ router.get(
   getIEPPlanById
 );
 
-// Teacher update
+/**
+ * ✅ Teacher update
+ */
 router.put(
   "/:id",
   authorize("TEACHER"),
@@ -64,7 +58,9 @@ router.put(
   updateIEPPlan
 );
 
-// Teacher delete
+/**
+ * ✅ Teacher delete
+ */
 router.delete(
   "/:id",
   authorize("TEACHER"),
