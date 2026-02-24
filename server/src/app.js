@@ -17,6 +17,8 @@ import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 import { readLang } from "./middleware/langMiddleware.js";
 import translateRoutes from "./routes/translateRoutes.js";
+import googleRoutes from "./routes/googleRoutes.js";
+
 
 
 const app = express();
@@ -45,8 +47,8 @@ app.use(readLang);
 
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);
-
 app.use("/api/translate", translateRoutes);
+app.use("/api/google", googleRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

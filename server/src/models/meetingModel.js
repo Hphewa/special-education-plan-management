@@ -7,24 +7,19 @@ const meetingSchema = new mongoose.Schema(
     meetingType: {
       type: String,
       enum: [
-        "PARENT_MEETING",     // ADMIN only
-        "REVIEW",             // TEACHER
-        "ONLINE_TEACHING",    // TEACHER
-        "THERAPY_SESSION",    // TEACHER
-        "PARENT_CONSULTATION" // TEACHER
+        "SCHOOL_PARENT_MEETING",
+        "REVIEW",
+        "ONLINE_TEACHING",
+        "THERAPY_SESSION",
+        "PARENT_CONSULTATION",
       ],
       required: true,
     },
 
-    // Link IEP plans to review meeting per student
     reviewLinks: {
       type: [
         {
-          studentId: {
-            type: mongoose.Schema.Types.ObjectId,
-            ref: "Student",
-            required: true,
-          },
+          studentId: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
           iepPlanIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IEPPlan" }],
         },
       ],
@@ -35,7 +30,6 @@ const meetingSchema = new mongoose.Schema(
 
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
-    // Always store real student ObjectIds here (even if request was ["ALL"])
     students: [{ type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true }],
 
     parentUsers: [{ type: mongoose.Schema.Types.ObjectId, ref: "User", default: [] }],
@@ -48,18 +42,10 @@ const meetingSchema = new mongoose.Schema(
       enum: ["ZOOM", "TEAMS", "GOOGLE_MEET"],
       required: true,
     },
+
     meetingLink: { type: String, default: "" },
 
     agendaNotes: { type: String, default: "" },
-
-    status: {
-      type: String,
-      enum: ["UPCOMING", "CANCELLED"],
-      default: "UPCOMING",
-    },
-
-    cancelReason: { type: String, default: "" },
-    cancelledAt: { type: Date, default: null },
 
     reminderOption: {
       type: String,
@@ -69,6 +55,10 @@ const meetingSchema = new mongoose.Schema(
 
     reminderSent: { type: Boolean, default: false },
     reminderSentAt: { type: Date, default: null },
+
+    // ✅ Google Calendar integration
+    googleEventId: { type: String, default: "" },
+    googleEventLink: { type: String, default: "" },
   },
   { timestamps: true }
 );

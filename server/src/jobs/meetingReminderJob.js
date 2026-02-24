@@ -1,3 +1,4 @@
+import mongoose from "mongoose"; // ✅ NEW: to check DB connection state
 import Meeting from "../models/meetingModel.js";
 import User from "../models/userModel.js";
 import { sendEmail } from "../utils/mailer.js";
@@ -22,18 +23,23 @@ const getOffsetMs = (reminderOption) => {
 };
 
 export const runMeetingReminderOnce = async () => {
+  // ✅ NEW (Option B): skip silently if MongoDB not connected
+  // readyState: 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
+  if (mongoose.connection.readyState !== 1) return;
+
   const now = new Date();
 
-  // Find meetings that still need reminders
+  // ✅ Find meetings that still need reminders (UPCOMING by time)
   const meetings = await Meeting.find({
-    status: "UPCOMING",
     reminderOption: { $in: ["BEFORE_1H", "BEFORE_24H"] },
     reminderSent: false,
-    startAt: { $gt: now }, // meeting must be in future
-  }).lean();
 
-  // ✅ helpful log
-  console.log(`📌 Reminder check: found ${meetings.length} upcoming meetings`);
+    // meeting must be in future
+    startAt: { $gt: now },
+
+    // ✅ upcoming check (because no "status" field now)
+    endAt: { $gt: now },
+  }).lean();
 
   for (const m of meetings) {
     const offsetMs = getOffsetMs(m.reminderOption);

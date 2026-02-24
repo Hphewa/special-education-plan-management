@@ -26,8 +26,10 @@ router.use(protect);
 router.get("/review-options", authorize("TEACHER"), getReviewOptions);
 
 /**
+
  * ✅ Create plan (TEACHER only)
  * POST /api/iep-plans
+feature/meeting-module-V3
  */
 router.post(
   "/",
@@ -37,14 +39,18 @@ router.post(
 );
 
 /**
+
  * ✅ List plans (TEACHER + ADMIN)
  * GET /api/iep-plans
+feature/meeting-module-V3
  */
 router.get("/", authorize("TEACHER", "ADMIN"), getIEPPlans);
 
 /**
+
  * ✅ View single plan (TEACHER + PARENT + ADMIN)
  * GET /api/iep-plans/:id?lang=si
+feature/meeting-module-V3
  */
 router.get(
   "/:id",
@@ -65,5 +71,6 @@ router.put("/:id", authorize("TEACHER"), validateObjectId("id", "params"), updat
  * DELETE /api/iep-plans/:id
  */
 router.delete("/:id", authorize("TEACHER"), validateObjectId("id", "params"), deleteIEPPlan);
+
 
 export default router;
