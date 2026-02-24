@@ -7,15 +7,17 @@ import { generateStudentCode } from "../utils/studentCode.js";
 const { isValidObjectId } = mongoose;
 
 /**
- * NEW helper: Validate a linked user exists, is active, and has the expected role.
- * This prevents assigning a TEACHER as a parent or vice versa.
+ * Helper: Validate a linked user exists, is active, and has the expected role.
+ * Prevents assigning a TEACHER as a parent or vice versa.
  */
 const ensureUserRole = async (userId, role) => {
   if (!userId || !isValidObjectId(userId)) {
     return { ok: false, message: `Invalid ${role} user id` };
   }
 
-  const user = await User.findById(userId).select("role isActive fullName email username");
+  const user = await User.findById(userId).select(
+    "role isActive fullName email username"
+  );
   if (!user || !user.isActive) {
     return { ok: false, message: `${role} user not found or inactive` };
   }
@@ -30,16 +32,21 @@ const ensureUserRole = async (userId, role) => {
 /**
  * ADMIN: Create student
  * UPDATED:
- * - studentCode auto-generated
- * - validate assignedTeacher role=TEACHER
- * - validate parentInfo.parentUser role=PARENT
- * - DOB cannot be in the future (extra safety)
+ * - supports multipart/form-data (parentInfo can arrive as JSON string)
+ * - stores uploaded PDFs (req.files) into emergencyUploads with local URL paths
+ * - validates assignedTeacher role=TEACHER and parentUser role=PARENT
+ * - DOB cannot be in the future
  */
 export const createStudent = async (req, res, next) => {
   try {
     const studentCode = await generateStudentCode();
 
-    // NEW: DOB safety check (routes already validate, but controller double-checks)
+    // If using multipart/form-data, nested objects may come as strings
+    if (typeof req.body.parentInfo === "string") {
+      req.body.parentInfo = JSON.parse(req.body.parentInfo);
+    }
+
+    // DOB safety check (routes validate too; controller double-check)
     if (req.body?.dob) {
       const dob = new Date(req.body.dob);
       if (Number.isNaN(dob.getTime())) {
@@ -52,14 +59,17 @@ export const createStudent = async (req, res, next) => {
       }
     }
 
-    // NEW: Validate teacher role
-    const teacherCheck = await ensureUserRole(req.body.assignedTeacher, "TEACHER");
+    // Validate teacher role
+    const teacherCheck = await ensureUserRole(
+      req.body.assignedTeacher,
+      "TEACHER"
+    );
     if (!teacherCheck.ok) {
       res.status(400);
       throw new Error(teacherCheck.message);
     }
 
-    // NEW: Validate parent role
+    // Validate parent role
     const parentId = req.body?.parentInfo?.parentUser;
     const parentCheck = await ensureUserRole(parentId, "PARENT");
     if (!parentCheck.ok) {
@@ -67,9 +77,21 @@ export const createStudent = async (req, res, next) => {
       throw new Error(parentCheck.message);
     }
 
+    // Save uploaded PDFs into emergencyUploads (served via /uploads static)
+    const emergencyUploads = [];
+    if (req.files && req.files.length > 0) {
+      for (const file of req.files) {
+        emergencyUploads.push({
+          name: file.originalname,
+          url: `/uploads/students/${file.filename}`,
+        });
+      }
+    }
+
     const student = await Student.create({
       studentCode,
       ...req.body,
+      emergencyUploads,
     });
 
     res.status(201).json(student);
@@ -96,10 +118,14 @@ export const listStudentsAdmin = async (req, res, next) => {
 
 /**
  * TEACHER: List only assigned students
+ * UPDATED: teacher sees only ACTIVE students
  */
 export const listStudentsForTeacher = async (req, res, next) => {
   try {
-    const students = await Student.find({ assignedTeacher: req.user._id })
+    const students = await Student.find({
+      assignedTeacher: req.user._id,
+      enrolmentStatus: "ACTIVE", // only allow active students
+    })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")
       .sort({ createdAt: -1 });
@@ -112,10 +138,14 @@ export const listStudentsForTeacher = async (req, res, next) => {
 
 /**
  * PARENT: List only their child(ren)
+ * Optional: enable ACTIVE filter if you want to hide pending students
  */
 export const listStudentsForParent = async (req, res, next) => {
   try {
-    const students = await Student.find({ "parentInfo.parentUser": req.user._id })
+    const students = await Student.find({
+      "parentInfo.parentUser": req.user._id,
+      // enrolmentStatus: "ACTIVE", // uncomment if  want to hide pending
+    })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")
       .sort({ createdAt: -1 });
@@ -128,7 +158,6 @@ export const listStudentsForParent = async (req, res, next) => {
 
 /**
  * Shared: Get student by id with access control
- * UPDATED:
  * - validate MongoDB ObjectId
  * - allow only Admin OR assigned Teacher OR linked Parent
  */
@@ -136,7 +165,6 @@ export const getStudentById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    // NEW: ObjectId validation prevents server errors
     if (!isValidObjectId(id)) {
       res.status(400);
       throw new Error("Invalid student id");
@@ -174,11 +202,10 @@ export const getStudentById = async (req, res, next) => {
 
 /**
  * ADMIN: Update student
- * UPDATED:
  * - validate student id ObjectId
  * - if assignedTeacher changed → validate role TEACHER
  * - if parentUser changed → validate role PARENT
- * - runValidators true (ensures model validations run on update)
+ * - runValidators true
  */
 export const updateStudent = async (req, res, next) => {
   try {
@@ -189,25 +216,31 @@ export const updateStudent = async (req, res, next) => {
       throw new Error("Invalid student id");
     }
 
-    // NEW: validate teacher if updated
+    // validate teacher if updated
     if (req.body?.assignedTeacher) {
-      const teacherCheck = await ensureUserRole(req.body.assignedTeacher, "TEACHER");
+      const teacherCheck = await ensureUserRole(
+        req.body.assignedTeacher,
+        "TEACHER"
+      );
       if (!teacherCheck.ok) {
         res.status(400);
         throw new Error(teacherCheck.message);
       }
     }
 
-    //  NEW: validate parent if updated
+    // validate parent if updated
     if (req.body?.parentInfo?.parentUser) {
-      const parentCheck = await ensureUserRole(req.body.parentInfo.parentUser, "PARENT");
+      const parentCheck = await ensureUserRole(
+        req.body.parentInfo.parentUser,
+        "PARENT"
+      );
       if (!parentCheck.ok) {
         res.status(400);
         throw new Error(parentCheck.message);
       }
     }
 
-    //  NEW: DOB safety check
+    // DOB safety check
     if (req.body?.dob) {
       const dob = new Date(req.body.dob);
       if (Number.isNaN(dob.getTime())) {
@@ -222,7 +255,7 @@ export const updateStudent = async (req, res, next) => {
 
     const updated = await Student.findByIdAndUpdate(id, req.body, {
       new: true,
-      runValidators: true, // important
+      runValidators: true,
     })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role");
@@ -258,7 +291,7 @@ export const deleteStudent = async (req, res, next) => {
       throw new Error("Student not found");
     }
 
-    res.json({ message: "Student deleted ✅" });
+    res.json({ message: "Student deleted" });
   } catch (err) {
     next(err);
   }

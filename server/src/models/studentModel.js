@@ -2,8 +2,8 @@
 import mongoose from "mongoose";
 
 /**
- * UPDATED: Parent/Guardian details are stored inside Student profile
- * NEW fields added: email, address
+ * Parent/Guardian details stored inside Student profile
+ * (Already includes: email, address)
  */
 const parentInfoSchema = new mongoose.Schema(
   {
@@ -17,13 +17,10 @@ const parentInfoSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     phone: { type: String, required: true, trim: true },
 
-    // NEW: parent email saved inside student profile (useful for reports/contact)
     email: { type: String, required: true, lowercase: true, trim: true },
-
     nic: { type: String, required: true, trim: true },
     job: { type: String, required: true, trim: true },
 
-    // NEW: parent/guardian address for admin records
     address: { type: String, required: true, trim: true },
   },
   { _id: false }
@@ -31,12 +28,12 @@ const parentInfoSchema = new mongoose.Schema(
 
 /**
  * Emergency uploads: medical report / allergy letter etc.
- * (Later you can store Cloudinary URL in `url`)
+ * (Local URL stored in `url` e.g. /uploads/students/<file>.pdf)
  */
 const emergencyUploadSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
-    url: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true }, // file name
+    url: { type: String, required: true, trim: true }, // uploaded url
     uploadedAt: { type: Date, default: Date.now },
   },
   { _id: false }
@@ -60,14 +57,42 @@ const studentSchema = new mongoose.Schema(
       required: true,
     },
 
-    // NEW: Admin can keep notes about teacher assignment / special remarks
+    // Admin can keep notes about teacher assignment / special remarks
     adminTeacherNotes: { type: String, default: "", trim: true },
 
     // Section 2: Parent Info (embedded)
     parentInfo: { type: parentInfoSchema, required: true },
 
+    // UPDATED: category is now a controlled dropdown list + supports OTHER
+    category: {
+      type: String,
+      enum: [
+        "SPECIFIC_LEARNING_DISABILITIES",
+        "AUTISM_SPECTRUM_DISORDER_ASD",
+        "ADHD",
+        "SPEECH_LANGUAGE_DISORDERS",
+        "OTHER",
+      ],
+      required: true,
+      trim: true,
+    },
+
+    // NEW: only required when category === "OTHER"
+    categoryOther: {
+      type: String,
+      default: "",
+      trim: true,
+      validate: {
+        validator: function (v) {
+          // If admin selects OTHER, they must type a value
+          if (this.category === "OTHER") return v && v.trim().length > 0;
+          return true;
+        },
+        message: "categoryOther is required when category is OTHER",
+      },
+    },
+
     // Section 4: Special Education Info
-    category: { type: String, required: true, trim: true }, // Autism / ADHD / etc.
     primaryChallenges: { type: String, required: true, trim: true },
     strengths: { type: String, required: true, trim: true },
     medicalNotes: { type: String, default: "", trim: true },
@@ -75,12 +100,47 @@ const studentSchema = new mongoose.Schema(
     emergencyNotes: { type: String, default: "", trim: true },
     emergencyUploads: { type: [emergencyUploadSchema], default: [] },
 
-    // NEW: Enrollment control for fee approval flow
-    // Admin can set ACTIVE after payment verified
+    // Enrollment control for fee approval flow
+    // When student created -> PENDING, when payment approved -> ACTIVE
     enrolmentStatus: {
       type: String,
       enum: ["PENDING", "ACTIVE"],
       default: "PENDING",
+    },
+
+    // =========================
+    // NEW: Term fee payment tracking (Slip + Stripe)
+    // =========================
+
+    // Overall payment status for term fee
+    paymentStatus: {
+      type: String,
+      enum: ["NOT_PAID", "PENDING_APPROVAL", "PAID_AUTO", "APPROVED", "REJECTED"],
+      default: "NOT_PAID",
+    },
+
+    // Which method parent used
+    paymentMethod: {
+      type: String,
+      enum: ["NONE", "SLIP", "STRIPE"],
+      default: "NONE",
+    },
+
+    // Optional: store term fee amount (admin can set later)
+    termFeeAmount: { type: Number, default: 0 },
+
+    // Slip upload info (local upload path)
+    paymentSlip: {
+      name: { type: String, default: "" },
+      url: { type: String, default: "" }, // e.g. /uploads/payments/<file>
+      uploadedAt: { type: Date },
+    },
+
+    // Stripe payment info (for webhook + verification)
+    stripe: {
+      checkoutSessionId: { type: String, default: "" },
+      paymentIntentId: { type: String, default: "" },
+      paidAt: { type: Date },
     },
   },
   { timestamps: true }
