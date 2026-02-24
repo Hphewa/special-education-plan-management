@@ -1,0 +1,31 @@
+export const ACTIVITY_FIELD_LABELS = {
+  si: {
+    title: "ශීර්ෂය",
+    description: "විස්තරය",
+    steps: "පියවර",
+    type: "වර්ගය",
+    categoryTag: "ප්‍රවර්ගය",
+    resources: "සම්පත්",
+    requirements: "අවශ්‍යතා",
+    quiz: "ප්‍රශ්නාවලිය",
+    activityMode: "ක්‍රියාකාරකම් මාදිලිය",
+    status: "තත්ත්වය",
+    dueDate: "නියමිත දිනය",
+    teacherFeedback: "ගුරු ප්‍රතිචාරය",
+  },
+
+  ta: {
+    title: "தலைப்பு",
+    description: "விளக்கம்",
+    steps: "படிகள்",
+    type: "வகை",
+    categoryTag: "பிரிவு",
+    resources: "வளங்கள்",
+    requirements: "தேவைகள்",
+    quiz: "வினாடி வினா",
+    activityMode: "செயல் முறை",
+    status: "நிலை",
+    dueDate: "கடைசி தேதி",
+    teacherFeedback: "ஆசிரியர் கருத்து",
+  },
+};

@@ -1,12 +1,17 @@
 import mongoose from "mongoose";
 import StudentActivity from "../models/studentActivityModel.js";
 import Activity from "../models/activityModel.js";
-import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
-
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
+
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
+import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
+import { translateIEPPlanForParent } from "../utils/activityTranslation.js";
+import { mapActivityEnum } from "../utils/activityDictionaries.js";
+
+
+
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -118,11 +123,14 @@ export const getByIEP = async (req, res, next) => {
   try {
     const { iepId } = req.params;
 
-    if (!isValidObjectId(iepId)) return res.status(400).json({ message: "Invalid iepId" });
+    if (!mongoose.Types.ObjectId.isValid(iepId)) {
+      return res.status(400).json({ message: "Invalid iepId" });
+    }
 
     const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive");
     if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
+    // Role checks
     if (req.user.role === "TEACHER") {
       if (String(iep.createdByTeacherId) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied" });
@@ -133,12 +141,13 @@ export const getByIEP = async (req, res, next) => {
       const student = await Student.findById(iep.studentId).select("parentId parentInfo");
       if (!student) return res.status(404).json({ message: "Student not found" });
 
-      if (!ensureParentOwnsStudent(student, req.user._id)) {
+      const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
+      if (!parentIdFromStudent || String(parentIdFromStudent) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied (not your child)" });
       }
     }
 
-    if (req.user.role !== "TEACHER" && req.user.role !== "PARENT" && req.user.role !== "ADMIN") {
+    if (!["TEACHER", "PARENT", "ADMIN"].includes(req.user.role)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -146,6 +155,28 @@ export const getByIEP = async (req, res, next) => {
       .populate("activityId")
       .sort({ createdAt: -1 });
 
+    const lang = (req.lang || "en").toLowerCase();
+
+    // ✅ ONLY translate for PARENT
+    if (req.user.role === "PARENT" && lang !== "en") {
+      const translated = await Promise.all(
+        items.map(async (it) => {
+          const obj = it.toObject();
+
+          // translate studentActivity enums (ONLY if DB stores english enums)
+          obj.status = mapActivityEnum(lang, "status", obj.status);
+          obj.activityMode = mapActivityEnum(lang, "activityMode", obj.activityMode);
+
+          // translate activity with Sinhala/Tamil keys like "ශීර්ෂය"
+          obj.activityId = await translateIEPPlanForParent(obj.activityId, lang);
+          return obj;
+        })
+      );
+
+      return successResponse(res, 200, "IEP activities fetched", translated);
+    }
+
+    // teacher/admin normal response
     return successResponse(res, 200, "IEP activities fetched", items);
   } catch (err) {
     next(err);

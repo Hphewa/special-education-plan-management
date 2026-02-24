@@ -15,7 +15,7 @@ import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
-
+import { readLang } from "./middleware/langMiddleware.js";
 import translateRoutes from "./routes/translateRoutes.js";
 
 
@@ -38,6 +38,8 @@ app.use("/api/meetings", meetingRoutes);
 
 app.use("/api/iep-plans", iepPlanRoutes);
 
+
+app.use(readLang);
 
 app.use("/api/activities", activityRoutes);
 app.use("/api/student-activities", studentActivityRoutes);

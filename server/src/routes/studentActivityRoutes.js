@@ -14,6 +14,7 @@ import {
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
+import { readLang } from "../middleware/langMiddleware.js"; 
 import { validateObjectId } from "../middleware/validateObjectId.js";
 
 const router = express.Router();
@@ -35,6 +36,7 @@ router.post(
 router.get(
   "/by-iep/:iepId",
   protect,
+  readLang, // ✅ ADD (parent may call this)
   validateObjectId("iepId", "params"),
   getByIEP
 );
@@ -43,6 +45,7 @@ router.get(
 router.get(
   "/teacher/:teacherId",
   protect,
+  
   allowRoles("TEACHER"),
   validateObjectId("teacherId", "params"),
   getTeacherAssigned
@@ -53,6 +56,7 @@ router.get(
   "/parent/:parentId",
   protect,
   allowRoles("PARENT"),
+  readLang, // ✅ ADD
   validateObjectId("parentId", "params"),
   getParentAssignments
 );

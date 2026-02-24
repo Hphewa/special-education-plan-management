@@ -6,6 +6,8 @@ import Student from "../models/studentModel.js";
 import { successResponse } from "../utils/response.js";
 import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
 
+import { translateIEPPlanForParent } from "../utils/iepPlanTranslation.js";
+
 /* -------------------------------------------------------
    Helper Functions
 -------------------------------------------------------- */
@@ -271,18 +273,22 @@ export const getIEPPlanById = async (req, res, next) => {
       return successResponse(res, 200, "IEP Plan fetched", plan);
     }
 
-    if (req.user.role === "PARENT") {
-      const student = await Student.findById(plan.studentId).select("parentId parentInfo");
-      if (!student) return res.status(404).json({ message: "Student not found" });
+ if (req.user.role === "PARENT") {
+  const student = await Student.findById(plan.studentId).select("parentId parentInfo");
+  if (!student) return res.status(404).json({ message: "Student not found" });
 
-      const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
+  const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
 
-      if (String(parentIdFromStudent) !== String(req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your child)" });
-      }
+  if (String(parentIdFromStudent) !== String(req.user._id)) {
+    return res.status(403).json({ message: "Access denied (not your child)" });
+  }
 
-      return successResponse(res, 200, "IEP Plan fetched", plan);
-    }
+  // ✅ NEW: translate based on requested language
+  const lang = (req.query.lang || "en").toLowerCase(); // si / ta / en
+  const translatedPlan = await translateIEPPlanForParent(plan, lang);
+
+  return successResponse(res, 200, "IEP Plan fetched", translatedPlan);
+}
 
     return res.status(403).json({ message: "Access denied" });
   } catch (err) {
