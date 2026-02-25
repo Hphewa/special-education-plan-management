@@ -1,4 +1,17 @@
+// src/models/studentActivityModel.js
 import mongoose from "mongoose";
+
+const submissionItemSchema = new mongoose.Schema(
+  {
+    fileUrl: { type: String, default: "" },
+    filePublicId: { type: String, default: "" },
+    fileType: { type: String, default: "" }, // mime type
+    requirementLabel: { type: String, default: "" }, // which requirement this belongs to
+    note: { type: String, default: "" },
+    submittedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
 
 const studentActivitySchema = new mongoose.Schema(
   {
@@ -29,12 +42,15 @@ const studentActivitySchema = new mongoose.Schema(
     // Tick done (for homework)
     homeSupportTicked: { type: Boolean, default: false },
 
-    // ✅ Upload submission (single file) - now linked with requirements
+    // ✅ NEW (Option B): multiple submissions
+    submissions: { type: [submissionItemSchema], default: [] },
+
+    // ✅ LEGACY: keep old single submission so old data won't break
     submission: {
       fileUrl: { type: String, default: "" },
       filePublicId: { type: String, default: "" },
-      fileType: { type: String, default: "" }, // image/png, audio/mpeg, video/mp4, application/pdf
-      requirementLabel: { type: String, default: "" }, // optional (which requirement this file is for)
+      fileType: { type: String, default: "" },
+      requirementLabel: { type: String, default: "" },
       note: { type: String, default: "" },
       submittedAt: { type: Date, default: null },
     },

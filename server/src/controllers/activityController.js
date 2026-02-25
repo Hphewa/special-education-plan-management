@@ -29,13 +29,20 @@ const getYoutubeThumbnail = (url) => {
 };
 
 const validateRequirements = (requirements) => {
-  if (requirements === undefined) return null; // optional
+  if (requirements === undefined) return null;
   if (!Array.isArray(requirements)) return "requirements must be an array";
+
+  // ✅ enforce unique labels
+  const seen = new Set();
 
   for (let i = 0; i < requirements.length; i++) {
     const r = requirements[i];
     if (!r || typeof r !== "object") return `requirements[${i}] must be an object`;
     if (!isNonEmptyString(r.label)) return `requirements[${i}].label is required`;
+
+    const key = r.label.trim().toLowerCase();
+    if (seen.has(key)) return `Duplicate requirement label: "${r.label}"`;
+    seen.add(key);
 
     if (r.needsUpload === true) {
       if (!Array.isArray(r.uploadTypes) || r.uploadTypes.length === 0) {

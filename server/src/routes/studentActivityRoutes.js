@@ -1,3 +1,4 @@
+// src/routes/studentActivityRoutes.js
 import express from "express";
 import {
   assignToIEP,
@@ -14,12 +15,12 @@ import {
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
-import { readLang } from "../middleware/langMiddleware.js"; 
+import { uploadMultiple } from "../middleware/uploadMiddleware.js"; // ✅ change
+import { readLang } from "../middleware/langMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js";
 
 const router = express.Router();
 
-// Assign: validate body ids ✅
 router.post(
   "/assign-to-iep",
   protect,
@@ -27,41 +28,36 @@ router.post(
   validateObjectId("iepId", "body"),
   validateObjectId("studentId", "body"),
   validateObjectId("activityId", "body"),
-  validateObjectId("goalId", "body"), // ✅ ADD THIS
-
+  validateObjectId("goalId", "body"),
   assignToIEP
 );
 
-// Get by IEP: validate :iepId ✅
 router.get(
   "/by-iep/:iepId",
   protect,
-  readLang, // ✅ ADD (parent may call this)
+  allowRoles("TEACHER", "PARENT", "ADMIN"), // ✅ ADD
+  readLang,
   validateObjectId("iepId", "params"),
   getByIEP
 );
 
-// Teacher list: validate :teacherId ✅
 router.get(
   "/teacher/:teacherId",
   protect,
-  
   allowRoles("TEACHER"),
   validateObjectId("teacherId", "params"),
   getTeacherAssigned
 );
 
-// Parent list: validate :parentId ✅
 router.get(
   "/parent/:parentId",
   protect,
   allowRoles("PARENT"),
-  readLang, // ✅ ADD
+  readLang,
   validateObjectId("parentId", "params"),
   getParentAssignments
 );
 
-// Parent actions: validate :id ✅
 router.patch(
   "/:id/tick-done",
   protect,
@@ -83,11 +79,10 @@ router.post(
   protect,
   allowRoles("PARENT"),
   validateObjectId("id", "params"),
-  uploadSingle,
+  uploadMultiple, // ✅ allow multiple files
   submitWork
 );
 
-// Teacher review: validate :id ✅
 router.patch(
   "/:id/feedback",
   protect,
