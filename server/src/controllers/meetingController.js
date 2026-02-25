@@ -9,8 +9,6 @@ import {
 } from "../utils/googleCalendar.js";
 
 /* --------- (all your helper functions unchanged) --------- */
-/* validateMeetingLinkByPlatform, validateTimeRange, role rules, access rules, sanitize... */
-/* I’m keeping your exact logic (same as your file). */
 
 const isValidHttpUrl = (value) => {
   try {
@@ -77,10 +75,15 @@ const validateTimeRange = (startAt, endAt) => {
   }
 };
 
+/**
+ *  UPDATED ONLY HERE: meetingType-by-role rules
+ * - TEACHER: REVIEW / ONLINE_TEACHING / THERAPY_SESSION / PARENT_CONSULTATION
+ * - ADMIN: SCHOOL_PARENT_MEETING / THERAPY_SESSION
+ */
 const validateMeetingTypeByRole = (role, meetingType) => {
   if (role === "ADMIN") {
-    if (meetingType !== "SCHOOL_PARENT_MEETING") {
-      throw new Error("ADMIN can create/update only SCHOOL_PARENT_MEETING");
+    if (!["SCHOOL_PARENT_MEETING", "THERAPY_SESSION"].includes(meetingType)) {
+      throw new Error("ADMIN can create/update only SCHOOL_PARENT_MEETING or THERAPY_SESSION");
     }
   }
 
@@ -139,7 +142,7 @@ const sanitizeMeetingResponse = (meetingObj) => {
   return obj;
 };
 
-// ✅ CREATE
+//  CREATE
 export const createMeeting = async (req, res, next) => {
   try {
     const {
@@ -169,6 +172,12 @@ export const createMeeting = async (req, res, next) => {
       students.length === 1 &&
       String(students[0]).toUpperCase() === "ALL";
 
+    /**
+     * SAME LOGIC: ADMIN must use ALL for scope
+     * Now applies for BOTH:
+     * - SCHOOL_PARENT_MEETING
+     * - THERAPY_SESSION (admin creates for ALL)
+     */
     if (req.user.role === "ADMIN" && !isAll) {
       res.status(400);
       throw new Error("Admin must create meetings only for ALL students (students: ['ALL'])");
@@ -184,6 +193,7 @@ export const createMeeting = async (req, res, next) => {
       studentDocs = await Student.find();
     } else {
       if (req.user.role === "TEACHER") {
+        //  SAME: teacher meetings (including THERAPY_SESSION) must be for assigned students
         studentDocs = await Student.find({
           _id: { $in: students },
           assignedTeacher: req.user._id,
@@ -258,7 +268,7 @@ export const createMeeting = async (req, res, next) => {
       reviewLinks,
     });
 
-    // ✅ Google Calendar Integration (same logic)
+    //  Google Calendar Integration (same logic)
     try {
       let parentEmails = [];
       if (parentUserIds.length > 0) {
@@ -300,14 +310,13 @@ export const createMeeting = async (req, res, next) => {
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
-
     res.status(201).json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
   }
 };
 
-// ✅ LIST
+//  LIST
 export const listMeetings = async (req, res, next) => {
   try {
     const { q, meetingType, listStatus } = req.query;
@@ -345,7 +354,7 @@ export const listMeetings = async (req, res, next) => {
   }
 };
 
-// ✅ GET ONE
+//  GET ONE
 export const getMeetingById = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id)
@@ -375,7 +384,7 @@ export const getMeetingById = async (req, res, next) => {
   }
 };
 
-// ✅ UPDATE (same permission logic, plus calendar patch)
+//  UPDATE
 export const updateMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -469,7 +478,7 @@ export const updateMeeting = async (req, res, next) => {
 
     await meeting.save();
 
-    // ✅ Patch Google event (title/time/link/description) — permissions unchanged
+    //  Patch Google event (same logic)
     try {
       if (meeting.googleEventId) {
         const eventDescription =
@@ -502,7 +511,7 @@ export const updateMeeting = async (req, res, next) => {
   }
 };
 
-// ✅ DELETE
+//  DELETE
 export const deleteMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -523,13 +532,13 @@ export const deleteMeeting = async (req, res, next) => {
     }
 
     await meeting.deleteOne();
-    res.json({ message: "Meeting deleted ✅" });
+    res.json({ message: "Meeting deleted " });
   } catch (err) {
     next(err);
   }
 };
 
-// ✅ PARENT overview
+// PARENT overview
 export const getParentMeetingOverview = async (req, res, next) => {
   try {
     if (req.user.role !== "PARENT") {

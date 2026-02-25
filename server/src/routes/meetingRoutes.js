@@ -20,10 +20,8 @@ router.use(protect);
 const isObjectId = (v) => mongoose.Types.ObjectId.isValid(String(v));
 
 /**
- * ✅ Strict real link format validation (no logic changes, only stricter validation)
+ * Strict real link format validation (no logic changes, only stricter validation)
  * GOOGLE_MEET must be exactly: https://meet.google.com/abc-defg-hij
- *  - path must be: /[a-z]{3}-[a-z]{4}-[a-z]{3}
- *  - so abc-defg-hij ✅, abc-defg-hij123 ❌, 123-4567-890 ❌
  *
  * ZOOM (strict-ish): https://*.zoom.us/j/1234567890
  * TEAMS (strict-ish): https://teams.microsoft.com/l/meetup-join/...
@@ -76,6 +74,19 @@ const validateLinkForPlatform = (platform, link) => {
   return true;
 };
 
+//  NEW RULE validators (role-based meetingType)
+const isMeetingTypeAllowedForRole = (role, meetingType) => {
+  if (role === "TEACHER") {
+    return ["REVIEW", "ONLINE_TEACHING", "THERAPY_SESSION", "PARENT_CONSULTATION"].includes(
+      meetingType
+    );
+  }
+  if (role === "ADMIN") {
+    return ["SCHOOL_PARENT_MEETING", "THERAPY_SESSION"].includes(meetingType);
+  }
+  return false;
+};
+
 // LIST (Admin/Teacher/Parent)
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
@@ -97,7 +108,11 @@ router.post(
         "THERAPY_SESSION",
         "PARENT_CONSULTATION",
       ])
-      .withMessage("Invalid meeting type"),
+      .withMessage("Invalid meeting type")
+      .custom((val, { req }) => isMeetingTypeAllowedForRole(req.user?.role, val))
+      .withMessage(
+        "Invalid meetingType for role. TEACHER: REVIEW/ONLINE_TEACHING/THERAPY_SESSION/PARENT_CONSULTATION. ADMIN: SCHOOL_PARENT_MEETING/THERAPY_SESSION."
+      ),
 
     body("students")
       .isArray({ min: 1 })
@@ -107,9 +122,8 @@ router.post(
 
         const isAll = arr.length === 1 && String(arr[0]).toUpperCase() === "ALL";
 
-        if (req.user?.role === "ADMIN") return isAll;
-        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id));
-
+        if (req.user?.role === "ADMIN") return isAll; //  admin (school parent + therapy) => ALL
+        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id)); // ✅ teacher => assigned IDs
         return false;
       })
       .withMessage(
@@ -132,11 +146,6 @@ router.post(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
-    /**
-     * ✅ meetingLink strict validation
-     * - must be URL
-     * - must match platform domain + required format
-     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
@@ -182,7 +191,11 @@ router.put(
         "THERAPY_SESSION",
         "PARENT_CONSULTATION",
       ])
-      .withMessage("Invalid meeting type"),
+      .withMessage("Invalid meeting type")
+      .custom((val, { req }) => isMeetingTypeAllowedForRole(req.user?.role, val))
+      .withMessage(
+        "Invalid meetingType for role. TEACHER: REVIEW/ONLINE_TEACHING/THERAPY_SESSION/PARENT_CONSULTATION. ADMIN: SCHOOL_PARENT_MEETING/THERAPY_SESSION."
+      ),
 
     body("platform")
       .optional()
@@ -192,12 +205,6 @@ router.put(
     body("startAt").optional().isISO8601().withMessage("startAt must be a valid ISO date"),
     body("endAt").optional().isISO8601().withMessage("endAt must be a valid ISO date"),
 
-    /**
-     * ✅ UPDATE strict meetingLink validation
-     * - must be URL
-     * - if platform is provided in same request, validate strict format immediately
-     * - if platform not provided, controller will validate using existing platform
-     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
