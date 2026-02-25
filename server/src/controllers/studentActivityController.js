@@ -51,6 +51,18 @@ const isValidRequirementLabel = (activityDoc, label) => {
   return reqs.some((r) => r?.needsUpload === true && String(r.label).trim() === String(label).trim());
 };
 
+const ensureIEPIsActiveForParent = async (iepId, user) => {
+  const iep = await IEPPlan.findById(iepId).select("planStatus isActive");
+  if (!iep || !iep.isActive) return { ok: false, code: 404, message: "IEP Plan not found" };
+
+  // Parent must wait until ACTIVE
+  if (user.role === "PARENT" && iep.planStatus !== "ACTIVE") {
+    return { ok: false, code: 403, message: "You can start activities only after teacher activates the plan" };
+  }
+
+  return { ok: true, iep };
+};
+
 // POST /api/student-activities/assign-to-iep
 export const assignToIEP = async (req, res, next) => {
   try {
@@ -127,28 +139,40 @@ export const getByIEP = async (req, res, next) => {
       return res.status(400).json({ message: "Invalid iepId" });
     }
 
-    const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive");
+    const iep = await IEPPlan.findById(iepId).select(
+      "studentId createdByTeacherId isActive planStatus"
+    );
     if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
-    // Role checks
+    // ✅ Only allow specific roles
+    if (!["TEACHER", "PARENT", "ADMIN"].includes(req.user.role)) {
+      return res.status(403).json({ message: "Access denied" });
+    }
+
+    // ✅ Teacher: only own IEP
     if (req.user.role === "TEACHER") {
       if (String(iep.createdByTeacherId) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied" });
       }
     }
 
+    // ✅ Parent: only own child + only when plan ACTIVE
     if (req.user.role === "PARENT") {
       const student = await Student.findById(iep.studentId).select("parentId parentInfo");
       if (!student) return res.status(404).json({ message: "Student not found" });
 
       const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
+
       if (!parentIdFromStudent || String(parentIdFromStudent) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied (not your child)" });
       }
-    }
 
-    if (!["TEACHER", "PARENT", "ADMIN"].includes(req.user.role)) {
-      return res.status(403).json({ message: "Access denied" });
+      // ✅ Parent can see activities only after activation
+      if (iep.planStatus !== "ACTIVE") {
+        return res.status(403).json({
+          message: "Activities visible only after plan is activated",
+        });
+      }
     }
 
     const items = await StudentActivity.find({ iepId })
@@ -157,18 +181,16 @@ export const getByIEP = async (req, res, next) => {
 
     const lang = (req.lang || "en").toLowerCase();
 
-    // ✅ ONLY translate for PARENT
+    // ✅ Translate only for parent
     if (req.user.role === "PARENT" && lang !== "en") {
       const translated = await Promise.all(
         items.map(async (it) => {
           const obj = it.toObject();
 
-          // translate studentActivity enums (ONLY if DB stores english enums)
           obj.status = mapActivityEnum(lang, "status", obj.status);
           obj.activityMode = mapActivityEnum(lang, "activityMode", obj.activityMode);
 
-          // translate activity with Sinhala/Tamil keys like "ශීර්ෂය"
-            obj.activityId = await translateActivityForParent(obj.activityId, lang);
+          obj.activityId = await translateActivityForParent(obj.activityId, lang);
 
           return obj;
         })
@@ -177,7 +199,6 @@ export const getByIEP = async (req, res, next) => {
       return successResponse(res, 200, "IEP activities fetched", translated);
     }
 
-    // teacher/admin normal response
     return successResponse(res, 200, "IEP activities fetched", items);
   } catch (err) {
     next(err);
@@ -289,6 +310,8 @@ export const tickDone = async (req, res, next) => {
 
     item.homeSupportTicked = true;
     item.status = "COMPLETED";
+    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+    if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     await item.save();
 
     if (!item.progressApplied) {
@@ -344,6 +367,8 @@ export const submitQuizAttempt = async (req, res, next) => {
 
     item.quizAttempt = { answers, score, attemptedAt: new Date() };
     item.status = "COMPLETED";
+    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     await item.save();
 
     if (!item.progressApplied) {
@@ -408,6 +433,8 @@ export const submitWork = async (req, res, next) => {
     };
 
     item.status = "SUBMITTED";
+    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+    if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     await item.save();
 
     return successResponse(res, 200, "Submission uploaded", item);
