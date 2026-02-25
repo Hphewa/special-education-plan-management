@@ -6,19 +6,17 @@ import mongoose from "mongoose";
  * - FILE: url + filePublicId + fileType
  * - LINK: url (+ optional thumbnail)
  */
+// activityModel.js (ONLY change resourceSchema)
 const resourceSchema = new mongoose.Schema(
   {
     kind: { type: String, enum: ["YOUTUBE", "FILE", "LINK"], required: true },
     url: { type: String, required: true, trim: true },
     filePublicId: { type: String, default: "" },
     fileType: { type: String, default: "" },
-
-    // For youtube or link preview
     thumbnail: { type: String, default: "" },
   },
-  { _id: false }
+  { _id: true } // ✅ IMPORTANT: allow resource _id
 );
-
 /**
  * What parent/teacher needs to do for this activity.
  * Example:

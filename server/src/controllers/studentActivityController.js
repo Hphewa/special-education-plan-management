@@ -115,6 +115,10 @@ const requiredUploadLabels = (activityDoc) => {
   return uploads.filter((r) => r.mustDo !== false).map((r) => String(r.label).trim());
 };
 
+const ensureTeacherOwnsAssignment = (item, teacherId) => {
+  return String(item.assignedByTeacherId) === String(teacherId);
+};
+
 /** --------------------------------
  * Controllers
  * -------------------------------- */
@@ -160,21 +164,8 @@ export const assignToIEP = async (req, res, next) => {
       return res.status(404).json({ message: "Activity not found" });
     }
 
-    const mode = activityMode || "HOMEWORK";
+   
 
-    // ✅ HARD RULES to prevent dead-ends
-    if (mode === "SCHOOL" && hasUploadRequirement(activity)) {
-      return res.status(400).json({
-        message: "Invalid assignment: SCHOOL activities cannot require uploads. Use HOMEWORK.",
-      });
-    }
-
-    // Your system only supports parent quiz-attempt. So prevent SCHOOL quiz.
-    if (mode === "SCHOOL" && activity.type === "QUIZ") {
-      return res.status(400).json({
-        message: "Invalid assignment: QUIZ cannot be SCHOOL mode. Use HOMEWORK.",
-      });
-    }
 
     // Quiz shouldn't have upload requirements
     if (activity.type === "QUIZ" && hasUploadRequirement(activity)) {
@@ -373,39 +364,65 @@ export const tickDone = async (req, res, next) => {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
     if (!item) return res.status(404).json({ message: "StudentActivity not found" });
 
-    const own = await ensureParentOwnsActivity(item, req.user._id);
-    if (!own.ok) return res.status(own.code).json({ message: own.message });
-
-    if (item.activityMode === "SCHOOL") {
-      return res.status(403).json({ message: "This is a SCHOOL activity. Parent can only view." });
-    }
-
-    // ✅ status guard
-    if (!isStatusIn(item.status, ["ASSIGNED", "IN_PROGRESS", "OVERDUE"])) {
-      return res.status(400).json({ message: `Cannot tick done when status is ${item.status}` });
-    }
-
     const activity = item.activityId;
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    // ✅ do not allow tickDone for QUIZ
-    if (activity.type === "QUIZ") {
-      return res.status(400).json({ message: "Quiz cannot be ticked done. Please submit quiz attempt." });
+    // ✅ Mode-based actor control
+    if (item.activityMode === "HOMEWORK") {
+      // Parent only
+      const own = await ensureParentOwnsActivity(item, req.user._id);
+      if (!own.ok) return res.status(own.code).json({ message: own.message });
+
+      // parent must have ACTIVE plan (your rule)
+      const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+      if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
+
+      if (!isStatusIn(item.status, ["ASSIGNED", "IN_PROGRESS", "OVERDUE"])) {
+        return res.status(400).json({ message: `Cannot tick done when status is ${item.status}` });
+      }
+
+      if (activity.type === "QUIZ") {
+        return res.status(400).json({ message: "Quiz cannot be ticked done. Please submit quiz attempt." });
+      }
+
+      if (hasUploadRequirement(activity)) {
+        return res.status(400).json({
+          message: "This activity requires uploads. Please upload submission instead of tick done.",
+        });
+      }
+
+      item.homeSupportTicked = true;
+      item.status = "COMPLETED";
+      await item.save();
+    } else {
+      // SCHOOL mode: Teacher only
+      if (req.user.role !== "TEACHER") {
+        return res.status(403).json({ message: "Only teacher can mark SCHOOL activities done" });
+      }
+      if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      }
+
+      if (!isStatusIn(item.status, ["ASSIGNED", "IN_PROGRESS", "OVERDUE"])) {
+        return res.status(400).json({ message: `Cannot tick done when status is ${item.status}` });
+      }
+
+      if (activity.type === "QUIZ") {
+        return res.status(400).json({ message: "Quiz cannot be ticked done. Use quiz-attempt." });
+      }
+
+      if (hasUploadRequirement(activity)) {
+        return res.status(400).json({
+          message: "This activity requires uploads. Please upload submissions instead of tick done.",
+        });
+      }
+
+      // teacher completes directly
+      item.status = "COMPLETED";
+      await item.save();
     }
 
-    // ✅ if upload required, parent must upload
-    if (hasUploadRequirement(activity)) {
-      return res.status(400).json({
-        message: "This activity requires uploads. Please upload submission instead of tick done.",
-      });
-    }
-
-    item.homeSupportTicked = true;
-    item.status = "COMPLETED";
-    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
-    if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
-    await item.save();
-
+    // ✅ progress apply (once)
     if (!item.progressApplied) {
       const delta = 1;
       const result = await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
@@ -429,20 +446,33 @@ export const submitQuizAttempt = async (req, res, next) => {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
     if (!item) return res.status(404).json({ message: "StudentActivity not found" });
 
-    const own = await ensureParentOwnsActivity(item, req.user._id);
-    if (!own.ok) return res.status(own.code).json({ message: own.message });
+    const activity = item.activityId;
+    if (!activity || activity.type !== "QUIZ") {
+      return res.status(400).json({ message: "Not a quiz activity" });
+    }
 
-    if (item.activityMode === "SCHOOL") {
-      return res.status(403).json({ message: "This is a SCHOOL activity. Parent can only view." });
+    // ✅ actor control by mode
+    if (item.activityMode === "HOMEWORK") {
+      const own = await ensureParentOwnsActivity(item, req.user._id);
+      if (!own.ok) return res.status(own.code).json({ message: own.message });
+
+      const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+      if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
+
+      if (req.user.role !== "PARENT") {
+        return res.status(403).json({ message: "Only parent can submit HOMEWORK quiz attempt" });
+      }
+    } else {
+      if (req.user.role !== "TEACHER") {
+        return res.status(403).json({ message: "Only teacher can submit SCHOOL quiz attempt" });
+      }
+      if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      }
     }
 
     if (item.status === "COMPLETED") {
       return res.status(400).json({ message: "This activity is already completed" });
-    }
-
-    const activity = item.activityId;
-    if (!activity || activity.type !== "QUIZ") {
-      return res.status(400).json({ message: "Not a quiz activity" });
     }
 
     const questions = activity.quiz?.questions || [];
@@ -450,13 +480,11 @@ export const submitQuizAttempt = async (req, res, next) => {
       return res.status(400).json({ message: "Answers length must match questions length" });
     }
 
-    // validate answers range
     const badIndex = answers.find((a) => typeof a !== "number" || a < 0 || a > 3);
     if (badIndex !== undefined) {
       return res.status(400).json({ message: "Each answer must be a number between 0 and 3" });
     }
 
-    // ✅ supports correctIndexes array (even if you currently use single correct)
     let score = 0;
     questions.forEach((q, idx) => {
       const corrects = Array.isArray(q.correctIndexes) ? q.correctIndexes : [];
@@ -465,8 +493,6 @@ export const submitQuizAttempt = async (req, res, next) => {
 
     item.quizAttempt = { answers, score, attemptedAt: new Date() };
     item.status = "COMPLETED";
-    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
-if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     await item.save();
 
     if (!item.progressApplied) {
@@ -490,89 +516,133 @@ export const submitWork = async (req, res, next) => {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
     if (!item) return res.status(404).json({ message: "StudentActivity not found" });
 
-    const own = await ensureParentOwnsActivity(item, req.user._id);
-    if (!own.ok) return res.status(own.code).json({ message: own.message });
+    const activity = item.activityId;
+    if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    if (item.activityMode === "SCHOOL") {
-      return res.status(403).json({ message: "This is a SCHOOL activity. Parent can only view." });
+    if (activity.type === "QUIZ") {
+      return res.status(400).json({ message: "Quiz does not accept uploads. Use quiz-attempt." });
     }
 
     if (item.status === "COMPLETED") {
       return res.status(400).json({ message: "This activity is already completed" });
     }
 
-    const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    // ✅ actor control by mode
+    if (item.activityMode === "HOMEWORK") {
+      if (req.user.role !== "PARENT") return res.status(403).json({ message: "Only parent can upload HOMEWORK" });
 
-    if (activity.type === "QUIZ") {
-      return res.status(400).json({ message: "Quiz does not accept uploads. Please submit quiz attempt." });
+      const own = await ensureParentOwnsActivity(item, req.user._id);
+      if (!own.ok) return res.status(own.code).json({ message: own.message });
+
+      const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
+      if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
+    } else {
+      if (req.user.role !== "TEACHER") return res.status(403).json({ message: "Only teacher can upload SCHOOL" });
+
+      if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      }
     }
 
-    // only allow upload if activity has upload requirement
     const uploadReqs = getUploadRequirements(activity);
     if (uploadReqs.length === 0) {
-      return res.status(400).json({ message: "This activity does not require upload. Please tick done." });
+      return res.status(400).json({ message: "This activity does not require upload. Use tick-done." });
     }
 
-    if (!req.file) return res.status(400).json({ message: "File is required" });
+    const files = req.files || [];
+    if (!Array.isArray(files) || files.length === 0) {
+      return res.status(400).json({ message: "At least one file is required" });
+    }
 
-    // requirementLabel rules:
-    // - if multiple upload requirements exist -> label required
-    // - if only one exists -> we can auto-use it if missing
-    let requirementLabel = (req.body.requirementLabel || "").trim();
+    // requirementLabels mapping (JSON array) for multiple files
+    let labels = [];
+    let notes = [];
 
-    if (!requirementLabel) {
-      if (uploadReqs.length > 1) {
+    if (files.length === 1) {
+      const singleLabel = (req.body.requirementLabel || "").trim();
+      if (singleLabel) labels = [singleLabel];
+      else if (uploadReqs.length === 1) labels = [String(uploadReqs[0].label).trim()];
+      else {
+        return res.status(400).json({ message: "requirementLabel is required (multiple upload requirements exist)" });
+      }
+      notes = [(req.body.note || "").trim()];
+    } else {
+      if (!req.body.requirementLabels) {
         return res.status(400).json({
-          message: "requirementLabel is required because this activity has multiple upload requirements",
+          message: "requirementLabels is required when uploading multiple files. Send JSON array matching file order.",
         });
       }
-      requirementLabel = String(uploadReqs[0].label).trim();
-    }
+      try {
+        labels = JSON.parse(req.body.requirementLabels);
+      } catch {
+        return res.status(400).json({ message: "requirementLabels must be a valid JSON array" });
+      }
+      if (!Array.isArray(labels) || labels.length !== files.length) {
+        return res.status(400).json({ message: `requirementLabels length must match files length (${files.length})` });
+      }
 
-    const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
-    if (!reqObj) {
-      return res.status(400).json({ message: "Invalid requirementLabel (not found in activity upload requirements)" });
+      if (req.body.notes) {
+        try {
+          notes = JSON.parse(req.body.notes);
+        } catch {
+          return res.status(400).json({ message: "notes must be a valid JSON array" });
+        }
+        if (!Array.isArray(notes) || notes.length !== files.length) {
+          return res.status(400).json({ message: `notes length must match files length (${files.length})` });
+        }
+      } else {
+        notes = new Array(files.length).fill("");
+      }
     }
-
-    // validate file type vs requirement uploadTypes
-    const uploadType = mimeToUploadType(req.file.mimetype || "");
-    const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
-    if (allowed.length > 0 && !allowed.includes(uploadType)) {
-      return res.status(400).json({
-        message: `File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`,
-      });
-    }
-
-    const folder = "special-education/submissions";
-    const result = await uploadBufferToCloudinary(req.file.buffer, folder, "auto");
 
     normalizeExistingSubmissions(item);
 
-    const submissionObj = {
-      fileUrl: result.secure_url,
-      filePublicId: result.public_id,
-      fileType: req.file.mimetype || "",
-      requirementLabel,
-      note: req.body.note || "",
-      submittedAt: new Date(),
-    };
+    const folder = "special-education/submissions";
 
-    upsertSubmissionByLabel(item, submissionObj);
+    const uploadedSubs = await Promise.all(
+      files.map(async (f, idx) => {
+        const requirementLabel = String(labels[idx] || "").trim();
+        const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
+        if (!reqObj) {
+          const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
+          e.statusCode = 400;
+          throw e;
+        }
 
-    // legacy (optional)
-    item.submission = submissionObj;
+        const uploadType = mimeToUploadType(f.mimetype || "");
+        const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
+        if (allowed.length > 0 && !allowed.includes(uploadType)) {
+          const e = new Error(`File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`);
+          e.statusCode = 400;
+          throw e;
+        }
+
+        const result = await uploadBufferToCloudinary(f.buffer, folder, "auto");
+
+        return {
+          fileUrl: result.secure_url,
+          filePublicId: result.public_id,
+          fileType: f.mimetype || "",
+          requirementLabel,
+          note: String(notes[idx] || ""),
+          submittedAt: new Date(),
+        };
+      })
+    );
+
+    uploadedSubs.forEach((sub) => upsertSubmissionByLabel(item, sub));
+    item.submission = uploadedSubs[uploadedSubs.length - 1]; // legacy
 
     item.status = "SUBMITTED";
-    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
-    if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     await item.save();
 
-    return successResponse(res, 200, "Submission uploaded", item);
+    return successResponse(res, 200, "Submissions uploaded", item);
   } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ message: err.message });
     next(err);
   }
 };
+
 
 // PATCH /api/student-activities/:id/feedback
 export const giveFeedback = async (req, res, next) => {

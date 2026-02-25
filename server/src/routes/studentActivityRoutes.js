@@ -14,8 +14,7 @@ import {
 
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
-import { uploadSingle } from "../middleware/uploadMiddleware.js";
-import { uploadMultiple } from "../middleware/uploadMiddleware.js"; // ✅ change
+import { uploadMultiple } from "../middleware/uploadMiddleware.js";
 import { readLang } from "../middleware/langMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js";
 
@@ -35,7 +34,7 @@ router.post(
 router.get(
   "/by-iep/:iepId",
   protect,
-  allowRoles("TEACHER", "PARENT", "ADMIN"), // ✅ ADD
+  allowRoles("TEACHER", "PARENT", "ADMIN"),
   readLang,
   validateObjectId("iepId", "params"),
   getByIEP
@@ -58,10 +57,11 @@ router.get(
   getParentAssignments
 );
 
+// ✅ Now both TEACHER + PARENT can call; controller decides by activityMode
 router.patch(
   "/:id/tick-done",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
   tickDone
 );
@@ -69,7 +69,7 @@ router.patch(
 router.post(
   "/:id/quiz-attempt",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
   submitQuizAttempt
 );
@@ -77,9 +77,9 @@ router.post(
 router.post(
   "/:id/submit",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
-  uploadMultiple, // ✅ allow multiple files
+  uploadMultiple,
   submitWork
 );
 

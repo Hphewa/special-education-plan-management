@@ -1,6 +1,7 @@
 import Activity from "../models/activityModel.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
+import { getCloudinary } from "../config/cloudinary.js";
 
 /** helpers */
 const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
@@ -105,6 +106,26 @@ const validateQuiz = (type, quiz) => {
   }
 
   return null;
+};
+
+const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+const inferCloudinaryResourceType = (mimetype = "") => {
+  const m = String(mimetype).toLowerCase();
+  if (m.startsWith("image/")) return "image";
+  if (m.startsWith("video/") || m.startsWith("audio/")) return "video";
+  return "raw"; // pdf, zip, etc.
+};
+
+const safeDestroyCloudinary = async (publicId, mimetype) => {
+  if (!publicId) return;
+  try {
+    const cloudinary = getCloudinary();
+    const resource_type = inferCloudinaryResourceType(mimetype);
+    await cloudinary.uploader.destroy(publicId, { resource_type });
+  } catch {
+    // ignore deletion failure (avoid breaking API)
+  }
 };
 
 // POST /api/activities
@@ -321,6 +342,130 @@ export const uploadActivityResource = async (req, res, next) => {
     await activity.save();
 
     return successResponse(res, 200, "Resource uploaded to activity", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// PATCH /api/activities/:id/resources/:resourceId
+export const updateActivityResource = async (req, res, next) => {
+  try {
+    const { id, resourceId } = req.params;
+
+    const activity = await Activity.findById(id);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own activities" });
+    }
+
+    const resource = activity.resources.id(resourceId);
+    if (!resource) return res.status(404).json({ message: "Resource not found" });
+
+    if (resource.kind === "FILE") {
+      return res.status(400).json({
+        message: "FILE resources cannot be updated with PATCH. Use replace-file endpoint.",
+      });
+    }
+
+    const { url, thumbnail } = req.body;
+
+    if (url !== undefined) {
+      if (!isValidUrl(url)) return res.status(400).json({ message: "url must be a valid URL" });
+      resource.url = url.trim();
+
+      // If YOUTUBE, auto-generate thumbnail
+      if (resource.kind === "YOUTUBE") {
+        resource.thumbnail = getYoutubeThumbnail(resource.url);
+      }
+    }
+
+    if (thumbnail !== undefined) {
+      if (thumbnail && !isValidUrl(thumbnail)) {
+        return res.status(400).json({ message: "thumbnail must be a valid URL" });
+      }
+      // LINK can store thumbnail if you want
+      if (resource.kind === "LINK") {
+        resource.thumbnail = thumbnail || "";
+      }
+      // YOUTUBE thumbnail is controlled by url; ignore manual thumbnail changes
+    }
+
+    await activity.save();
+    return successResponse(res, 200, "Resource updated", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// DELETE /api/activities/:id/resources/:resourceId
+export const deleteActivityResource = async (req, res, next) => {
+  try {
+    const { id, resourceId } = req.params;
+
+    const activity = await Activity.findById(id);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own activities" });
+    }
+
+    const resource = activity.resources.id(resourceId);
+    if (!resource) return res.status(404).json({ message: "Resource not found" });
+
+    // If FILE, delete from Cloudinary also
+    if (resource.kind === "FILE" && resource.filePublicId) {
+      await safeDestroyCloudinary(resource.filePublicId, resource.fileType);
+    }
+
+    resource.deleteOne(); // removes subdoc
+    await activity.save();
+
+    return successResponse(res, 200, "Resource deleted", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// PUT /api/activities/:id/resources/:resourceId/replace-file
+export const replaceActivityResourceFile = async (req, res, next) => {
+  try {
+    const { id, resourceId } = req.params;
+
+    const activity = await Activity.findById(id);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own activities" });
+    }
+
+    const resource = activity.resources.id(resourceId);
+    if (!resource) return res.status(404).json({ message: "Resource not found" });
+
+    if (resource.kind !== "FILE") {
+      return res.status(400).json({ message: "Only FILE resources can be replaced with this endpoint" });
+    }
+
+    if (!req.file) return res.status(400).json({ message: "File is required" });
+
+    // delete old file from cloudinary
+    if (resource.filePublicId) {
+      await safeDestroyCloudinary(resource.filePublicId, resource.fileType);
+    }
+
+    const folder = "special-education/activity-resources";
+    const result = await uploadBufferToCloudinary(req.file.buffer, folder, "auto");
+
+    resource.url = result.secure_url;
+    resource.filePublicId = result.public_id;
+    resource.fileType = req.file.mimetype || "";
+    resource.thumbnail = "";
+
+    await activity.save();
+    return successResponse(res, 200, "File resource replaced", activity);
   } catch (err) {
     next(err);
   }
