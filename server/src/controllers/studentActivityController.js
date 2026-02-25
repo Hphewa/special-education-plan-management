@@ -458,7 +458,6 @@ export const submitQuizAttempt = async (req, res, next) => {
 };
 
 // POST /api/student-activities/:id/submit
-// REPLACE ONLY submitWork() in studentActivityController.js
 export const submitWork = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
@@ -482,135 +481,66 @@ export const submitWork = async (req, res, next) => {
       return res.status(400).json({ message: "Quiz does not accept uploads. Please submit quiz attempt." });
     }
 
+    // only allow upload if activity has upload requirement
     const uploadReqs = getUploadRequirements(activity);
     if (uploadReqs.length === 0) {
       return res.status(400).json({ message: "This activity does not require upload. Please tick done." });
     }
 
-    // ✅ With uploadMultiple: files are in req.files
-    const files = req.files || [];
-    if (!Array.isArray(files) || files.length === 0) {
-      return res.status(400).json({ message: "At least one file is required" });
-    }
+    if (!req.file) return res.status(400).json({ message: "File is required" });
 
-    // ----------------------------
-    // requirementLabels mapping
-    // ----------------------------
-    // For multiple files, you MUST send requirementLabels as JSON array
-    // Example: ["Upload drawing photo","Upload voice explanation"]
-    //
-    // For 1 file, you can send requirementLabel as a string as before.
-    let labels = [];
-    let notes = [];
+    // requirementLabel rules:
+    // - if multiple upload requirements exist -> label required
+    // - if only one exists -> we can auto-use it if missing
+    let requirementLabel = (req.body.requirementLabel || "").trim();
 
-    const rawRequirementLabels = req.body.requirementLabels; // JSON string array
-    const rawNotes = req.body.notes; // optional JSON string array
-
-    if (files.length === 1) {
-      // old behavior supported
-      const singleLabel = (req.body.requirementLabel || "").trim();
-      if (singleLabel) labels = [singleLabel];
-      else if (uploadReqs.length === 1) labels = [String(uploadReqs[0].label).trim()];
-      else {
+    if (!requirementLabel) {
+      if (uploadReqs.length > 1) {
         return res.status(400).json({
           message: "requirementLabel is required because this activity has multiple upload requirements",
         });
       }
-
-      notes = [(req.body.note || "").trim()];
-    } else {
-      // multiple files: requirementLabels MUST be provided
-      if (!rawRequirementLabels) {
-        return res.status(400).json({
-          message:
-            "requirementLabels is required when uploading multiple files. Send JSON array matching file order.",
-        });
-      }
-
-      try {
-        labels = JSON.parse(rawRequirementLabels);
-      } catch {
-        return res.status(400).json({ message: "requirementLabels must be a valid JSON array" });
-      }
-
-      if (!Array.isArray(labels) || labels.length !== files.length) {
-        return res.status(400).json({
-          message: `requirementLabels length must match files length (${files.length})`,
-        });
-      }
-
-      if (rawNotes) {
-        try {
-          notes = JSON.parse(rawNotes);
-        } catch {
-          return res.status(400).json({ message: "notes must be a valid JSON array" });
-        }
-        if (!Array.isArray(notes) || notes.length !== files.length) {
-          return res.status(400).json({ message: `notes length must match files length (${files.length})` });
-        }
-      } else {
-        notes = new Array(files.length).fill("");
-      }
+      requirementLabel = String(uploadReqs[0].label).trim();
     }
 
-    // Normalize legacy submissions into submissions[]
+    const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
+    if (!reqObj) {
+      return res.status(400).json({ message: "Invalid requirementLabel (not found in activity upload requirements)" });
+    }
+
+    // validate file type vs requirement uploadTypes
+    const uploadType = mimeToUploadType(req.file.mimetype || "");
+    const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
+    if (allowed.length > 0 && !allowed.includes(uploadType)) {
+      return res.status(400).json({
+        message: `File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`,
+      });
+    }
+
+    const folder = "special-education/submissions";
+    const result = await uploadBufferToCloudinary(req.file.buffer, folder, "auto");
+
     normalizeExistingSubmissions(item);
 
-    // Upload all files to Cloudinary (parallel)
-    const folder = "special-education/submissions";
+    const submissionObj = {
+      fileUrl: result.secure_url,
+      filePublicId: result.public_id,
+      fileType: req.file.mimetype || "",
+      requirementLabel,
+      note: req.body.note || "",
+      submittedAt: new Date(),
+    };
 
-    const uploaded = await Promise.all(
-      files.map(async (f, idx) => {
-        const requirementLabel = String(labels[idx] || "").trim();
-        if (!requirementLabel) throw new Error(`Missing requirement label for file index ${idx}`);
+    upsertSubmissionByLabel(item, submissionObj);
 
-        const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
-        if (!reqObj) {
-          const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const uploadType = mimeToUploadType(f.mimetype || "");
-        const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
-        if (allowed.length > 0 && !allowed.includes(uploadType)) {
-          const e = new Error(
-            `File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`
-          );
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const result = await uploadBufferToCloudinary(f.buffer, folder, "auto");
-
-        const submissionObj = {
-          fileUrl: result.secure_url,
-          filePublicId: result.public_id,
-          fileType: f.mimetype || "",
-          requirementLabel,
-          note: String(notes[idx] || ""),
-          submittedAt: new Date(),
-        };
-
-        return submissionObj;
-      })
-    );
-
-    // Save all submissions (replace by label if same label repeats)
-    uploaded.forEach((sub) => upsertSubmissionByLabel(item, sub));
-
-    // Keep legacy single submission updated with last uploaded (optional)
-    item.submission = uploaded[uploaded.length - 1];
+    // legacy (optional)
+    item.submission = submissionObj;
 
     item.status = "SUBMITTED";
     await item.save();
 
-    return successResponse(res, 200, "Submissions uploaded", item);
+    return successResponse(res, 200, "Submission uploaded", item);
   } catch (err) {
-    // if we used custom statusCode above
-    if (err.statusCode) {
-      return res.status(err.statusCode).json({ message: err.message });
-    }
     next(err);
   }
 };
