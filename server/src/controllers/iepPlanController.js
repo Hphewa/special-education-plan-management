@@ -98,17 +98,7 @@ export const getReviewOptions = async (req, res, next) => {
   }
 };
 
-const ensureIEPIsActiveForParent = async (iepId, user) => {
-  const iep = await IEPPlan.findById(iepId).select("planStatus isActive");
-  if (!iep || !iep.isActive) return { ok: false, code: 404, message: "IEP Plan not found" };
 
-  // Parent must wait until ACTIVE
-  if (user.role === "PARENT" && iep.planStatus !== "ACTIVE") {
-    return { ok: false, code: 403, message: "You can start activities only after teacher activates the plan" };
-  }
-
-  return { ok: true, iep };
-};
 
 
 // ✅ CREATE PLAN
@@ -159,7 +149,7 @@ export const createIEPPlan = async (req, res, next) => {
       challenges = [],
       priorityAreas = [],
       goals = [],
-      parentHomeSupport = [],
+     
     } = req.body;
 
     if (!planTitle || !studentId || !academicYear || !startDate || !endDate) {
@@ -212,7 +202,7 @@ export const createIEPPlan = async (req, res, next) => {
       challenges,
       priorityAreas,
       goals: goalsWithAuto,
-      parentHomeSupport,
+      
 
       createdByTeacherId: req.user._id,
       isActive: true,
