@@ -99,6 +99,8 @@ export const getReviewOptions = async (req, res, next) => {
 };
 
 
+
+
 // ✅ CREATE PLAN
 // POST /api/iep-plans
 
@@ -147,7 +149,7 @@ export const createIEPPlan = async (req, res, next) => {
       challenges = [],
       priorityAreas = [],
       goals = [],
-      parentHomeSupport = [],
+     
     } = req.body;
 
     if (!planTitle || !studentId || !academicYear || !startDate || !endDate) {
@@ -200,7 +202,7 @@ export const createIEPPlan = async (req, res, next) => {
       challenges,
       priorityAreas,
       goals: goalsWithAuto,
-      parentHomeSupport,
+      
 
       createdByTeacherId: req.user._id,
       isActive: true,
@@ -283,6 +285,11 @@ export const getIEPPlanById = async (req, res, next) => {
     return res.status(403).json({ message: "Access denied (not your child)" });
   }
 
+  
+  if (plan.planStatus !== "ACTIVE") {
+    return res.status(403).json({ message: "Plan not accessible until activated by teacher" });
+  }
+
   // ✅ NEW: translate based on requested language
   const lang = (req.query.lang || "en").toLowerCase(); // si / ta / en
   const translatedPlan = await translateIEPPlanForParent(plan, lang);
@@ -305,27 +312,34 @@ export const updateIEPPlan = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+    if (!isValidObjectId(id)) {
+      return res.status(400).json({ message: "Invalid id" });
+    }
 
     const plan = await IEPPlan.findById(id);
-    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan || !plan.isActive) {
+      return res.status(404).json({ message: "IEP Plan not found" });
+    }
 
+    // Ownership rule (teacher only their own plan)
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
+    // Closed plan cannot be updated
     if (plan.planStatus === "CLOSED") {
       return res.status(400).json({ message: "CLOSED plan cannot be updated" });
     }
 
     const updates = req.body;
 
+    // ✅ Block teacher manual editing of system-controlled fields
     if (updates.goals) {
-  updates.goals = updates.goals.map((g) => {
-    const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
-    return safeGoal;
-  });
-}
+      updates.goals = updates.goals.map((g) => {
+        const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
+        return safeGoal;
+      });
+    }
 
     // Validate teacher still assigned to the current student (or the new student if changing)
     const effectiveStudentId = updates.studentId || plan.studentId;
@@ -343,32 +357,56 @@ export const updateIEPPlan = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied: student is not assigned to you" });
     }
 
+    // Academic year rule (if updating)
     if (updates.academicYear) {
       if (!isValidAcademicYear(updates.academicYear)) {
         return res.status(400).json({ message: "academicYear must be like 2025/2026" });
       }
     }
 
+    // Date rules using final values (existing + updates)
     const finalStartDate = updates.startDate || plan.startDate;
     const finalEndDate = updates.endDate || plan.endDate;
 
     const dateErr = validatePlanDates(finalStartDate, finalEndDate);
     if (dateErr) return res.status(400).json({ message: dateErr });
 
+    // Status transition rule (if updating)
     if (updates.planStatus) {
       if (!isValidStatusTransition(plan.planStatus, updates.planStatus)) {
         return res.status(400).json({
           message: `Invalid status transition: ${plan.planStatus} -> ${updates.planStatus}`,
         });
       }
+
+      // ✅ EXTRA PROFESSIONAL RULE: Only allow ACTIVE if plan is ready
+      if (updates.planStatus === "ACTIVE") {
+        const finalGoals = updates.goals || plan.goals;
+
+        if (!finalGoals || finalGoals.length === 0) {
+          return res.status(400).json({
+            message: "Cannot activate plan without goals",
+          });
+        }
+
+        // Must not activate before startDate
+        if (new Date(finalStartDate) > new Date()) {
+          return res.status(400).json({
+            message: "Cannot activate plan before start date",
+          });
+        }
+      }
     }
 
+    // Goals rule (if updating goals)
     if (updates.goals) {
       const goalErr = validateGoals(updates.goals);
       if (goalErr) return res.status(400).json({ message: goalErr });
+
       updates.goals = applyGoalAutoFields(updates.goals);
     }
 
+    // studentId change rule + snapshot refresh
     if (updates.studentId) {
       updates.studentName = student.fullName || student.name || "Unknown Student";
     }

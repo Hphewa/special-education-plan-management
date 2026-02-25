@@ -6,40 +6,63 @@ import {
   updateActivity,
   deactivateActivity,
   uploadActivityResource,
+
+  // ✅ NEW
+  updateActivityResource,
+  deleteActivityResource,
+  replaceActivityResourceFile,
 } from "../controllers/activityController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { uploadSingle } from "../middleware/uploadMiddleware.js";
-import { validateObjectId } from "../middleware/validateObjectId.js"; // ✅ ADD
+import { validateObjectId } from "../middleware/validateObjectId.js";
 
-/**
- * express.Router() → Controller
-
-Controllers define routes/endpoints:
-
-“When request comes to /students, do this”
- */
 const router = express.Router();
 
-// Teacher only
+// Activity CRUD
 router.post("/", protect, allowRoles("TEACHER"), createActivity);
-
 router.get("/", protect, getActivities);
+router.get("/:id", protect, validateObjectId("id", "params"), getActivityById);
+router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity);
+router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity);
 
-router.get("/:id", protect, validateObjectId("id", "params"), getActivityById); // ✅ ADD
-
-router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity); // ✅ ADD
-
-router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity); // ✅ ADD
-
+// Resource CRUD
 router.post(
   "/:id/resources/upload",
   protect,
   allowRoles("TEACHER"),
-  validateObjectId("id", "params"), // ✅ ADD
+  validateObjectId("id", "params"),
   uploadSingle,
   uploadActivityResource
+);
+
+router.patch(
+  "/:id/resources/:resourceId",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  validateObjectId("resourceId", "params"),
+  updateActivityResource
+);
+
+router.delete(
+  "/:id/resources/:resourceId",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  validateObjectId("resourceId", "params"),
+  deleteActivityResource
+);
+
+router.put(
+  "/:id/resources/:resourceId/replace-file",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  validateObjectId("resourceId", "params"),
+  uploadSingle,
+  replaceActivityResourceFile
 );
 
 export default router;

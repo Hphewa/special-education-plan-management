@@ -5,7 +5,7 @@ import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
 import { validate } from "../middleware/validateMiddleware.js";
 
-// NEW: your OWN PDF upload middleware (NOT your friend's uploadMiddleware.js)
+// ✅ Student PDF upload middleware (local uploads)
 import { uploadStudentPDFs } from "../middleware/studentPdfUploadMiddleware.js";
 
 import {
@@ -23,8 +23,24 @@ import { isValidNIC, isValidPhone } from "../utils/validators.js";
 
 const router = express.Router();
 
-// All student routes are protected (must be logged in)
+// ✅ All student routes are protected (must be logged in)
 router.use(protect);
+
+/**
+ * ✅ Parse parentInfo JSON string BEFORE express-validator runs
+ * Reason: When using multipart/form-data, nested objects may arrive as strings.
+ */
+const parseParentInfo = (req, res, next) => {
+  try {
+    if (typeof req.body.parentInfo === "string") {
+      req.body.parentInfo = JSON.parse(req.body.parentInfo);
+    }
+    next();
+  } catch (e) {
+    res.status(400);
+    next(new Error("parentInfo must be valid JSON"));
+  }
+};
 
 /**
  * ADMIN: View all students
@@ -33,13 +49,14 @@ router.get("/", allowRoles("ADMIN"), listStudentsAdmin);
 
 /**
  * ADMIN: Create student + upload PDFs (optional)
- * NEW: uploadStudentPDFs.array("emergencyUploads", 5)
- * NOTE: field name "emergencyUploads" must match Postman/frontend
+ * - uploadStudentPDFs.array("emergencyUploads", 5)
+ * - parseParentInfo MUST run before validators
  */
 router.post(
   "/",
   allowRoles("ADMIN"),
-  uploadStudentPDFs.array("emergencyUploads", 5), // NEW: upload up to 5 PDFs
+  uploadStudentPDFs.array("emergencyUploads", 5), // upload up to 5 PDFs
+  parseParentInfo, // ✅ IMPORTANT: must be BEFORE validators
   [
     body("fullName").trim().notEmpty().withMessage("Student full name required"),
 
@@ -59,6 +76,7 @@ router.post(
       .notEmpty()
       .withMessage("Assigned teacher required"),
 
+    // ✅ These now work because parentInfo is parsed into an object
     body("parentInfo.parentUser")
       .notEmpty()
       .withMessage("Parent user id required"),

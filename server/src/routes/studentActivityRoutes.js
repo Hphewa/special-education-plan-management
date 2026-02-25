@@ -1,3 +1,4 @@
+// src/routes/studentActivityRoutes.js
 import express from "express";
 import {
   assignToIEP,
@@ -13,13 +14,12 @@ import {
 
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
-import { uploadSingle } from "../middleware/uploadMiddleware.js";
-import { readLang } from "../middleware/langMiddleware.js"; 
+import { uploadMultiple } from "../middleware/uploadMiddleware.js";
+import { readLang } from "../middleware/langMiddleware.js";
 import { validateObjectId } from "../middleware/validateObjectId.js";
 
 const router = express.Router();
 
-// Assign: validate body ids ✅
 router.post(
   "/assign-to-iep",
   protect,
@@ -27,45 +27,41 @@ router.post(
   validateObjectId("iepId", "body"),
   validateObjectId("studentId", "body"),
   validateObjectId("activityId", "body"),
-  validateObjectId("goalId", "body"), // ✅ ADD THIS
-
+  validateObjectId("goalId", "body"),
   assignToIEP
 );
 
-// Get by IEP: validate :iepId ✅
 router.get(
   "/by-iep/:iepId",
   protect,
-  readLang, // ✅ ADD (parent may call this)
+  allowRoles("TEACHER", "PARENT", "ADMIN"),
+  readLang,
   validateObjectId("iepId", "params"),
   getByIEP
 );
 
-// Teacher list: validate :teacherId ✅
 router.get(
   "/teacher/:teacherId",
   protect,
-  
   allowRoles("TEACHER"),
   validateObjectId("teacherId", "params"),
   getTeacherAssigned
 );
 
-// Parent list: validate :parentId ✅
 router.get(
   "/parent/:parentId",
   protect,
   allowRoles("PARENT"),
-  readLang, // ✅ ADD
+  readLang,
   validateObjectId("parentId", "params"),
   getParentAssignments
 );
 
-// Parent actions: validate :id ✅
+// ✅ Now both TEACHER + PARENT can call; controller decides by activityMode
 router.patch(
   "/:id/tick-done",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
   tickDone
 );
@@ -73,7 +69,7 @@ router.patch(
 router.post(
   "/:id/quiz-attempt",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
   submitQuizAttempt
 );
@@ -81,13 +77,12 @@ router.post(
 router.post(
   "/:id/submit",
   protect,
-  allowRoles("PARENT"),
+  allowRoles("PARENT", "TEACHER"),
   validateObjectId("id", "params"),
-  uploadSingle,
+  uploadMultiple,
   submitWork
 );
 
-// Teacher review: validate :id ✅
 router.patch(
   "/:id/feedback",
   protect,

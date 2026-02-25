@@ -52,25 +52,6 @@ const goalSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const homeSupportSchema = new mongoose.Schema(
-  {
-    // ✅ Teacher inputs
-    homeSupportInstruction: { type: String, required: true, trim: true },
-    homeworkType: {
-      type: String,
-      enum: ["Reading", "Writing", "Behavior Practice", "Therapy Practice"],
-      required: true,
-    },
-    dueDate: { type: Date, required: true },
-
-    // ✅ Parent inputs (later)
-    parentCompletion: { type: Boolean, default: false },
-    parentComment: { type: String, default: "", trim: true },
-    fileUrl: { type: String, default: "" },
-    fileType: { type: String, enum: ["Image", "PDF", "None"], default: "None" },
-  },
-  { timestamps: true }
-);
 
 const iepPlanSchema = new mongoose.Schema(
   {
@@ -95,8 +76,7 @@ const iepPlanSchema = new mongoose.Schema(
     // Goals
     goals: { type: [goalSchema], default: [] },
 
-    // Parent Home Support
-    parentHomeSupport: { type: [homeSupportSchema], default: [] },
+   
 
     createdByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
