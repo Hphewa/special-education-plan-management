@@ -3,15 +3,16 @@ import dotenv from "dotenv";
 import path from "path";
 
 
-// ✅ Hide only node-cron "missed execution" warnings (spam) - does NOT affect reminder logic
+//  Hide only node-cron "missed execution" warnings (spam) - does NOT affect reminder logic
 const originalStderrWrite = process.stderr.write.bind(process.stderr);
 process.stderr.write = (chunk, encoding, cb) => {
   const msg = chunk?.toString?.() || "";
 
   // node-cron prints these warnings to stderr
   if (msg.includes("[NODE-CRON]") && msg.includes("missed execution")) {
-    return true; // ✅ swallow only this warning
+    return true; //  swallow only this warning
   }
+
 
   return originalStderrWrite(chunk, encoding, cb);
 };

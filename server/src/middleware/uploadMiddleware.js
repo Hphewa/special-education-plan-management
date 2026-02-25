@@ -1,9 +1,9 @@
+// src/middleware/uploadMiddleware.js
 import multer from "multer";
 import streamifier from "streamifier";
 import path from "path";
 import { getCloudinary } from "../config/cloudinary.js";
 
-// keep files in memory (buffer)
 const storage = multer.memoryStorage();
 
 const fileFilter = (req, file, cb) => {
@@ -12,7 +12,7 @@ const fileFilter = (req, file, cb) => {
     "image/png",
     "application/pdf",
 
-    // audio (mp3)
+    // audio
     "audio/mpeg",
     "audio/mp3",
     "audio/mpg",
@@ -27,7 +27,6 @@ const fileFilter = (req, file, cb) => {
     "multipart/x-zip",
   ];
 
-  // Some clients send zip as application/octet-stream
   const ext = path.extname(file.originalname || "").toLowerCase();
   const isZipByExt = ext === ".zip";
 
@@ -37,23 +36,24 @@ const fileFilter = (req, file, cb) => {
     return cb(null, true);
   }
 
-  return cb(
-    new Error("Invalid file type. Allowed: jpg, png, pdf, mp3, mp4, zip"),
-    false
-  );
+  return cb(new Error("Invalid file type. Allowed: jpg, png, pdf, mp3, mp4, zip"), false);
 };
 
+// ✅ Single file (keep for activity resource upload etc.)
 export const uploadSingle = multer({
   storage,
   fileFilter,
-  limits: { fileSize: 100 * 1024 * 1024 }, // ✅ 100MB
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB per file
 }).single("file");
 
-export const uploadBufferToCloudinary = (
-  fileBuffer,
-  folder,
-  resourceType = "auto"
-) => {
+// ✅ Multiple files (same field name "file")
+export const uploadMultiple = multer({
+  storage,
+  fileFilter,
+  limits: { fileSize: 100 * 1024 * 1024 }, // 100MB per file
+}).array("file", 10); // max 10 files in one request
+
+export const uploadBufferToCloudinary = (fileBuffer, folder, resourceType = "auto") => {
   const cloudinary = getCloudinary();
 
   return new Promise((resolve, reject) => {
