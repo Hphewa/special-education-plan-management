@@ -12,6 +12,7 @@ import {
   markComplete,
   updateSubmissionNote,
   deleteSubmission,
+  deleteAllSubmissions,
   deleteStudentActivityPermanent,
     getAdminAllStudentActivities,
   getAdminStudentActivitiesByStudent,
@@ -186,6 +187,13 @@ router.patch(
   updateStudentActivityAssignment
 );
 
+router.delete(
+  "/:id/submissions/all",
+  protect,
+  allowRoles("PARENT", "TEACHER"),
+  validateObjectId("id", "params"),
+  deleteAllSubmissions
+);
 
 
 export default router;

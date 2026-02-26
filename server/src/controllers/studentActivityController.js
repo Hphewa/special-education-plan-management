@@ -1215,3 +1215,45 @@ export const unassignStudentActivity = async (req, res, next) => {
     next(err);
   }
 };
+
+
+export const deleteAllSubmissions = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    const can = await ensureCanModifySubmissions(item, req.user);
+    if (!can.ok) return res.status(can.code).json({ message: can.message });
+
+    const activity = item.activityId;
+    if (!activity) return res.status(404).json({ message: "Activity not found" });
+
+    normalizeExistingSubmissions(item);
+
+    // delete all cloudinary files
+    for (const s of item.submissions || []) {
+      if (s?.filePublicId) {
+        await safeDestroyCloudinary(s.filePublicId, s.fileType);
+      }
+    }
+
+    // clear arrays + legacy
+    item.submissions = [];
+    item.submission = {
+      fileUrl: "",
+      filePublicId: "",
+      fileType: "",
+      requirementLabel: "",
+      note: "",
+      submittedAt: null,
+    };
+
+    // status fallback
+    if (hasUploadRequirement(activity)) item.status = "ASSIGNED";
+
+    await item.save();
+    return successResponse(res, 200, "All submissions deleted", item);
+  } catch (err) {
+    next(err);
+  }
+};
