@@ -10,11 +10,14 @@ import {
   submitQuizAttempt,
   giveFeedback,
   markComplete,
-
-  // ✅ NEW
   updateSubmissionNote,
   deleteSubmission,
   deleteStudentActivityPermanent,
+    getAdminAllStudentActivities,
+  getAdminStudentActivitiesByStudent,
+  unassignStudentActivity,
+  getStudentActivityById,
+  updateStudentActivityAssignment
 } from "../controllers/studentActivityController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -34,6 +37,35 @@ router.post(
   validateObjectId("activityId", "body"),
   validateObjectId("goalId", "body"),
   assignToIEP
+);
+
+router.patch(
+  "/:id/unassign",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  unassignStudentActivity
+);
+
+// ✅ ADMIN routes first
+router.get("/admin/all", protect, allowRoles("ADMIN"), getAdminAllStudentActivities);
+
+router.get(
+  "/admin/student/:studentId",
+  protect,
+  allowRoles("ADMIN"),
+  validateObjectId("studentId", "params"),
+  getAdminStudentActivitiesByStudent
+);
+
+// ✅ Single assigned activity view (PARENT/TEACHER/ADMIN)
+router.get(
+  "/:id",
+  protect,
+  allowRoles("TEACHER", "PARENT", "ADMIN"),
+  readLang,
+  validateObjectId("id", "params"),
+  getStudentActivityById
 );
 
 router.get(
@@ -129,5 +161,31 @@ router.delete(
   validateObjectId("id", "params"),
   deleteStudentActivityPermanent
 );
+
+router.get(
+  "/admin/all",
+  protect,
+  allowRoles("ADMIN"),
+  getAdminAllStudentActivities
+);
+
+router.get(
+  "/admin/student/:studentId",
+  protect,
+  allowRoles("ADMIN"),
+  validateObjectId("studentId", "params"),
+  getAdminStudentActivitiesByStudent
+); 
+
+
+router.patch(
+  "/:id/assignment",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  updateStudentActivityAssignment
+);
+
+
 
 export default router;

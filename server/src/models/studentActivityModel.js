@@ -5,8 +5,8 @@ const submissionItemSchema = new mongoose.Schema(
   {
     fileUrl: { type: String, default: "" },
     filePublicId: { type: String, default: "" },
-    fileType: { type: String, default: "" }, // mime type
-    requirementLabel: { type: String, default: "" }, // which requirement this belongs to
+    fileType: { type: String, default: "" },
+    requirementLabel: { type: String, default: "" },
     note: { type: String, default: "" },
     submittedAt: { type: Date, default: null },
   },
@@ -39,13 +39,16 @@ const studentActivitySchema = new mongoose.Schema(
       default: "ASSIGNED",
     },
 
+    // ✅ NEW: soft unassign (teacher can remove assignment without deleting DB record)
+    isActive: { type: Boolean, default: true },
+    unassignedAt: { type: Date, default: null },
+    unassignedByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+
     // Tick done (for homework)
     homeSupportTicked: { type: Boolean, default: false },
 
-    // ✅ NEW (Option B): multiple submissions
     submissions: { type: [submissionItemSchema], default: [] },
 
-    // ✅ LEGACY: keep old single submission so old data won't break
     submission: {
       fileUrl: { type: String, default: "" },
       filePublicId: { type: String, default: "" },
@@ -55,7 +58,6 @@ const studentActivitySchema = new mongoose.Schema(
       submittedAt: { type: Date, default: null },
     },
 
-    // Quiz
     quizAttempt: {
       answers: { type: [Number], default: [] },
       score: { type: Number, default: 0 },

@@ -200,7 +200,7 @@ const safeDestroyCloudinary = async (publicId, mimetype) => {
 // POST /api/activities
 export const createActivity = async (req, res, next) => {
   try {
-    const { title, description, steps, type, categoryTag, resources, requirements, quiz } = req.body;
+    const { title, description, steps, type, resources, requirements, quiz } = req.body;
 
     // ✅ Required fields
     if (!isNonEmptyString(title)) return res.status(400).json({ message: "title is required" });
@@ -232,17 +232,16 @@ export const createActivity = async (req, res, next) => {
         })
       : [];
 
-    const activity = await Activity.create({
-      title: title.trim(),
-      description: description.trim(),
-      steps: steps.trim(),
-      type,
-      categoryTag: categoryTag || "",
-      resources: normalizedResources,
-      requirements: requirements || [],
-      quiz: type === "QUIZ" ? quiz : { questions: [] },
-      createdByTeacherId: req.user._id,
-    });
+   const activity = await Activity.create({
+  title: title.trim(),
+  description: description.trim(),
+  steps: steps.trim(),
+  type,
+  resources: normalizedResources,
+  requirements: requirements || [],
+  quiz: type === "QUIZ" ? quiz : { questions: [] },
+  createdByTeacherId: req.user._id,
+});
 
     return successResponse(res, 201, "Activity created", activity);
   } catch (err) {
@@ -253,11 +252,17 @@ export const createActivity = async (req, res, next) => {
 // GET /api/activities?type=&tag=&search=&page=&limit=
 export const getActivities = async (req, res, next) => {
   try {
-    const { type, tag, search, page = 1, limit = 10 } = req.query;
+    const { type, search, page = 1, limit = 10, includeInactive } = req.query;
 
-    const filter = { isActive: true };
+    const filter = {};
+
+    // ✅ Only ADMIN can request inactive included
+    const isAdmin = req.user?.role === "ADMIN";
+    if (!isAdmin || includeInactive !== "true") {
+      filter.isActive = true;
+    }
+
     if (type) filter.type = type;
-    if (tag) filter.categoryTag = tag;
     if (search) filter.title = { $regex: search, $options: "i" };
 
     const pg = Math.max(1, Number(page) || 1);
@@ -285,7 +290,13 @@ export const getActivities = async (req, res, next) => {
 export const getActivityById = async (req, res, next) => {
   try {
     const activity = await Activity.findById(req.params.id);
-    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (!activity) return res.status(404).json({ message: "Activity not found" });
+
+    // ✅ If inactive, only ADMIN can view
+    if (!activity.isActive && req.user.role !== "ADMIN") {
+      return res.status(404).json({ message: "Activity not found" });
+    }
 
     return successResponse(res, 200, "Activity fetched", activity);
   } catch (err) {
@@ -315,7 +326,6 @@ export const updateActivity = async (req, res, next) => {
       description: req.body.description !== undefined ? req.body.description : activity.description,
       steps: req.body.steps !== undefined ? req.body.steps : activity.steps,
       type: req.body.type !== undefined ? req.body.type : activity.type,
-      categoryTag: req.body.categoryTag !== undefined ? req.body.categoryTag : activity.categoryTag,
       resources: req.body.resources !== undefined ? req.body.resources : activity.resources,
       requirements: req.body.requirements !== undefined ? req.body.requirements : activity.requirements,
       quiz: req.body.quiz !== undefined ? req.body.quiz : activity.quiz,
