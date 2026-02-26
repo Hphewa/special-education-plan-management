@@ -4,7 +4,7 @@ import StudentActivity from "../models/studentActivityModel.js";
 import Activity from "../models/activityModel.js";
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
-
+import { getCloudinary } from "../config/cloudinary.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
@@ -119,6 +119,55 @@ const ensureTeacherOwnsAssignment = (item, teacherId) => {
   return String(item.assignedByTeacherId) === String(teacherId);
 };
 
+const inferCloudinaryResourceType = (mimetype = "") => {
+  const m = String(mimetype).toLowerCase();
+  if (m.startsWith("image/")) return "image";
+  if (m.startsWith("video/") || m.startsWith("audio/")) return "video";
+  return "raw"; // pdf, zip
+};
+
+const safeDestroyCloudinary = async (publicId, mimetype) => {
+  if (!publicId) return;
+  try {
+    const cloudinary = getCloudinary();
+    const resource_type = inferCloudinaryResourceType(mimetype);
+    await cloudinary.uploader.destroy(publicId, { resource_type });
+  } catch {
+    // ignore
+  }
+};
+
+const ensureCanModifySubmissions = async (item, user) => {
+  if (item.status === "COMPLETED") {
+    return { ok: false, code: 400, message: "Cannot modify submissions after teacher marked complete" };
+  }
+
+  // Teacher can modify submissions if they own the assignment (HOMEWORK or SCHOOL)
+  if (user.role === "TEACHER") {
+    if (!ensureTeacherOwnsAssignment(item, user._id)) {
+      return { ok: false, code: 403, message: "Access denied (not your assigned activity)" };
+    }
+    return { ok: true };
+  }
+
+  // Parent can modify ONLY HOMEWORK submissions, only for their child, only if IEP ACTIVE
+  if (user.role === "PARENT") {
+    if (item.activityMode !== "HOMEWORK") {
+      return { ok: false, code: 403, message: "Parent cannot modify SCHOOL submissions" };
+    }
+
+    const own = await ensureParentOwnsActivity(item, user._id);
+    if (!own.ok) return own;
+
+    const iepCheck = await ensureIEPIsActiveForParent(item.iepId, user);
+    if (!iepCheck.ok) return { ok: false, code: iepCheck.code, message: iepCheck.message };
+
+    return { ok: true };
+  }
+
+  return { ok: false, code: 403, message: "Access denied" };
+};
+
 /** --------------------------------
  * Controllers
  * -------------------------------- */
@@ -139,9 +188,12 @@ export const assignToIEP = async (req, res, next) => {
     }
 
     if (activityMode && !["SCHOOL", "HOMEWORK"].includes(activityMode)) {
+      
       return res.status(400).json({ message: "activityMode must be SCHOOL or HOMEWORK" });
     }
 
+    const mode = activityMode || "HOMEWORK";
+    
     const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals");
     if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
@@ -523,6 +575,7 @@ export const submitWork = async (req, res, next) => {
       return res.status(400).json({ message: "Quiz does not accept uploads. Use quiz-attempt." });
     }
 
+    // ✅ Do not allow changes after completion
     if (item.status === "COMPLETED") {
       return res.status(400).json({ message: "This activity is already completed" });
     }
@@ -554,17 +607,19 @@ export const submitWork = async (req, res, next) => {
       return res.status(400).json({ message: "At least one file is required" });
     }
 
-    // requirementLabels mapping (JSON array) for multiple files
+    // ---------------------------
+    // Build labels[] + notes[]
+    // ---------------------------
     let labels = [];
     let notes = [];
 
     if (files.length === 1) {
       const singleLabel = (req.body.requirementLabel || "").trim();
+
       if (singleLabel) labels = [singleLabel];
       else if (uploadReqs.length === 1) labels = [String(uploadReqs[0].label).trim()];
-      else {
-        return res.status(400).json({ message: "requirementLabel is required (multiple upload requirements exist)" });
-      }
+      else return res.status(400).json({ message: "requirementLabel is required (multiple upload requirements exist)" });
+
       notes = [(req.body.note || "").trim()];
     } else {
       if (!req.body.requirementLabels) {
@@ -572,11 +627,13 @@ export const submitWork = async (req, res, next) => {
           message: "requirementLabels is required when uploading multiple files. Send JSON array matching file order.",
         });
       }
+
       try {
         labels = JSON.parse(req.body.requirementLabels);
       } catch {
         return res.status(400).json({ message: "requirementLabels must be a valid JSON array" });
       }
+
       if (!Array.isArray(labels) || labels.length !== files.length) {
         return res.status(400).json({ message: `requirementLabels length must match files length (${files.length})` });
       }
@@ -595,13 +652,27 @@ export const submitWork = async (req, res, next) => {
       }
     }
 
+    // ✅ Reject duplicate labels in same request (avoids confusion)
+    const keySet = new Set(labels.map((x) => String(x || "").trim().toLowerCase()));
+    if (keySet.size !== labels.length) {
+      return res.status(400).json({ message: "Duplicate requirementLabels in the same request is not allowed" });
+    }
+
+    // Normalize legacy -> submissions[]
     normalizeExistingSubmissions(item);
+
+    // Map current submissions by label (for deletion later)
+    const existingByLabel = new Map(
+      (item.submissions || []).map((s) => [String(s.requirementLabel || "").trim(), s])
+    );
 
     const folder = "special-education/submissions";
 
+    // Upload all new files first
     const uploadedSubs = await Promise.all(
       files.map(async (f, idx) => {
         const requirementLabel = String(labels[idx] || "").trim();
+
         const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
         if (!reqObj) {
           const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
@@ -630,11 +701,24 @@ export const submitWork = async (req, res, next) => {
       })
     );
 
+    // Upsert into submissions[]
     uploadedSubs.forEach((sub) => upsertSubmissionByLabel(item, sub));
-    item.submission = uploadedSubs[uploadedSubs.length - 1]; // legacy
+
+    // legacy (keep last)
+    item.submission = uploadedSubs[uploadedSubs.length - 1];
 
     item.status = "SUBMITTED";
     await item.save();
+
+    // ✅ IMPORTANT FIX: delete old Cloudinary files for replaced labels
+    await Promise.all(
+      uploadedSubs.map(async (sub) => {
+        const old = existingByLabel.get(String(sub.requirementLabel || "").trim());
+        if (old && old.filePublicId && old.filePublicId !== sub.filePublicId) {
+          await safeDestroyCloudinary(old.filePublicId, old.fileType);
+        }
+      })
+    );
 
     return successResponse(res, 200, "Submissions uploaded", item);
   } catch (err) {
@@ -724,6 +808,153 @@ export const markComplete = async (req, res, next) => {
     }
 
     return successResponse(res, 200, "Marked completed", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+
+// PATCH /api/student-activities/:id/submissions/note
+export const updateSubmissionNote = async (req, res, next) => {
+  try {
+    const { requirementLabel, note } = req.body;
+
+    if (!requirementLabel || !String(requirementLabel).trim()) {
+      return res.status(400).json({ message: "requirementLabel is required" });
+    }
+
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    const can = await ensureCanModifySubmissions(item, req.user);
+    if (!can.ok) return res.status(can.code).json({ message: can.message });
+
+    normalizeExistingSubmissions(item);
+
+    const labelKey = String(requirementLabel).trim();
+    const idx = (item.submissions || []).findIndex(
+      (s) => String(s.requirementLabel || "").trim() === labelKey
+    );
+
+    if (idx < 0) return res.status(404).json({ message: "Submission not found for that requirementLabel" });
+
+    item.submissions[idx].note = String(note || "");
+    await item.save();
+
+    return successResponse(res, 200, "Submission note updated", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// DELETE /api/student-activities/:id/submissions
+export const deleteSubmission = async (req, res, next) => {
+  try {
+    const requirementLabel = req.query.requirementLabel;
+
+    if (!requirementLabel || !String(requirementLabel).trim()) {
+      return res.status(400).json({ message: "requirementLabel is required" });
+    }
+
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    const can = await ensureCanModifySubmissions(item, req.user);
+    if (!can.ok) return res.status(can.code).json({ message: can.message });
+
+    const activity = item.activityId;
+    if (!activity) return res.status(404).json({ message: "Activity not found" });
+
+    normalizeExistingSubmissions(item);
+
+    const labelKey = String(requirementLabel).trim();
+    const before = item.submissions.length;
+
+    // find removed submission
+    const removed = item.submissions.find((s) => String(s.requirementLabel || "").trim() === labelKey);
+    item.submissions = item.submissions.filter(
+      (s) => String(s.requirementLabel || "").trim() !== labelKey
+    );
+
+    if (item.submissions.length === before) {
+      return res.status(404).json({ message: "Submission not found for that requirementLabel" });
+    }
+
+    // delete file from cloudinary
+    if (removed?.filePublicId) {
+      await safeDestroyCloudinary(removed.filePublicId, removed.fileType);
+    }
+
+    // legacy field cleanup
+    if (item.submission?.requirementLabel && String(item.submission.requirementLabel).trim() === labelKey) {
+      item.submission = {
+        fileUrl: "",
+        filePublicId: "",
+        fileType: "",
+        requirementLabel: "",
+        note: "",
+        submittedAt: null,
+      };
+    }
+
+    // status fallback
+    if (hasUploadRequirement(activity)) {
+      item.status = item.submissions.length > 0 ? "SUBMITTED" : "ASSIGNED";
+    }
+
+    await item.save();
+    return successResponse(res, 200, "Submission deleted", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// DELETE /api/student-activities/:id/permanent
+export const deleteStudentActivityPermanent = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id).populate("activityId");
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    // teacher only (route already enforces), and must own assignment
+    if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+    }
+
+    // delete all submission files from cloudinary
+    normalizeExistingSubmissions(item);
+    const publicIds = new Map(); // publicId -> mimetype
+
+    for (const s of item.submissions || []) {
+      if (s?.filePublicId) publicIds.set(s.filePublicId, s.fileType);
+    }
+    if (item.submission?.filePublicId) publicIds.set(item.submission.filePublicId, item.submission.fileType);
+
+    for (const [pid, mt] of publicIds.entries()) {
+      await safeDestroyCloudinary(pid, mt);
+    }
+
+    // OPTIONAL: rollback goal progress if already applied
+    if (item.progressApplied) {
+      const activity = item.activityId;
+      let delta = -1;
+
+      if (activity?.type === "QUIZ") {
+        const score = item.quizAttempt?.score || 0;
+        delta = -Math.abs(score);
+      }
+
+      try {
+        await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
+      } catch {
+        // ignore rollback failure
+      }
+    }
+
+    await StudentActivity.deleteOne({ _id: item._id });
+    return successResponse(res, 200, "StudentActivity permanently deleted", { id: item._id });
   } catch (err) {
     next(err);
   }
