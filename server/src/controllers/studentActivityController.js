@@ -8,6 +8,7 @@ import { getCloudinary } from "../config/cloudinary.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
+import { applyIEPProgress } from "../services/iepProgressService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
@@ -475,14 +476,22 @@ export const tickDone = async (req, res, next) => {
     }
 
     // ✅ progress apply (once)
-    if (!item.progressApplied) {
-      const delta = 1;
-      const result = await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
-      if (result.ok) {
-        item.progressApplied = true;
-        await item.save();
-      }
-    }
+if (!item.progressApplied) {
+  const result = await applyIEPProgress({
+    iepId: item.iepId,
+    goalId: item.goalId,
+    delta: 1,
+    source: "TICK_DONE",
+    activityId: item.activityId?._id || item.activityId,
+    studentActivityId: item._id,
+    note: "Parent ticked done",
+  });
+
+  if (result.ok) {
+    item.progressApplied = true;
+    await item.save();
+  }
+}
 
     return successResponse(res, 200, "Marked done", item);
   } catch (err) {
@@ -547,14 +556,22 @@ export const submitQuizAttempt = async (req, res, next) => {
     item.status = "COMPLETED";
     await item.save();
 
-    if (!item.progressApplied) {
-      const delta = score;
-      const result = await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
-      if (result.ok) {
-        item.progressApplied = true;
-        await item.save();
-      }
-    }
+if (!item.progressApplied) {
+  const result = await applyIEPProgress({
+    iepId: item.iepId,
+    goalId: item.goalId,
+    delta: score,
+    source: "QUIZ_SCORE",
+    activityId: item.activityId?._id || item.activityId,
+    studentActivityId: item._id,
+    note: `Quiz score = ${score}`,
+  });
+
+  if (result.ok) {
+    item.progressApplied = true;
+    await item.save();
+  }
+}
 
     return successResponse(res, 200, "Quiz submitted", item);
   } catch (err) {
@@ -798,14 +815,22 @@ export const markComplete = async (req, res, next) => {
     item.status = "COMPLETED";
     await item.save();
 
-    if (!item.progressApplied) {
-      const delta = 1;
-      const result = await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
-      if (result.ok) {
-        item.progressApplied = true;
-        await item.save();
-      }
-    }
+if (!item.progressApplied) {
+  const result = await applyIEPProgress({
+    iepId: item.iepId,
+    goalId: item.goalId,
+    delta: 1,
+    source: "TEACHER_COMPLETE",
+    activityId: item.activityId?._id || item.activityId,
+    studentActivityId: item._id,
+    note: "Teacher marked complete",
+  });
+
+  if (result.ok) {
+    item.progressApplied = true;
+    await item.save();
+  }
+}
 
     return successResponse(res, 200, "Marked completed", item);
   } catch (err) {

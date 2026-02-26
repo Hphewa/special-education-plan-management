@@ -15,6 +15,7 @@ import meetingRoutes from "./routes/meetingRoutes.js";
 import iepPlanRoutes from "./routes/iepPlanRoutes.js";
 import activityRoutes from "./routes/activityRoutes.js";
 import studentActivityRoutes from "./routes/studentActivityRoutes.js";
+import iepProgressRoutes from "./routes/iepProgressRoutes.js";
 import testMailRoutes from "./routes/testMailRoutes.js";
 import { readLang } from "./middleware/langMiddleware.js";
 import translateRoutes from "./routes/translateRoutes.js";
@@ -78,6 +79,7 @@ app.use("/api/student-activities", studentActivityRoutes);
 // NEW: payment routes (NON-webhook endpoints)
 app.use("/api/payments", paymentRoutes);
 
+app.use("/api/iep-progress", iepProgressRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
