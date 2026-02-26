@@ -21,8 +21,14 @@ const router = express.Router();
 
 // Activity CRUD
 router.post("/", protect, allowRoles("TEACHER"), createActivity);
-router.get("/", protect, getActivities);
-router.get("/:id", protect, validateObjectId("id", "params"), getActivityById);
+router.get("/", protect, allowRoles("TEACHER", "ADMIN"), getActivities);
+router.get(
+  "/:id",
+  protect,
+  allowRoles("TEACHER", "ADMIN"),
+  validateObjectId("id", "params"),
+  getActivityById
+);
 router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity);
 router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity);
 

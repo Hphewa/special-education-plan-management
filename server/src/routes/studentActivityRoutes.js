@@ -10,6 +10,11 @@ import {
   submitQuizAttempt,
   giveFeedback,
   markComplete,
+
+  // ✅ NEW
+  updateSubmissionNote,
+  deleteSubmission,
+  deleteStudentActivityPermanent,
 } from "../controllers/studentActivityController.js";
 
 import { protect } from "../middleware/authMiddleware.js";
@@ -57,7 +62,7 @@ router.get(
   getParentAssignments
 );
 
-// ✅ Now both TEACHER + PARENT can call; controller decides by activityMode
+// Actions
 router.patch(
   "/:id/tick-done",
   protect,
@@ -97,6 +102,32 @@ router.patch(
   allowRoles("TEACHER"),
   validateObjectId("id", "params"),
   markComplete
+);
+
+/** ✅ NEW: submission CRUD (before COMPLETED) */
+router.patch(
+  "/:id/submissions/note",
+  protect,
+  allowRoles("PARENT", "TEACHER"),
+  validateObjectId("id", "params"),
+  updateSubmissionNote
+);
+
+router.delete(
+  "/:id/submissions",
+  protect,
+  allowRoles("PARENT", "TEACHER"),
+  validateObjectId("id", "params"),
+  deleteSubmission
+);
+
+/** ✅ NEW: permanent delete student activity (teacher only) */
+router.delete(
+  "/:id/permanent",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  deleteStudentActivityPermanent
 );
 
 export default router;
