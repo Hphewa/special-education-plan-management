@@ -41,7 +41,6 @@ const studentActivitySchema = new mongoose.Schema(
 
     // ✅ NEW: soft unassign (teacher can remove assignment without deleting DB record)
     isActive: { type: Boolean, default: true },
-    isLate: { type: Boolean, default: false },
     unassignedAt: { type: Date, default: null },
     unassignedByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
 
