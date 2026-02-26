@@ -48,7 +48,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 
-app.get("/", (reqcd, res) => res.send("API running ✅"));
+app.get("/", (reqcd, res) => res.send("API running"));
 
 //app.METHOD(PATH, HANDLER)
 

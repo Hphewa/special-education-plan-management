@@ -33,6 +33,7 @@ const ensureUserRole = async (userId, role) => {
  * ADMIN: Create student
  * UPDATED:
  * - supports multipart/form-data (parentInfo can arrive as JSON string)
+ * - NEW: profileExtensions can arrive as JSON string
  * - stores uploaded PDFs (req.files) into emergencyUploads with local URL paths
  * - validates assignedTeacher role=TEACHER and parentUser role=PARENT
  * - DOB cannot be in the future
@@ -44,6 +45,11 @@ export const createStudent = async (req, res, next) => {
     // If using multipart/form-data, nested objects may come as strings
     if (typeof req.body.parentInfo === "string") {
       req.body.parentInfo = JSON.parse(req.body.parentInfo);
+    }
+
+    // NEW: parse profileExtensions if it comes as string (multipart/form-data)
+    if (typeof req.body.profileExtensions === "string") {
+      req.body.profileExtensions = JSON.parse(req.body.profileExtensions);
     }
 
     // DOB safety check (routes validate too; controller double-check)
