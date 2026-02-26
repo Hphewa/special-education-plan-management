@@ -3,6 +3,7 @@
 import mongoose from "mongoose";
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
+import StudentActivity from "../models/studentActivityModel.js";
 import { successResponse } from "../utils/response.js";
 import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
 
@@ -197,12 +198,11 @@ export const createIEPPlan = async (req, res, next) => {
       startDate,
       endDate,
       planStatus: planStatus || "DRAFT",
-
+      
       strengths,
       challenges,
       priorityAreas,
       goals: goalsWithAuto,
-      
 
       createdByTeacherId: req.user._id,
       isActive: true,
@@ -432,16 +432,19 @@ export const deleteIEPPlan = async (req, res, next) => {
     if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    plan.isActive = false;
-    await plan.save();
+    // ✅ delete all assigned activities linked to this plan
+    await StudentActivity.deleteMany({ iepId: id });
 
-    return successResponse(res, 200, "IEP Plan deleted (soft)", { id: plan._id });
+    // ✅ delete the plan
+    await IEPPlan.findByIdAndDelete(id);
+
+    return successResponse(res, 200, "IEP Plan + assigned activities permanently deleted", { id });
   } catch (err) {
     next(err);
   }
