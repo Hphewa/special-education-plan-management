@@ -480,7 +480,7 @@ if (!item.progressApplied) {
   const result = await applyIEPProgress({
     iepId: item.iepId,
     goalId: item.goalId,
-    delta: 1,
+    delta: 5,
     source: "TICK_DONE",
     activityId: item.activityId?._id || item.activityId,
     studentActivityId: item._id,
@@ -819,7 +819,7 @@ if (!item.progressApplied) {
   const result = await applyIEPProgress({
     iepId: item.iepId,
     goalId: item.goalId,
-    delta: 1,
+    delta: 5,
     source: "TEACHER_COMPLETE",
     activityId: item.activityId?._id || item.activityId,
     studentActivityId: item._id,

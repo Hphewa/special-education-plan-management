@@ -9,8 +9,7 @@ function bufferFromDoc(doc) {
     doc.end();
   });
 }
-
-export async function generateIEPProgressPdfBuffer({ plan, analytics }) {
+export async function generateIEPProgressPdfBuffer({ plan, analytics, activitiesByGoal = {} }) {
   const doc = new PDFDocument({ margin: 40 });
 
   doc.fontSize(18).text("IEP Progress Report", { align: "center" });
@@ -40,6 +39,53 @@ export async function generateIEPProgressPdfBuffer({ plan, analytics }) {
     g.weeklyTrend.forEach((w) => {
       doc.text(`- ${w.weekStart} : +${w.weekDelta}`, { indent: 15 });
     });
+    const goalKey = String(g.goalId);
+const goalActivities = activitiesByGoal[goalKey] || [];
+
+doc.moveDown(0.3);
+doc.fontSize(11).text("Activities Evidence:", { underline: true });
+doc.moveDown(0.2);
+
+if (goalActivities.length === 0) {
+  doc.fontSize(10).text("- No activities assigned for this goal yet.");
+} else {
+  goalActivities.forEach((a, i) => {
+    // Basic line
+    doc.fontSize(10).text(
+      `${i + 1}) ${a.activityTitle} [${a.activityType}] (${a.activityMode}) - ${a.status}`
+    );
+
+    // Dates
+    if (a.dueDate) doc.text(`   Due: ${new Date(a.dueDate).toISOString().slice(0, 10)}`);
+    if (a.completedAt) doc.text(`   Completed: ${new Date(a.completedAt).toISOString().slice(0, 10)}`);
+
+    // Quiz quick mark
+    if (a.activityType === "QUIZ") {
+      const outOf = a.quizOutOf || 0;
+      const score = a.quizScore ?? 0;
+      doc.text(`   Quiz Score: ${score}/${outOf}`);
+    }
+
+    // Upload submissions evidence
+    if (Array.isArray(a.submissions) && a.submissions.length > 0) {
+      doc.text(`   Uploads (${a.submissions.length}):`);
+      a.submissions.forEach((s) => {
+        const date = s.submittedAt ? new Date(s.submittedAt).toISOString().slice(0, 10) : "N/A";
+        doc.text(`     - ${s.label || "Submission"} | ${date} | Note: ${s.note || "-"}`, { indent: 20 });
+      });
+    }
+
+    // Teacher feedback
+    if (a.feedback) {
+      doc.text(`   Teacher Feedback: ${a.feedback}`);
+    }
+
+    doc.moveDown(0.3);
+
+    // ✅ page break protection (simple)
+    if (doc.y > 730) doc.addPage();
+  });
+}
 
     doc.moveDown(0.8);
     doc.moveTo(40, doc.y).lineTo(555, doc.y).stroke();
