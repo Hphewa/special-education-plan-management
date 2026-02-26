@@ -290,7 +290,7 @@ export const getByIEP = async (req, res, next) => {
       }
     }
 
-    const items = await StudentActivity.find({ iepId })
+    const items = await StudentActivity.find({ iepId, isActive: { $ne: false } })
       .populate("activityId")
       .sort({ createdAt: -1 });
 
@@ -333,7 +333,7 @@ export const getTeacherAssigned = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    const filter = { assignedByTeacherId: teacherId };
+    const filter = { assignedByTeacherId: teacherId, isActive: { $ne: false } };
     if (status) filter.status = status;
 
     if (studentId) {
@@ -377,7 +377,7 @@ export const getParentAssignments = async (req, res, next) => {
       });
     }
 
-    const filter = { studentId: { $in: studentIds } };
+    const filter = { studentId: { $in: studentIds }, isActive: { $ne: false } };
     if (status) filter.status = status;
 
     if (iepId) {
@@ -980,6 +980,237 @@ export const deleteStudentActivityPermanent = async (req, res, next) => {
 
     await StudentActivity.deleteOne({ _id: item._id });
     return successResponse(res, 200, "StudentActivity permanently deleted", { id: item._id });
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// ✅ ADMIN: list all student activities (with filters + pagination)
+export const getAdminAllStudentActivities = async (req, res, next) => {
+  try {
+    const { status, activityMode, iepId, studentId, teacherId, page = 1, limit = 20 } = req.query;
+
+    const filter = {};
+
+    if (status) filter.status = status;
+    if (activityMode) filter.activityMode = activityMode;
+
+    if (iepId) {
+      if (!mongoose.Types.ObjectId.isValid(iepId)) return res.status(400).json({ message: "Invalid iepId" });
+      filter.iepId = iepId;
+    }
+
+    if (studentId) {
+      if (!mongoose.Types.ObjectId.isValid(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      filter.studentId = studentId;
+    }
+
+    if (teacherId) {
+      if (!mongoose.Types.ObjectId.isValid(teacherId)) return res.status(400).json({ message: "Invalid teacherId" });
+      filter.assignedByTeacherId = teacherId;
+    }
+
+    const pg = Math.max(1, Number(page) || 1);
+    const lim = Math.min(50, Math.max(1, Number(limit) || 20));
+    const skip = (pg - 1) * lim;
+
+    const [items, total] = await Promise.all([
+      StudentActivity.find(filter)
+        .populate("activityId")
+        .populate("studentId", "fullName studentCode")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(lim),
+      StudentActivity.countDocuments(filter),
+    ]);
+
+    // keep your legacy normalization
+    items.forEach((it) => normalizeExistingSubmissions(it));
+
+    return successResponse(res, 200, "Admin student activities fetched", {
+      items,
+      total,
+      page: pg,
+      limit: lim,
+      pages: Math.ceil(total / lim),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// ✅ ADMIN: list student activities by one student
+export const getAdminStudentActivitiesByStudent = async (req, res, next) => {
+  try {
+    const { studentId } = req.params;
+    const { status, page = 1, limit = 20 } = req.query;
+
+    const filter = { studentId };
+    if (status) filter.status = status;
+
+    const pg = Math.max(1, Number(page) || 1);
+    const lim = Math.min(50, Math.max(1, Number(limit) || 20));
+    const skip = (pg - 1) * lim;
+
+    const [items, total] = await Promise.all([
+      StudentActivity.find(filter)
+        .populate("activityId")
+        .populate("studentId", "fullName studentCode")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(lim),
+      StudentActivity.countDocuments(filter),
+    ]);
+
+    items.forEach((it) => normalizeExistingSubmissions(it));
+
+    return successResponse(res, 200, "Admin student activities fetched", {
+      items,
+      total,
+      page: pg,
+      limit: lim,
+      pages: Math.ceil(total / lim),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+export const getStudentActivityById = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id)
+      .populate("activityId")
+      .populate("studentId", "fullName studentCode parentId parentInfo")
+      .populate("iepId", "planStatus isActive");
+
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    normalizeExistingSubmissions(item);
+
+    // ✅ ADMIN can view anything
+    if (req.user.role === "ADMIN") {
+      return successResponse(res, 200, "StudentActivity fetched", item);
+    }
+
+    // ✅ TEACHER can view only their own assigned items
+    if (req.user.role === "TEACHER") {
+      if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      }
+      return successResponse(res, 200, "StudentActivity fetched", item);
+    }
+
+    // ✅ PARENT can view only their child + only when IEP ACTIVE
+    if (req.user.role === "PARENT") {
+      const own = await ensureParentOwnsActivity(item, req.user._id);
+      if (!own.ok) return res.status(own.code).json({ message: own.message });
+
+      const iepCheck = await ensureIEPIsActiveForParent(item.iepId?._id || item.iepId, req.user);
+      if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
+
+      // optional translation like your getByIEP()
+      const lang = (req.lang || "en").toLowerCase();
+      if (lang !== "en") {
+        const obj = item.toObject();
+        obj.status = mapActivityEnum(lang, "status", obj.status);
+        obj.activityMode = mapActivityEnum(lang, "activityMode", obj.activityMode);
+        obj.activityId = await translateActivityForParent(obj.activityId, lang);
+        return successResponse(res, 200, "StudentActivity fetched", obj);
+      }
+
+      return successResponse(res, 200, "StudentActivity fetched", item);
+    }
+
+    return res.status(403).json({ message: "Access denied" });
+  } catch (err) {
+    next(err);
+  }
+}; 
+
+
+export const updateStudentActivityAssignment = async (req, res, next) => {
+  try {
+    const { dueDate, activityMode, goalId } = req.body;
+
+    const item = await StudentActivity.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+    }
+
+    if (item.status === "COMPLETED") {
+      return res.status(400).json({ message: "Cannot edit assignment after COMPLETED" });
+    }
+
+    // ✅ dueDate update allowed anytime before completed
+    if (dueDate) item.dueDate = new Date(dueDate);
+
+    // For mode/goal changes, keep strict to avoid data inconsistency
+    const hasAnyWork =
+      (item.submissions && item.submissions.length > 0) ||
+      item.submission?.fileUrl ||
+      item.quizAttempt?.attemptedAt ||
+      item.homeSupportTicked;
+
+    if ((activityMode || goalId) && hasAnyWork) {
+      return res.status(400).json({
+        message: "Cannot change activityMode/goalId after submissions/quiz/tickDone started. Create a new assignment.",
+      });
+    }
+
+    if (activityMode) {
+      if (!["SCHOOL", "HOMEWORK"].includes(activityMode)) {
+        return res.status(400).json({ message: "activityMode must be SCHOOL or HOMEWORK" });
+      }
+      item.activityMode = activityMode;
+    }
+
+    if (goalId) {
+      if (!mongoose.Types.ObjectId.isValid(goalId)) {
+        return res.status(400).json({ message: "Invalid goalId" });
+      }
+
+      // validate goal belongs to same IEP
+      const iep = await IEPPlan.findById(item.iepId).select("goals isActive");
+      if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+
+      const ok = (iep.goals || []).some((g) => String(g._id) === String(goalId));
+      if (!ok) return res.status(400).json({ message: "goalId does not belong to this IEP" });
+
+      item.goalId = goalId;
+    }
+
+    await item.save();
+    return successResponse(res, 200, "Assignment updated", item);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const unassignStudentActivity = async (req, res, next) => {
+  try {
+    const item = await StudentActivity.findById(req.params.id);
+    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+
+    // only teacher who assigned it can unassign
+    if (String(item.assignedByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+    }
+
+    // You can decide: allow unassign only before completed
+    if (item.status === "COMPLETED") {
+      return res.status(400).json({ message: "Cannot unassign after COMPLETED. Use /permanent if needed." });
+    }
+
+    item.isActive = false;
+    item.unassignedAt = new Date();
+    item.unassignedByTeacherId = req.user._id;
+
+    await item.save();
+    return successResponse(res, 200, "StudentActivity unassigned", item);
   } catch (err) {
     next(err);
   }

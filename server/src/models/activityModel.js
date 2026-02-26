@@ -103,7 +103,7 @@ const activitySchema = new mongoose.Schema(
       required: true,
     },
 
-    categoryTag: { type: String, default: "", trim: true },
+   
 
     createdByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
