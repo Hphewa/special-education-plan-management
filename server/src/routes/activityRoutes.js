@@ -5,9 +5,8 @@ import {
   getActivityById,
   updateActivity,
   deactivateActivity,
+  deleteActivityPermanently,
   uploadActivityResource,
-
-  // ✅ NEW
   updateActivityResource,
   deleteActivityResource,
   replaceActivityResourceFile,
@@ -53,6 +52,14 @@ router.delete(
   validateObjectId("id", "params"),
   validateObjectId("resourceId", "params"),
   deleteActivityResource
+);
+
+router.delete(
+  "/:id/permanent",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  deleteActivityPermanently
 );
 
 router.put(

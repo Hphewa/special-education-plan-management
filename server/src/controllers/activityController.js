@@ -2,7 +2,7 @@ import Activity from "../models/activityModel.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { getCloudinary } from "../config/cloudinary.js";
-
+import mongoose from "mongoose";
 /** helpers */
 const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
 
@@ -16,11 +16,62 @@ const isValidUrl = (v) => {
   }
 };
 
+const isHttpUrl = (v) => {
+  if (!isValidUrl(v)) return false;
+  try {
+    const u = new URL(v);
+    return u.protocol === "http:" || u.protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const isValidYoutubeUrl = (url) => {
+  if (!isHttpUrl(url)) return false;
+  // Must extract a youtube id
+  return !!getYoutubeId(url);
+};
+
 // YouTube thumbnail generator (no API)
-const getYoutubeId = (url) => {
-  if (!isNonEmptyString(url)) return null;
-  const m = url.match(/(?:v=|youtu\.be\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{6,})/);
-  return m ? m[1] : null;
+// ✅ Strict YouTube ID extractor (checks hostname)
+const getYoutubeId = (inputUrl) => {
+  if (!isNonEmptyString(inputUrl)) return null;
+
+  let u;
+  try {
+    u = new URL(inputUrl);
+  } catch {
+    return null;
+  }
+
+  const host = u.hostname.replace(/^www\./, "").toLowerCase();
+
+  // ✅ allow only real YouTube hosts
+  const isYoutubeHost =
+    host === "youtube.com" ||
+    host === "m.youtube.com" ||
+    host === "youtu.be" ||
+    host === "music.youtube.com";
+
+  if (!isYoutubeHost) return null;
+
+  // youtu.be/<id>
+  if (host === "youtu.be") {
+    const id = u.pathname.split("/").filter(Boolean)[0];
+    return id && /^[a-zA-Z0-9_-]{6,}$/.test(id) ? id : null;
+  }
+
+  // youtube.com/watch?v=<id>
+  const v = u.searchParams.get("v");
+  if (v && /^[a-zA-Z0-9_-]{6,}$/.test(v)) return v;
+
+  // youtube.com/shorts/<id>
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (parts[0] === "shorts" && parts[1] && /^[a-zA-Z0-9_-]{6,}$/.test(parts[1])) {
+    return parts[1];
+  }
+
+  return null;
 };
 
 const getYoutubeThumbnail = (url) => {
@@ -58,21 +109,39 @@ const validateRequirements = (requirements) => {
 };
 
 const validateResources = (resources) => {
-  if (resources === undefined) return null; // optional
+  if (resources === undefined) return null;
   if (!Array.isArray(resources)) return "resources must be an array";
 
   for (let i = 0; i < resources.length; i++) {
     const r = resources[i];
     if (!r || typeof r !== "object") return `resources[${i}] must be an object`;
     if (!["YOUTUBE", "FILE", "LINK"].includes(r.kind)) return `resources[${i}].kind invalid`;
-    if (!isValidUrl(r.url)) return `resources[${i}].url must be a valid URL`;
 
-    // If youtube, thumbnail must exist (we can auto-fill if missing)
-    if (r.kind === "YOUTUBE") {
-      const thumb = r.thumbnail || getYoutubeThumbnail(r.url);
-      if (!isValidUrl(thumb)) return `resources[${i}].thumbnail is required for YOUTUBE`;
+    // url must be http/https
+    if (!isHttpUrl(r.url)) return `resources[${i}].url must be a valid http/https URL`;
+
+    // ✅ YOUTUBE must be youtube url
+   if (r.kind === "YOUTUBE") {
+  const id = getYoutubeId(r.url);
+  if (!id) return `resources[${i}].url must be a valid YouTube link`;
+
+  const thumb = r.thumbnail || getYoutubeThumbnail(r.url);
+  if (!isHttpUrl(thumb)) return `resources[${i}].thumbnail is invalid`;
+}
+
+    // ✅ LINK thumbnail optional but must be valid if provided
+    if (r.kind === "LINK") {
+      if (r.thumbnail && !isHttpUrl(r.thumbnail)) {
+        return `resources[${i}].thumbnail must be a valid http/https URL`;
+      }
+    }
+
+    // ✅ FILE resources should include filePublicId + fileType if present in body (usually added by upload endpoint)
+    if (r.kind === "FILE") {
+      // url validated already
     }
   }
+
   return null;
 };
 
@@ -372,25 +441,26 @@ export const updateActivityResource = async (req, res, next) => {
     const { url, thumbnail } = req.body;
 
     if (url !== undefined) {
-      if (!isValidUrl(url)) return res.status(400).json({ message: "url must be a valid URL" });
-      resource.url = url.trim();
+    if (!isHttpUrl(url)) {
+  return res.status(400).json({ message: "url must be a valid http/https URL" });
+}
 
-      // If YOUTUBE, auto-generate thumbnail
-      if (resource.kind === "YOUTUBE") {
-        resource.thumbnail = getYoutubeThumbnail(resource.url);
-      }
+if (resource.kind === "YOUTUBE") {
+  if (!getYoutubeId(url)) {
+    return res.status(400).json({ message: "url must be a valid YouTube link" });
+  }
+  resource.url = url.trim();
+  resource.thumbnail = getYoutubeThumbnail(resource.url);
+
+} 
     }
 
-    if (thumbnail !== undefined) {
-      if (thumbnail && !isValidUrl(thumbnail)) {
-        return res.status(400).json({ message: "thumbnail must be a valid URL" });
-      }
-      // LINK can store thumbnail if you want
-      if (resource.kind === "LINK") {
-        resource.thumbnail = thumbnail || "";
-      }
-      // YOUTUBE thumbnail is controlled by url; ignore manual thumbnail changes
-    }
+   if (thumbnail !== undefined && resource.kind === "LINK") {
+  if (thumbnail && !isHttpUrl(thumbnail)) {
+    return res.status(400).json({ message: "thumbnail must be a valid http/https URL" });
+  }
+  resource.thumbnail = thumbnail || "";
+}
 
     await activity.save();
     return successResponse(res, 200, "Resource updated", activity);
@@ -466,6 +536,36 @@ export const replaceActivityResourceFile = async (req, res, next) => {
 
     await activity.save();
     return successResponse(res, 200, "File resource replaced", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
+
+// DELETE /api/activities/:id/permanent
+export const deleteActivityPermanently = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    const activity = await Activity.findById(id);
+    if (!activity) return res.status(404).json({ message: "Activity not found" });
+
+    // only creator can delete permanently
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only delete your own activities" });
+    }
+
+    // ✅ delete all FILE resources from cloudinary
+    const resources = Array.isArray(activity.resources) ? activity.resources : [];
+    for (const r of resources) {
+      if (r.kind === "FILE" && r.filePublicId) {
+        await safeDestroyCloudinary(r.filePublicId, r.fileType);
+      }
+    }
+
+    await Activity.deleteOne({ _id: id });
+
+    return successResponse(res, 200, "Activity permanently deleted", { id });
   } catch (err) {
     next(err);
   }
