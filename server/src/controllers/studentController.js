@@ -4,6 +4,9 @@ import Student from "../models/studentModel.js";
 import User from "../models/userModel.js";
 import { generateStudentCode } from "../utils/studentCode.js";
 
+// NEW: use existing mailer utility to send email notifications
+import { sendEmail } from "../utils/mailer.js";
+
 const { isValidObjectId } = mongoose;
 
 /**
@@ -42,12 +45,12 @@ export const createStudent = async (req, res, next) => {
   try {
     const studentCode = await generateStudentCode();
 
-    // If using multipart/form-data, nested objects may come as strings
+    // Parse parentInfo if it comes as string (multipart/form-data)
     if (typeof req.body.parentInfo === "string") {
       req.body.parentInfo = JSON.parse(req.body.parentInfo);
     }
 
-    // NEW: parse profileExtensions if it comes as string (multipart/form-data)
+    // Parse profileExtensions if it comes as string (multipart/form-data)
     if (typeof req.body.profileExtensions === "string") {
       req.body.profileExtensions = JSON.parse(req.body.profileExtensions);
     }
@@ -298,6 +301,88 @@ export const deleteStudent = async (req, res, next) => {
     }
 
     res.json({ message: "Student deleted" });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * NEW: TEACHER/ADMIN sends an emergency note to parent via email
+ * POST /api/students/:id/notify-parent
+ * Body: { subject?, message }
+ */
+export const notifyParentByEmail = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    // Validate student id
+    if (!isValidObjectId(id)) {
+      res.status(400);
+      throw new Error("Invalid student id");
+    }
+
+    const { subject, message } = req.body;
+
+    // Validate message
+    if (!message || !String(message).trim()) {
+      res.status(400);
+      throw new Error("message is required");
+    }
+
+    // Load student + teacher for access check + email template
+    const student = await Student.findById(id).populate(
+      "assignedTeacher",
+      "fullName email role"
+    );
+
+    if (!student) {
+      res.status(404);
+      throw new Error("Student not found");
+    }
+
+    // Access: Admin OR the assigned Teacher only
+    const isAdmin = req.user.role === "ADMIN";
+    const isAssignedTeacher =
+      req.user.role === "TEACHER" &&
+      String(student.assignedTeacher?._id) === String(req.user._id);
+
+    if (!isAdmin && !isAssignedTeacher) {
+      res.status(403);
+      throw new Error("Forbidden");
+    }
+
+    // Parent email stored in student profile
+    const parentEmail = student?.parentInfo?.email;
+    if (!parentEmail) {
+      res.status(400);
+      throw new Error("Parent email not found in student profile");
+    }
+
+    // Build email content
+    const emailSubject =
+      subject?.trim() || `Emergency Notice: ${student.fullName}`;
+
+    const teacherName = student.assignedTeacher?.fullName || "Teacher";
+
+    await sendEmail({
+      to: parentEmail,
+      subject: emailSubject,
+      html: `
+        <p>Hello ${student.parentInfo.name},</p>
+        <p><b>This is an important message regarding your child:</b> ${student.fullName} (${student.studentCode})</p>
+        <p><b>From:</b> ${teacherName}</p>
+        <p><b>Message:</b></p>
+        <p>${String(message).replace(/\n/g, "<br/>")}</p>
+        <hr/>
+        <p><i>SEP System Notification</i></p>
+      `,
+    });
+
+    res.json({
+      message: "Email sent to parent",
+      sentTo: parentEmail,
+      studentId: student._id,
+    });
   } catch (err) {
     next(err);
   }
