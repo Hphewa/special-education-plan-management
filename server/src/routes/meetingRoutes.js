@@ -11,6 +11,7 @@ import {
   updateMeeting,
   deleteMeeting,
   getParentMeetingOverview,
+  addMeetingRecording, //  NEW
 } from "../controllers/meetingController.js";
 
 const router = express.Router();
@@ -19,17 +20,8 @@ router.use(protect);
 // helpers
 const isObjectId = (v) => mongoose.Types.ObjectId.isValid(String(v));
 
-/**
- * ✅ Strict real link format validation (no logic changes, only stricter validation)
- * GOOGLE_MEET must be exactly: https://meet.google.com/abc-defg-hij
- *  - path must be: /[a-z]{3}-[a-z]{4}-[a-z]{3}
- *  - so abc-defg-hij ✅, abc-defg-hij123 ❌, 123-4567-890 ❌
- *
- * ZOOM (strict-ish): https://*.zoom.us/j/1234567890
- * TEAMS (strict-ish): https://teams.microsoft.com/l/meetup-join/...
- */
 const validateLinkForPlatform = (platform, link) => {
-  if (!link) return true; // optional
+  if (!link) return true;
 
   let u;
   try {
@@ -38,7 +30,6 @@ const validateLinkForPlatform = (platform, link) => {
     return false;
   }
 
-  // must be http/https
   if (!["http:", "https:"].includes(u.protocol)) return false;
 
   const host = u.hostname.toLowerCase();
@@ -57,8 +48,6 @@ const validateLinkForPlatform = (platform, link) => {
       host.endsWith(".zoom.com");
 
     if (!isZoomHost) return false;
-
-    // common zoom format: /j/<9-12 digits>
     return /^\/j\/\d{9,12}$/.test(path);
   }
 
@@ -67,22 +56,19 @@ const validateLinkForPlatform = (platform, link) => {
       host === "teams.microsoft.com" || host === "meet.teams.microsoft.com";
 
     if (!isTeamsHost) return false;
-
-    // teams meeting links often include /l/meetup-join/...
-    // keep strict-ish but not too restrictive
     return /^\/l\/meetup-join\/.+/.test(path) || path.length > 1;
   }
 
   return true;
 };
 
-// LIST (Admin/Teacher/Parent)
+// LIST
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
-// PARENT overview
+// Parent overview
 router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
-// CREATE (Admin/Teacher)
+// CREATE
 router.post(
   "/",
   allowRoles("ADMIN", "TEACHER"),
@@ -132,11 +118,6 @@ router.post(
       .isIn(["ZOOM", "TEAMS", "GOOGLE_MEET"])
       .withMessage("Invalid platform"),
 
-    /**
-     * ✅ meetingLink strict validation
-     * - must be URL
-     * - must match platform domain + required format
-     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
@@ -168,7 +149,7 @@ router.post(
 // GET ONE
 router.get("/:id", allowRoles("ADMIN", "TEACHER", "PARENT"), getMeetingById);
 
-// UPDATE (Admin/Teacher)
+// UPDATE
 router.put(
   "/:id",
   allowRoles("ADMIN", "TEACHER"),
@@ -192,12 +173,6 @@ router.put(
     body("startAt").optional().isISO8601().withMessage("startAt must be a valid ISO date"),
     body("endAt").optional().isISO8601().withMessage("endAt must be a valid ISO date"),
 
-    /**
-     * ✅ UPDATE strict meetingLink validation
-     * - must be URL
-     * - if platform is provided in same request, validate strict format immediately
-     * - if platform not provided, controller will validate using existing platform
-     */
     body("meetingLink")
       .optional({ nullable: true, checkFalsy: true })
       .isURL()
@@ -229,7 +204,34 @@ router.put(
   updateMeeting
 );
 
-// DELETE (Admin + Teacher) — controller enforces only own meetings
+/**
+ *  NEW: Add recording link
+ * PUT /api/meetings/:id/recording
+ * Admin/Teacher only
+ */
+router.put(
+  "/:id/recording",
+  allowRoles("ADMIN", "TEACHER"),
+  [
+    body("recordingUrl")
+      .notEmpty()
+      .withMessage("recordingUrl is required")
+      .isURL()
+      .withMessage("recordingUrl must be a valid URL"),
+    body("recordingTitle")
+      .optional({ nullable: true, checkFalsy: true })
+      .isLength({ max: 200 })
+      .withMessage("recordingTitle too long (max 200)"),
+    body("recordingNotes")
+      .optional({ nullable: true, checkFalsy: true })
+      .isLength({ max: 1000 })
+      .withMessage("recordingNotes too long (max 1000)"),
+  ],
+  validate,
+  addMeetingRecording
+);
+
+// DELETE
 router.delete("/:id", allowRoles("ADMIN", "TEACHER"), deleteMeeting);
 
 export default router;

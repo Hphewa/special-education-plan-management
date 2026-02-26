@@ -1,4 +1,4 @@
-import mongoose from "mongoose"; // ✅ NEW: to check DB connection state
+import mongoose from "mongoose"; //  NEW: to check DB connection state
 import Meeting from "../models/meetingModel.js";
 import User from "../models/userModel.js";
 import { sendEmail } from "../utils/mailer.js";
@@ -9,13 +9,13 @@ const hours = (n) => n * 60 * 60 * 1000;
 const getOffsetMs = (reminderOption) => {
   const testMode = String(process.env.REMINDER_TEST_MODE || "false") === "true";
 
-  // ✅ test mode: fast testing
+  //  test mode: fast testing
   if (testMode) {
     if (reminderOption === "BEFORE_1H") return minutes(1);
     if (reminderOption === "BEFORE_24H") return minutes(2);
   }
 
-  // ✅ real logic
+  //  real logic
   if (reminderOption === "BEFORE_1H") return hours(1);
   if (reminderOption === "BEFORE_24H") return hours(24);
 
@@ -23,13 +23,13 @@ const getOffsetMs = (reminderOption) => {
 };
 
 export const runMeetingReminderOnce = async () => {
-  // ✅ NEW (Option B): skip silently if MongoDB not connected
+  //  NEW (Option B): skip silently if MongoDB not connected
   // readyState: 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
   if (mongoose.connection.readyState !== 1) return;
 
   const now = new Date();
 
-  // ✅ Find meetings that still need reminders (UPCOMING by time)
+  //  Find meetings that still need reminders (UPCOMING by time)
   const meetings = await Meeting.find({
     reminderOption: { $in: ["BEFORE_1H", "BEFORE_24H"] },
     reminderSent: false,
@@ -37,7 +37,7 @@ export const runMeetingReminderOnce = async () => {
     // meeting must be in future
     startAt: { $gt: now },
 
-    // ✅ upcoming check (because no "status" field now)
+    //  upcoming check (because no "status" field now)
     endAt: { $gt: now },
   }).lean();
 
@@ -60,7 +60,7 @@ export const runMeetingReminderOnce = async () => {
       const toEmails = parents.map((p) => p.email).filter(Boolean);
 
       if (toEmails.length === 0) {
-        console.log("⚠️ No parent emails found for meeting:", m._id);
+        console.log(" No parent emails found for meeting:", m._id);
         continue;
       }
 
@@ -85,9 +85,9 @@ export const runMeetingReminderOnce = async () => {
           { $set: { reminderSent: true, reminderSentAt: new Date() } }
         );
 
-        console.log("✅ Reminder email sent for meeting:", m._id);
+        console.log(" Reminder email sent for meeting:", m._id);
       } catch (e) {
-        console.error("❌ Email send failed:", e.message);
+        console.error(" Email send failed:", e.message);
       }
     }
   }

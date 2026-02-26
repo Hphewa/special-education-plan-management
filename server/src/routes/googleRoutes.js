@@ -3,7 +3,7 @@ import { google } from "googleapis";
 
 const router = express.Router();
 
-// ✅ Create client only when route is called (ensures env is loaded)
+// Create client only when route is called (ensures env is loaded)
 const getOAuthClient = () => {
   const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI } = process.env;
 
@@ -40,7 +40,7 @@ router.get("/oauth2callback", async (req, res, next) => {
     const oAuth2Client = getOAuthClient();
 
     const { tokens } = await oAuth2Client.getToken(code);
-    res.json(tokens); // ✅ copy refresh_token from response
+    res.json(tokens); //  copy refresh_token from response
   } catch (e) {
     next(e);
   }

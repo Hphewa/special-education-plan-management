@@ -24,7 +24,7 @@ const getCalendarId = () => process.env.GOOGLE_CALENDAR_ID || "primary";
 const getTimezone = () => process.env.GOOGLE_TIMEZONE || "Asia/Colombo";
 
 /**
- * ✅ Create Calendar event
+ * Create Calendar event
  * - meetingLink is placed into `location` + `description` (clickable)
  * - For ZOOM/TEAMS: no conferenceData (prevents "Join with Google Meet")
  * - For GOOGLE_MEET:
@@ -65,7 +65,7 @@ export const createCalendarEvent = async ({
     guestsCanSeeOtherGuests: true,
   };
 
-  // ✅ Only generate Meet if platform is GOOGLE_MEET AND no link provided
+  // Only generate Meet if platform is GOOGLE_MEET AND no link provided
   let conferenceDataVersion;
   if (platform === "GOOGLE_MEET" && !meetingLink) {
     conferenceDataVersion = 1;
@@ -90,7 +90,7 @@ export const createCalendarEvent = async ({
 };
 
 /**
- * ✅ Update Calendar event (title/time/link/description)
+ *  Update Calendar event (title/time/link/description)
  * - keeps same eventId
  * - does not change permissions
  */
