@@ -8,8 +8,6 @@ import {
   deleteCalendarEvent,
 } from "../utils/googleCalendar.js";
 
-/* --------- (all your helper functions unchanged) --------- */
-
 const isValidHttpUrl = (value) => {
   try {
     const u = new URL(value);
@@ -76,9 +74,9 @@ const validateTimeRange = (startAt, endAt) => {
 };
 
 /**
- *  UPDATED ONLY HERE: meetingType-by-role rules
- * - TEACHER: REVIEW / ONLINE_TEACHING / THERAPY_SESSION / PARENT_CONSULTATION
- * - ADMIN: SCHOOL_PARENT_MEETING / THERAPY_SESSION
+ *  UPDATED: role rules
+ * ADMIN: SCHOOL_PARENT_MEETING or THERAPY_SESSION
+ * TEACHER: REVIEW / ONLINE_TEACHING / THERAPY_SESSION / PARENT_CONSULTATION
  */
 const validateMeetingTypeByRole = (role, meetingType) => {
   if (role === "ADMIN") {
@@ -142,7 +140,76 @@ const sanitizeMeetingResponse = (meetingObj) => {
   return obj;
 };
 
-//  CREATE
+/**
+ *  NEW: Add recording (YouTube link) — ONLY:
+ * - Admin/Teacher
+ * - Only their own meeting (same as update/delete)
+ * - Only when meeting is COMPLETED (endAt <= now)
+ */
+export const addMeetingRecording = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    if (!ensureCanModify(req.user, meeting)) {
+      res.status(403);
+      throw new Error("You can add recording only to your own meetings");
+    }
+
+    const now = new Date();
+    if (new Date(meeting.endAt) > now) {
+      res.status(400);
+      throw new Error("Recording can be added only after meeting is completed");
+    }
+
+    const { recordingUrl, recordingTitle, recordingNotes } = req.body;
+
+    if (!recordingUrl) {
+      res.status(400);
+      throw new Error("recordingUrl is required");
+    }
+
+    // validate youtube url
+    let url;
+    try {
+      url = new URL(recordingUrl);
+    } catch {
+      res.status(400);
+      throw new Error("recordingUrl must be a valid URL");
+    }
+
+    const host = url.hostname.toLowerCase();
+    const isYouTube =
+      host === "youtu.be" ||
+      host === "www.youtu.be" ||
+      host === "youtube.com" ||
+      host === "www.youtube.com" ||
+      host.endsWith(".youtube.com");
+
+    if (!isYouTube) {
+      res.status(400);
+      throw new Error("recordingUrl must be a YouTube link (youtube.com / youtu.be)");
+    }
+
+    meeting.recordingUrl = recordingUrl;
+    meeting.recordingTitle = recordingTitle || "";
+    meeting.recordingNotes = recordingNotes || "";
+    meeting.recordingAddedBy = req.user._id;
+    meeting.recordingAddedAt = new Date();
+
+    await meeting.save();
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// CREATE
 export const createMeeting = async (req, res, next) => {
   try {
     const {
@@ -172,12 +239,7 @@ export const createMeeting = async (req, res, next) => {
       students.length === 1 &&
       String(students[0]).toUpperCase() === "ALL";
 
-    /**
-     * SAME LOGIC: ADMIN must use ALL for scope
-     * Now applies for BOTH:
-     * - SCHOOL_PARENT_MEETING
-     * - THERAPY_SESSION (admin creates for ALL)
-     */
+    // admin must be ALL (school parent meeting + therapy session for ALL)
     if (req.user.role === "ADMIN" && !isAll) {
       res.status(400);
       throw new Error("Admin must create meetings only for ALL students (students: ['ALL'])");
@@ -193,7 +255,7 @@ export const createMeeting = async (req, res, next) => {
       studentDocs = await Student.find();
     } else {
       if (req.user.role === "TEACHER") {
-        //  SAME: teacher meetings (including THERAPY_SESSION) must be for assigned students
+        // teacher: only assigned students (includes THERAPY_SESSION)
         studentDocs = await Student.find({
           _id: { $in: students },
           assignedTeacher: req.user._id,
@@ -268,7 +330,7 @@ export const createMeeting = async (req, res, next) => {
       reviewLinks,
     });
 
-    //  Google Calendar Integration (same logic)
+    //  Google Calendar Integration
     try {
       let parentEmails = [];
       if (parentUserIds.length > 0) {
@@ -306,7 +368,7 @@ export const createMeeting = async (req, res, next) => {
       meeting.googleEventLink = googleEventLink;
       await meeting.save();
     } catch (e) {
-      console.error("❌ Google Calendar create failed:", e.message);
+      console.error(" Google Calendar create failed:", e.message);
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
@@ -354,7 +416,7 @@ export const listMeetings = async (req, res, next) => {
   }
 };
 
-//  GET ONE
+// GET ONE
 export const getMeetingById = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id)
@@ -384,7 +446,7 @@ export const getMeetingById = async (req, res, next) => {
   }
 };
 
-//  UPDATE
+// UPDATE
 export const updateMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -478,7 +540,7 @@ export const updateMeeting = async (req, res, next) => {
 
     await meeting.save();
 
-    //  Patch Google event (same logic)
+    // Patch Google event
     try {
       if (meeting.googleEventId) {
         const eventDescription =
@@ -501,7 +563,7 @@ export const updateMeeting = async (req, res, next) => {
         });
       }
     } catch (e) {
-      console.error("❌ Google Calendar update failed:", e.message);
+      console.error(" Google Calendar update failed:", e.message);
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
@@ -528,7 +590,7 @@ export const deleteMeeting = async (req, res, next) => {
     try {
       await deleteCalendarEvent(meeting.googleEventId);
     } catch (e) {
-      console.error("❌ Google Calendar delete failed:", e.message);
+      console.error(" Google Calendar delete failed:", e.message);
     }
 
     await meeting.deleteOne();

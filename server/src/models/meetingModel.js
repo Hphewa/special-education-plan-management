@@ -19,7 +19,11 @@ const meetingSchema = new mongoose.Schema(
     reviewLinks: {
       type: [
         {
-          studentId: { type: mongoose.Schema.Types.ObjectId, ref: "Student", required: true },
+          studentId: {
+            type: mongoose.Schema.Types.ObjectId,
+            ref: "Student",
+            required: true,
+          },
           iepPlanIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "IEPPlan" }],
         },
       ],
@@ -55,10 +59,16 @@ const meetingSchema = new mongoose.Schema(
 
     reminderSent: { type: Boolean, default: false },
     reminderSentAt: { type: Date, default: null },
-
-    // Google Calendar integration
+    // google Calendar integration
     googleEventId: { type: String, default: "" },
     googleEventLink: { type: String, default: "" },
+
+    //  NEW: Recording (YouTube) — only after completed
+    recordingUrl: { type: String, default: "" },
+    recordingTitle: { type: String, default: "" },
+    recordingNotes: { type: String, default: "" },
+    recordingAddedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    recordingAddedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

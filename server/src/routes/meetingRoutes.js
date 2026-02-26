@@ -11,6 +11,7 @@ import {
   updateMeeting,
   deleteMeeting,
   getParentMeetingOverview,
+  addMeetingRecording, //  NEW
 } from "../controllers/meetingController.js";
 
 const router = express.Router();
@@ -19,15 +20,8 @@ router.use(protect);
 // helpers
 const isObjectId = (v) => mongoose.Types.ObjectId.isValid(String(v));
 
-/**
- * Strict real link format validation (no logic changes, only stricter validation)
- * GOOGLE_MEET must be exactly: https://meet.google.com/abc-defg-hij
- *
- * ZOOM (strict-ish): https://*.zoom.us/j/1234567890
- * TEAMS (strict-ish): https://teams.microsoft.com/l/meetup-join/...
- */
 const validateLinkForPlatform = (platform, link) => {
-  if (!link) return true; // optional
+  if (!link) return true;
 
   let u;
   try {
@@ -36,7 +30,6 @@ const validateLinkForPlatform = (platform, link) => {
     return false;
   }
 
-  // must be http/https
   if (!["http:", "https:"].includes(u.protocol)) return false;
 
   const host = u.hostname.toLowerCase();
@@ -55,8 +48,6 @@ const validateLinkForPlatform = (platform, link) => {
       host.endsWith(".zoom.com");
 
     if (!isZoomHost) return false;
-
-    // common zoom format: /j/<9-12 digits>
     return /^\/j\/\d{9,12}$/.test(path);
   }
 
@@ -65,35 +56,19 @@ const validateLinkForPlatform = (platform, link) => {
       host === "teams.microsoft.com" || host === "meet.teams.microsoft.com";
 
     if (!isTeamsHost) return false;
-
-    // teams meeting links often include /l/meetup-join/...
-    // keep strict-ish but not too restrictive
     return /^\/l\/meetup-join\/.+/.test(path) || path.length > 1;
   }
 
   return true;
 };
 
-//  NEW RULE validators (role-based meetingType)
-const isMeetingTypeAllowedForRole = (role, meetingType) => {
-  if (role === "TEACHER") {
-    return ["REVIEW", "ONLINE_TEACHING", "THERAPY_SESSION", "PARENT_CONSULTATION"].includes(
-      meetingType
-    );
-  }
-  if (role === "ADMIN") {
-    return ["SCHOOL_PARENT_MEETING", "THERAPY_SESSION"].includes(meetingType);
-  }
-  return false;
-};
-
-// LIST (Admin/Teacher/Parent)
+// LIST
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
-// PARENT overview
+// Parent overview
 router.get("/my/parent", allowRoles("PARENT"), getParentMeetingOverview);
 
-// CREATE (Admin/Teacher)
+// CREATE
 router.post(
   "/",
   allowRoles("ADMIN", "TEACHER"),
@@ -108,11 +83,7 @@ router.post(
         "THERAPY_SESSION",
         "PARENT_CONSULTATION",
       ])
-      .withMessage("Invalid meeting type")
-      .custom((val, { req }) => isMeetingTypeAllowedForRole(req.user?.role, val))
-      .withMessage(
-        "Invalid meetingType for role. TEACHER: REVIEW/ONLINE_TEACHING/THERAPY_SESSION/PARENT_CONSULTATION. ADMIN: SCHOOL_PARENT_MEETING/THERAPY_SESSION."
-      ),
+      .withMessage("Invalid meeting type"),
 
     body("students")
       .isArray({ min: 1 })
@@ -122,8 +93,9 @@ router.post(
 
         const isAll = arr.length === 1 && String(arr[0]).toUpperCase() === "ALL";
 
-        if (req.user?.role === "ADMIN") return isAll; //  admin (school parent + therapy) => ALL
-        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id)); // ✅ teacher => assigned IDs
+        if (req.user?.role === "ADMIN") return isAll;
+        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id));
+
         return false;
       })
       .withMessage(
@@ -177,7 +149,7 @@ router.post(
 // GET ONE
 router.get("/:id", allowRoles("ADMIN", "TEACHER", "PARENT"), getMeetingById);
 
-// UPDATE (Admin/Teacher)
+// UPDATE
 router.put(
   "/:id",
   allowRoles("ADMIN", "TEACHER"),
@@ -191,11 +163,7 @@ router.put(
         "THERAPY_SESSION",
         "PARENT_CONSULTATION",
       ])
-      .withMessage("Invalid meeting type")
-      .custom((val, { req }) => isMeetingTypeAllowedForRole(req.user?.role, val))
-      .withMessage(
-        "Invalid meetingType for role. TEACHER: REVIEW/ONLINE_TEACHING/THERAPY_SESSION/PARENT_CONSULTATION. ADMIN: SCHOOL_PARENT_MEETING/THERAPY_SESSION."
-      ),
+      .withMessage("Invalid meeting type"),
 
     body("platform")
       .optional()
@@ -236,7 +204,34 @@ router.put(
   updateMeeting
 );
 
-// DELETE (Admin + Teacher) — controller enforces only own meetings
+/**
+ *  NEW: Add recording link
+ * PUT /api/meetings/:id/recording
+ * Admin/Teacher only
+ */
+router.put(
+  "/:id/recording",
+  allowRoles("ADMIN", "TEACHER"),
+  [
+    body("recordingUrl")
+      .notEmpty()
+      .withMessage("recordingUrl is required")
+      .isURL()
+      .withMessage("recordingUrl must be a valid URL"),
+    body("recordingTitle")
+      .optional({ nullable: true, checkFalsy: true })
+      .isLength({ max: 200 })
+      .withMessage("recordingTitle too long (max 200)"),
+    body("recordingNotes")
+      .optional({ nullable: true, checkFalsy: true })
+      .isLength({ max: 1000 })
+      .withMessage("recordingNotes too long (max 1000)"),
+  ],
+  validate,
+  addMeetingRecording
+);
+
+// DELETE
 router.delete("/:id", allowRoles("ADMIN", "TEACHER"), deleteMeeting);
 
 export default router;
