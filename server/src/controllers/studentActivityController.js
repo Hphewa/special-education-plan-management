@@ -271,7 +271,7 @@ export const getByIEP = async (req, res, next) => {
       }
     }
 
-    // ✅ Parent: only own child + only when plan ACTIVE
+    //  Parent: only own child + only when plan ACTIVE
     if (req.user.role === "PARENT") {
       const student = await Student.findById(iep.studentId).select("parentId parentInfo");
       if (!student) return res.status(404).json({ message: "Student not found" });
@@ -282,7 +282,7 @@ export const getByIEP = async (req, res, next) => {
         return res.status(403).json({ message: "Access denied (not your child)" });
       }
 
-      // ✅ Parent can see activities only after activation
+      //  Parent can see activities only after activation
       if (iep.planStatus !== "ACTIVE") {
         return res.status(403).json({
           message: "Activities visible only after plan is activated",

@@ -33,7 +33,7 @@ const isValidYoutubeUrl = (url) => {
 };
 
 // YouTube thumbnail generator (no API)
-// ✅ Strict YouTube ID extractor (checks hostname)
+//  Strict YouTube ID extractor (checks hostname)
 const getYoutubeId = (inputUrl) => {
   if (!isNonEmptyString(inputUrl)) return null;
 
@@ -46,7 +46,7 @@ const getYoutubeId = (inputUrl) => {
 
   const host = u.hostname.replace(/^www\./, "").toLowerCase();
 
-  // ✅ allow only real YouTube hosts
+  //  allow only real YouTube hosts
   const isYoutubeHost =
     host === "youtube.com" ||
     host === "m.youtube.com" ||
