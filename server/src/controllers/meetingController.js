@@ -8,6 +8,10 @@ import {
   deleteCalendarEvent,
 } from "../utils/googleCalendar.js";
 
+/* ---------------------------
+   Helpers
+---------------------------- */
+
 const isValidHttpUrl = (value) => {
   try {
     const u = new URL(value);
@@ -74,7 +78,7 @@ const validateTimeRange = (startAt, endAt) => {
 };
 
 /**
- *  UPDATED: role rules
+ * ✅ UPDATED role rules
  * ADMIN: SCHOOL_PARENT_MEETING or THERAPY_SESSION
  * TEACHER: REVIEW / ONLINE_TEACHING / THERAPY_SESSION / PARENT_CONSULTATION
  */
@@ -141,10 +145,53 @@ const sanitizeMeetingResponse = (meetingObj) => {
 };
 
 /**
- *  NEW: Add recording (YouTube link) — ONLY:
- * - Admin/Teacher
- * - Only their own meeting (same as update/delete)
- * - Only when meeting is COMPLETED (endAt <= now)
+ * ✅ NEW: derive REVIEW schedule from linked IEP plans' goals[].reviewDate
+ * - picks earliest upcoming reviewDate
+ * - throws if no reviewDate found
+ */
+const deriveReviewDateFromIEPPlans = async ({ reviewLinks, teacherId }) => {
+  const planIds = [
+    ...new Set(
+      (reviewLinks || [])
+        .flatMap((l) => (Array.isArray(l.iepPlanIds) ? l.iepPlanIds : []))
+        .map(String)
+        .filter(Boolean)
+    ),
+  ];
+
+  if (planIds.length === 0) {
+    throw new Error("REVIEW meeting must include at least one IEP plan in reviewLinks");
+  }
+
+  const plans = await IEPPlan.find({
+    _id: { $in: planIds },
+    createdByTeacherId: teacherId,
+    isActive: true,
+  })
+    .select("goals.reviewDate")
+    .lean();
+
+  const dates = [];
+  for (const p of plans) {
+    for (const g of p.goals || []) {
+      if (g.reviewDate) dates.push(new Date(g.reviewDate));
+    }
+  }
+
+  const validDates = dates.filter((d) => !Number.isNaN(d.getTime()));
+  if (validDates.length === 0) {
+    throw new Error("Selected IEP plans have no goal reviewDate");
+  }
+
+  const now = new Date();
+  const upcoming = validDates.filter((d) => d.getTime() >= now.getTime());
+  const picked = (upcoming.length ? upcoming : validDates).sort((a, b) => a - b)[0];
+
+  return picked; // Date
+};
+
+/**
+ * ✅ NEW: Add recording (YouTube link)
  */
 export const addMeetingRecording = async (req, res, next) => {
   try {
@@ -172,7 +219,6 @@ export const addMeetingRecording = async (req, res, next) => {
       throw new Error("recordingUrl is required");
     }
 
-    // validate youtube url
     let url;
     try {
       url = new URL(recordingUrl);
@@ -209,7 +255,9 @@ export const addMeetingRecording = async (req, res, next) => {
   }
 };
 
-// CREATE
+/* ---------------------------
+   CREATE MEETING (FIXED)
+---------------------------- */
 export const createMeeting = async (req, res, next) => {
   try {
     const {
@@ -239,7 +287,7 @@ export const createMeeting = async (req, res, next) => {
       students.length === 1 &&
       String(students[0]).toUpperCase() === "ALL";
 
-    // admin must be ALL (school parent meeting + therapy session for ALL)
+    // ADMIN must be ALL (school parent meeting + admin therapy session)
     if (req.user.role === "ADMIN" && !isAll) {
       res.status(400);
       throw new Error("Admin must create meetings only for ALL students (students: ['ALL'])");
@@ -255,7 +303,7 @@ export const createMeeting = async (req, res, next) => {
       studentDocs = await Student.find();
     } else {
       if (req.user.role === "TEACHER") {
-        // teacher: only assigned students (includes THERAPY_SESSION)
+        // teacher: only assigned students
         studentDocs = await Student.find({
           _id: { $in: students },
           assignedTeacher: req.user._id,
@@ -276,6 +324,7 @@ export const createMeeting = async (req, res, next) => {
       ),
     ];
 
+    // Build reviewLinks (same logic)
     let reviewLinks = [];
     if (meetingType === "REVIEW") {
       const inputLinks = Array.isArray(req.body.reviewLinks) ? req.body.reviewLinks : [];
@@ -312,6 +361,41 @@ export const createMeeting = async (req, res, next) => {
       }
 
       reviewLinks = newLinks;
+
+      // ✅ NEW: auto schedule REVIEW meeting on IEP reviewDate
+      const pickedReviewDate = await deriveReviewDateFromIEPPlans({
+        reviewLinks,
+        teacherId: req.user._id,
+      });
+
+      const reqStart = new Date(startAt);
+      const reqEnd = new Date(endAt);
+
+      const durationMs =
+        !Number.isNaN(reqStart.getTime()) &&
+        !Number.isNaN(reqEnd.getTime()) &&
+        reqEnd.getTime() > reqStart.getTime()
+          ? reqEnd.getTime() - reqStart.getTime()
+          : 30 * 60 * 1000;
+
+      // Use reviewDate's day, keep teacher's time
+      const scheduledStart = new Date(
+        pickedReviewDate.getFullYear(),
+        pickedReviewDate.getMonth(),
+        pickedReviewDate.getDate(),
+        reqStart.getHours(),
+        reqStart.getMinutes(),
+        0,
+        0
+      );
+      const scheduledEnd = new Date(scheduledStart.getTime() + durationMs);
+
+      // override request times
+      req.body.startAt = scheduledStart;
+      req.body.endAt = scheduledEnd;
+
+      // validate final range
+      validateTimeRange(req.body.startAt, req.body.endAt);
     }
 
     const meeting = await Meeting.create({
@@ -321,8 +405,8 @@ export const createMeeting = async (req, res, next) => {
       createdBy: req.user._id,
       students: studentDocs.map((s) => s._id),
       parentUsers: parentUserIds,
-      startAt,
-      endAt,
+      startAt: req.body.startAt,
+      endAt: req.body.endAt,
       platform,
       meetingLink: meetingLink || "",
       agendaNotes: agendaNotes || "",
@@ -330,7 +414,7 @@ export const createMeeting = async (req, res, next) => {
       reviewLinks,
     });
 
-    //  Google Calendar Integration
+    // Google Calendar Integration
     try {
       let parentEmails = [];
       if (parentUserIds.length > 0) {
@@ -357,8 +441,8 @@ export const createMeeting = async (req, res, next) => {
       const { googleEventId, googleEventLink } = await createCalendarEvent({
         title: `SEP - ${meetingType} - ${title}`,
         description: eventDescription,
-        startAt,
-        endAt,
+        startAt: meeting.startAt,
+        endAt: meeting.endAt,
         attendees,
         platform,
         meetingLink: meetingLink || "",
@@ -368,7 +452,7 @@ export const createMeeting = async (req, res, next) => {
       meeting.googleEventLink = googleEventLink;
       await meeting.save();
     } catch (e) {
-      console.error(" Google Calendar create failed:", e.message);
+      console.error("Google Calendar create failed:", e.message);
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
@@ -378,11 +462,12 @@ export const createMeeting = async (req, res, next) => {
   }
 };
 
-//  LIST
+/* ---------------------------
+   LIST
+---------------------------- */
 export const listMeetings = async (req, res, next) => {
   try {
     const { q, meetingType, listStatus } = req.query;
-
     const filter = {};
 
     if (req.user.role === "PARENT") {
@@ -416,7 +501,9 @@ export const listMeetings = async (req, res, next) => {
   }
 };
 
-// GET ONE
+/* ---------------------------
+   GET ONE
+---------------------------- */
 export const getMeetingById = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id)
@@ -446,7 +533,9 @@ export const getMeetingById = async (req, res, next) => {
   }
 };
 
-// UPDATE
+/* ---------------------------
+   UPDATE
+---------------------------- */
 export const updateMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -532,6 +621,35 @@ export const updateMeeting = async (req, res, next) => {
       }
 
       meeting.reviewLinks = newLinks;
+
+      // ✅ Optional: also re-sync schedule when reviewLinks updated
+      const pickedReviewDate = await deriveReviewDateFromIEPPlans({
+        reviewLinks: meeting.reviewLinks,
+        teacherId: req.user._id,
+      });
+
+      const curStart = new Date(meeting.startAt);
+      const curEnd = new Date(meeting.endAt);
+      const durationMs =
+        !Number.isNaN(curStart.getTime()) &&
+        !Number.isNaN(curEnd.getTime()) &&
+        curEnd.getTime() > curStart.getTime()
+          ? curEnd.getTime() - curStart.getTime()
+          : 30 * 60 * 1000;
+
+      const scheduledStart = new Date(
+        pickedReviewDate.getFullYear(),
+        pickedReviewDate.getMonth(),
+        pickedReviewDate.getDate(),
+        curStart.getHours(),
+        curStart.getMinutes(),
+        0,
+        0
+      );
+      const scheduledEnd = new Date(scheduledStart.getTime() + durationMs);
+
+      meeting.startAt = scheduledStart;
+      meeting.endAt = scheduledEnd;
     }
 
     if (newMeetingType !== "REVIEW") {
@@ -563,7 +681,7 @@ export const updateMeeting = async (req, res, next) => {
         });
       }
     } catch (e) {
-      console.error(" Google Calendar update failed:", e.message);
+      console.error("Google Calendar update failed:", e.message);
     }
 
     const obj = sanitizeMeetingResponse(meeting.toObject());
@@ -573,7 +691,9 @@ export const updateMeeting = async (req, res, next) => {
   }
 };
 
-//  DELETE
+/* ---------------------------
+   DELETE
+---------------------------- */
 export const deleteMeeting = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id);
@@ -590,17 +710,19 @@ export const deleteMeeting = async (req, res, next) => {
     try {
       await deleteCalendarEvent(meeting.googleEventId);
     } catch (e) {
-      console.error(" Google Calendar delete failed:", e.message);
+      console.error("Google Calendar delete failed:", e.message);
     }
 
     await meeting.deleteOne();
-    res.json({ message: "Meeting deleted " });
+    res.json({ message: "Meeting deleted ✅" });
   } catch (err) {
     next(err);
   }
 };
 
-// PARENT overview
+/* ---------------------------
+   PARENT OVERVIEW
+---------------------------- */
 export const getParentMeetingOverview = async (req, res, next) => {
   try {
     if (req.user.role !== "PARENT") {
