@@ -40,5 +40,5 @@ connectDB().then(() => {
   // Start cron jobs only after DB connection success
 
   startJobs();
-  app.listen(PORT, () => console.log(`Server running on ${PORT} ✅`));
+  app.listen(PORT, () => console.log(`Server running on ${PORT}`));
 });
