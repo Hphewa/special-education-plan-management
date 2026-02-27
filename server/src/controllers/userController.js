@@ -7,7 +7,7 @@ import { generateUniqueUsername } from "../utils/username.js";
 import Student from "../models/studentModel.js";
 
 // NEW: send credentials emails
-import { sendEmail } from "../utils/mailer.js";
+import { sendAuthEmail as sendEmail } from "../utils/mailer.js";
 
 export const listUsers = async (req, res, next) => {
   try {

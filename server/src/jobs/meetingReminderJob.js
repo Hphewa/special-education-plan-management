@@ -1,7 +1,7 @@
 import mongoose from "mongoose"; //  NEW: to check DB connection state
 import Meeting from "../models/meetingModel.js";
 import User from "../models/userModel.js";
-import { sendEmail } from "../utils/mailer.js";
+import { sendMeetingEmail as sendEmail } from "../utils/mailer.js";
 
 const minutes = (n) => n * 60 * 1000;
 const hours = (n) => n * 60 * 60 * 1000;

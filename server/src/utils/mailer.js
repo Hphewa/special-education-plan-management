@@ -1,25 +1,53 @@
+// src/utils/mailer.js
 import nodemailer from "nodemailer";
 
-export const sendEmail = async ({ to, subject, html }) => {
+const transporterCache = new Map();
+
+const getProfile = (profile = "AUTH") => String(profile || "AUTH").toUpperCase();
+
+const getCfg = (profile) => {
+  const p = getProfile(profile);
+
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT || 587);
+
+  const user = process.env[`${p}_SMTP_USER`];
+  const pass = process.env[`${p}_SMTP_PASS`];
+  const from = process.env[`${p}_MAIL_FROM`];
+  const redirectTo = process.env[`${p}_MAIL_REDIRECT_TO`];
+
+  return { p, host, port, user, pass, from, redirectTo };
+};
+
+const getTransporter = (profile) => {
+  const { p, host, port, user, pass } = getCfg(profile);
+
+  if (transporterCache.has(p)) return transporterCache.get(p);
+
+  if (!user || !pass) {
+    throw new Error(`Missing SMTP creds for profile ${p}. Check ${p}_SMTP_USER / ${p}_SMTP_PASS`);
+  }
+
   const transporter = nodemailer.createTransport({
-    host: process.env.SMTP_HOST,
-    port: Number(process.env.SMTP_PORT || 587),
+    host,
+    port,
     secure: false, // 587 uses STARTTLS
-    auth: {
-      user: process.env.SMTP_USER,
-      pass: process.env.SMTP_PASS, // Gmail App Password
-    },
+    auth: { user, pass },
   });
 
-  // Support array or string receiver input
+  transporterCache.set(p, transporter);
+  return transporter;
+};
+
+export const sendEmail = async ({ to, subject, html, profile = "AUTH" }) => {
+  const { from, redirectTo } = getCfg(profile);
+  const transporter = getTransporter(profile);
+
   const originalTo = Array.isArray(to) ? to.join(",") : String(to || "");
 
-  // DEV redirect: if email ends with @test.com, send to MAIL_REDIRECT_TO instead
-  const redirectTo = process.env.MAIL_REDIRECT_TO;
   const isTestDomain = /@test\.com$/i.test(originalTo.trim());
   const finalTo = redirectTo && isTestDomain ? redirectTo : originalTo;
 
-  // Add a small note into the email when redirecting (helps in viva explanation)
   const finalHtml =
     redirectTo && isTestDomain
       ? `
@@ -32,10 +60,16 @@ export const sendEmail = async ({ to, subject, html }) => {
       `
       : html;
 
+  if (!from) throw new Error(`Missing ${getProfile(profile)}_MAIL_FROM in .env`);
+
   await transporter.sendMail({
-    from: process.env.MAIL_FROM,
+    from,
     to: finalTo,
     subject,
     html: finalHtml,
   });
 };
+
+// Optional wrappers (cleaner imports)
+export const sendAuthEmail = (payload) => sendEmail({ ...payload, profile: "AUTH" });
+export const sendMeetingEmail = (payload) => sendEmail({ ...payload, profile: "MEETING" });

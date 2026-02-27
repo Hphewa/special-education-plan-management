@@ -2,7 +2,7 @@ import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import User from "../models/userModel.js";
 import { signToken } from "../utils/jwt.js";
-import { sendEmail } from "../utils/mailer.js";
+import { sendAuthEmail as sendEmail } from "../utils/mailer.js";
 
 // LOGIN
 export const login = async (req, res, next) => {
