@@ -3,6 +3,7 @@
 import mongoose from "mongoose";
 import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
+import StudentActivity from "../models/studentActivityModel.js";
 import { successResponse } from "../utils/response.js";
 import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
 
@@ -51,7 +52,7 @@ const validateGoals = (goals = []) => {
 };
 
 /**
- * ✅ NEW: get plans for selected students (teacher only)
+ *  NEW: get plans for selected students (teacher only)
  * GET /api/iep-plans/review-options?studentIds=id1,id2
  */
 export const getReviewOptions = async (req, res, next) => {
@@ -73,7 +74,7 @@ export const getReviewOptions = async (req, res, next) => {
       throw new Error("studentIds must contain at least one id");
     }
 
-    // ✅ teacher only sees plans created by them, only for those studentIds
+    // teacher only sees plans created by them, only for those studentIds
     const plans = await IEPPlan.find({
       createdByTeacherId: req.user._id,
       studentId: { $in: ids },
@@ -84,7 +85,7 @@ export const getReviewOptions = async (req, res, next) => {
       )
       .sort({ createdAt: -1 });
 
-    // ✅ group by studentId for easy UI usage
+    //  group by studentId for easy UI usage
     const grouped = {};
     for (const p of plans) {
       const key = String(p.studentId);
@@ -101,7 +102,7 @@ export const getReviewOptions = async (req, res, next) => {
 
 
 
-// ✅ CREATE PLAN
+//  CREATE PLAN
 // POST /api/iep-plans
 
 const applyGoalAutoFields = (goals = []) => {
@@ -197,12 +198,11 @@ export const createIEPPlan = async (req, res, next) => {
       startDate,
       endDate,
       planStatus: planStatus || "DRAFT",
-
+      
       strengths,
       challenges,
       priorityAreas,
       goals: goalsWithAuto,
-      
 
       createdByTeacherId: req.user._id,
       isActive: true,
@@ -290,7 +290,7 @@ export const getIEPPlanById = async (req, res, next) => {
     return res.status(403).json({ message: "Plan not accessible until activated by teacher" });
   }
 
-  // ✅ NEW: translate based on requested language
+  //  NEW: translate based on requested language
   const lang = (req.query.lang || "en").toLowerCase(); // si / ta / en
   const translatedPlan = await translateIEPPlanForParent(plan, lang);
 
@@ -333,7 +333,7 @@ export const updateIEPPlan = async (req, res, next) => {
 
     const updates = req.body;
 
-    // ✅ Block teacher manual editing of system-controlled fields
+    //  Block teacher manual editing of system-controlled fields
     if (updates.goals) {
       updates.goals = updates.goals.map((g) => {
         const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
@@ -379,7 +379,7 @@ export const updateIEPPlan = async (req, res, next) => {
         });
       }
 
-      // ✅ EXTRA PROFESSIONAL RULE: Only allow ACTIVE if plan is ready
+      //  EXTRA PROFESSIONAL RULE: Only allow ACTIVE if plan is ready
       if (updates.planStatus === "ACTIVE") {
         const finalGoals = updates.goals || plan.goals;
 
@@ -432,16 +432,19 @@ export const deleteIEPPlan = async (req, res, next) => {
     if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    plan.isActive = false;
-    await plan.save();
+    // delete all assigned activities linked to this plan
+    await StudentActivity.deleteMany({ iepId: id });
 
-    return successResponse(res, 200, "IEP Plan deleted (soft)", { id: plan._id });
+    //  delete the plan
+    await IEPPlan.findByIdAndDelete(id);
+
+    return successResponse(res, 200, "IEP Plan + assigned activities permanently deleted", { id });
   } catch (err) {
     next(err);
   }

@@ -5,27 +5,43 @@ import {
   getActivityById,
   updateActivity,
   deactivateActivity,
+  deleteActivityPermanently,
   uploadActivityResource,
-
-  // ✅ NEW
   updateActivityResource,
   deleteActivityResource,
   replaceActivityResourceFile,
-} from "../controllers/activityController.js";
+} from "../controllers/activityController.js"; //These functions do the real work (DB save, fetch, update, etc.)
 
-import { protect } from "../middleware/authMiddleware.js";
-import { allowRoles } from "../middleware/roleMiddleware.js";
-import { uploadSingle } from "../middleware/uploadMiddleware.js";
-import { validateObjectId } from "../middleware/validateObjectId.js";
+import { protect } from "../middleware/authMiddleware.js"; // block if no valid login token
+import { allowRoles } from "../middleware/roleMiddleware.js"; //block if user role is not allowed
+import { uploadSingle } from "../middleware/uploadMiddleware.js"; // reads uploaded file from request and makes it available
+import { validateObjectId } from "../middleware/validateObjectId.js"; // ensure req.params.id is a valid MongoDB ObjectId
 
 const router = express.Router();
 
 // Activity CRUD
-router.post("/", protect, allowRoles("TEACHER"), createActivity);
-router.get("/", protect, getActivities);
-router.get("/:id", protect, validateObjectId("id", "params"), getActivityById);
-router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity);
-router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity);
+
+router.post("/", protect, allowRoles("TEACHER"), createActivity); // creates a new activity record in DB.
+router.get("/", protect, allowRoles("TEACHER", "ADMIN"), getActivities); // returns activities list
+
+router.get(
+  "/:id",
+  protect,
+  allowRoles("TEACHER", "ADMIN"),
+  validateObjectId("id", "params"),
+  getActivityById
+); // returns one activity
+
+router.put("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), updateActivity); // usually means “update full object”
+router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "params"), deactivateActivity); // soft delete (deactivate, not actual DB delete)
+
+router.delete(
+  "/:id/permanent",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  deleteActivityPermanently
+); // actual DB delete (only for admins or if activity is already deactivated)
 
 // Resource CRUD
 router.post(
@@ -35,7 +51,7 @@ router.post(
   validateObjectId("id", "params"),
   uploadSingle,
   uploadActivityResource
-);
+); //attach PDF/image/audio/video to an activity.
 
 router.patch(
   "/:id/resources/:resourceId",
@@ -44,7 +60,7 @@ router.patch(
   validateObjectId("id", "params"),
   validateObjectId("resourceId", "params"),
   updateActivityResource
-);
+); // update resource URL/thumbnail (for YOUTUBE/LINK) or instructions (for FILE)
 
 router.delete(
   "/:id/resources/:resourceId",
@@ -53,7 +69,8 @@ router.delete(
   validateObjectId("id", "params"),
   validateObjectId("resourceId", "params"),
   deleteActivityResource
-);
+); // delete resource from activity (and delete file from cloud if it's a FILE resource)
+
 
 router.put(
   "/:id/resources/:resourceId/replace-file",
@@ -63,6 +80,6 @@ router.put(
   validateObjectId("resourceId", "params"),
   uploadSingle,
   replaceActivityResourceFile
-);
+); // replace FILE resource with a new uploaded file (delete old file from cloud, update URL and file info in DB)
 
 export default router;

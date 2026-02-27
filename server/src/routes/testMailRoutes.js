@@ -9,7 +9,7 @@ router.post("/send", async (req, res, next) => {
 
     await sendEmail({
       to,
-      subject: "SMTP Test ✅",
+      subject: "SMTP Test ",
       html: "<h3>Mailer works!</h3><p>This is a test email.</p>",
     });
 

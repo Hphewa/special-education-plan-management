@@ -40,7 +40,7 @@ const goalSchema = new mongoose.Schema(
 
     reviewDate: { type: Date, required: true },
 
-    // ✅ AUTO fields (system)
+    //  AUTO fields (system)
     currentValue: { type: Number, default: 0 },
     progressPercent: { type: Number, default: 0, min: 0, max: 100 },
     goalStatus: {
@@ -48,6 +48,24 @@ const goalSchema = new mongoose.Schema(
       enum: ["Not Started", "In Progress", "Achieved"],
       default: "Not Started",
     },
+
+    progressHistory: {
+  type: [
+    {
+      date: { type: Date, default: Date.now },
+      delta: { type: Number, required: true },
+      source: {
+        type: String,
+        enum: ["TICK_DONE", "UPLOAD_SUBMIT", "QUIZ_SCORE", "TEACHER_COMPLETE", "MANUAL_ADJUST"],
+        required: true,
+      },
+      activityId: { type: mongoose.Schema.Types.ObjectId, ref: "Activity", default: null },
+      studentActivityId: { type: mongoose.Schema.Types.ObjectId, ref: "StudentActivity", default: null },
+      note: { type: String, default: "" },
+    },
+  ],
+  default: [],
+},
   },
   { timestamps: true }
 );

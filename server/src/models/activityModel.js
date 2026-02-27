@@ -15,7 +15,7 @@ const resourceSchema = new mongoose.Schema(
     fileType: { type: String, default: "" },
     thumbnail: { type: String, default: "" },
   },
-  { _id: true } // ✅ IMPORTANT: allow resource _id
+  { _id: true } //  IMPORTANT: allow resource _id
 );
 /**
  * What parent/teacher needs to do for this activity.
@@ -103,16 +103,12 @@ const activitySchema = new mongoose.Schema(
       required: true,
     },
 
-    categoryTag: { type: String, default: "", trim: true },
-
     createdByTeacherId: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
     resources: { type: [resourceSchema], default: [] },
 
-    // ✅ NEW: requirements for parent/teacher actions (ticks + upload)
     requirements: { type: [requirementSchema], default: [] },
 
-    // ✅ Quiz only needed if type === QUIZ (we will validate in controller)
     quiz: {
       questions: { type: [quizQuestionSchema], default: [] },
     },
