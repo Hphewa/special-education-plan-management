@@ -14,7 +14,7 @@ import {
   deleteSubmission,
   deleteAllSubmissions,
   deleteStudentActivityPermanent,
-    getAdminAllStudentActivities,
+  getAdminAllStudentActivities,
   getAdminStudentActivitiesByStudent,
   unassignStudentActivity,
   getStudentActivityById,
