@@ -16,12 +16,12 @@ export const getIEPProgressSummary = async (req, res, next) => {
     const plan = await IEPPlan.findById(iepId);
     if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
-    // ✅ teacher ownership rule
+    //  teacher ownership rule
     if (req.user.role === "TEACHER" && String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // ✅ parent rule (only ACTIVE + own child) — you can reuse your existing checks if needed
+    //  parent rule (only ACTIVE + own child) — you can reuse your existing checks if needed
     if (req.user.role === "PARENT" && plan.planStatus !== "ACTIVE") {
       return res.status(403).json({ message: "Plan not accessible until activated by teacher" });
     }
@@ -52,15 +52,15 @@ export const downloadIEPProgressPdf = async (req, res, next) => {
       return res.status(403).json({ message: "Plan not accessible until activated by teacher" });
     }
 
-    // ✅ 1) Fetch activities
+    //  1) Fetch activities
     const activities = await StudentActivity.find({ iepId })
       .populate("activityId", "title type quiz requirements")
       .sort({ createdAt: 1 });
 
-    // ✅ 2) Build analytics from plan
+    //  2) Build analytics from plan
     const analytics = buildPlanAnalytics(plan);
 
-    // ✅ 3) Group activities by goal
+    // 3) Group activities by goal
     const activitiesByGoal = {};
     for (const a of activities) {
       const key = String(a.goalId);
@@ -94,7 +94,7 @@ export const downloadIEPProgressPdf = async (req, res, next) => {
       });
     }
 
-    // ✅ 4) Generate PDF
+    //  4) Generate PDF
     const pdfBuffer = await generateIEPProgressPdfBuffer({
       plan,
       analytics,

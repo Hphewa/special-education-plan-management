@@ -11,7 +11,7 @@ import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
 import { applyIEPProgress } from "../services/iepProgressService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
-import { markOverdueByIEP } from "../utils/overdue.js";
+
 
 /** --------------------------------
  * Helpers
@@ -262,7 +262,7 @@ export const getByIEP = async (req, res, next) => {
     const iep = await IEPPlan.findById(iepId).select(
       "studentId createdByTeacherId isActive planStatus"
     );
-    await markOverdueByIEP(iepId);
+    
     if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
 
@@ -386,7 +386,7 @@ export const getParentAssignments = async (req, res, next) => {
       if (!isValidObjectId(iepId)) return res.status(400).json({ message: "Invalid iepId" });
       filter.iepId = iepId;
     }
-    if (iepId) await markOverdueByIEP(iepId);
+  
 
     const skip = (Number(page) - 1) * Number(limit);
 
@@ -446,10 +446,7 @@ export const tickDone = async (req, res, next) => {
           message: "This activity requires uploads. Please upload submission instead of tick done.",
         });
       }
-      const now = new Date();
-if (item.dueDate && now > item.dueDate) {
-  item.isLate = true;
-}
+
 
       item.homeSupportTicked = true;
       item.status = "COMPLETED";
@@ -558,10 +555,7 @@ export const submitQuizAttempt = async (req, res, next) => {
       const corrects = Array.isArray(q.correctIndexes) ? q.correctIndexes : [];
       if (corrects.includes(answers[idx])) score += 1;
     });
-      const now = new Date();
-if (item.dueDate && now > item.dueDate) {
-  item.isLate = true;
-}
+
 
     item.quizAttempt = { answers, score, attemptedAt: new Date() };
     item.status = "COMPLETED";
@@ -738,11 +732,7 @@ export const submitWork = async (req, res, next) => {
     item.submission = uploadedSubs[uploadedSubs.length - 1];
 
     item.status = "SUBMITTED";
-    const now = new Date();
-if (item.dueDate && now > item.dueDate) {
-  item.isLate = true;
-}
-    await item.save();
+ await item.save();
 
     // ✅ IMPORTANT FIX: delete old Cloudinary files for replaced labels
     await Promise.all(
@@ -829,10 +819,6 @@ export const markComplete = async (req, res, next) => {
       // SCHOOL mode: teacher can complete
     }
 
-    const now = new Date();
-if (item.dueDate && now > item.dueDate) {
-  item.isLate = true;
-}
 
     item.status = "COMPLETED";
     await item.save();

@@ -28,7 +28,7 @@ const safeTranslate = async (text, target) => {
   }
 };
 
-// ✅ Build a label-keyed object for display
+// Build a label-keyed object for display
 const buildDisplayObject = (obj, labels) => {
   const out = {};
 
@@ -39,7 +39,7 @@ const buildDisplayObject = (obj, labels) => {
 
     const label = labels[key] || key;
 
-    // ✅ handle arrays/objects recursively
+    //  handle arrays/objects recursively
     if (Array.isArray(value)) {
       out[label] = value.map((item) =>
         typeof item === "object" && item !== null ? buildDisplayObject(item, labels) : item
@@ -59,10 +59,10 @@ export const translateIEPPlanForParent = async (plan, lang) => {
 
   const p = plan.toObject ? plan.toObject() : plan;
 
-  // ✅ get labels (do NOT add into response)
+  // get labels (do NOT add into response)
   const labels = IEP_FIELD_LABELS[lang] || {};
 
-  // ✅ translate values
+  //  translate values
   p.planTitle = await safeTranslate(p.planTitle, lang);
   p.studentName = await safeTranslate(p.studentName, lang);
   p.planStatus = mapEnum(lang, "planStatus", p.planStatus);
@@ -99,9 +99,9 @@ export const translateIEPPlanForParent = async (plan, lang) => {
     }))
   );
 
-  // ✅ build label-keyed response (THIS is what you want)
+  //  build label-keyed response (THIS is what you want)
   const display = buildDisplayObject(p, labels);
 
-  // ✅ return only the labeled-key object (no _labels / _translatedTo)
+  //  return only the labeled-key object (no _labels / _translatedTo)
   return display;
 };

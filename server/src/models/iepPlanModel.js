@@ -40,7 +40,7 @@ const goalSchema = new mongoose.Schema(
 
     reviewDate: { type: Date, required: true },
 
-    // ✅ AUTO fields (system)
+    //  AUTO fields (system)
     currentValue: { type: Number, default: 0 },
     progressPercent: { type: Number, default: 0, min: 0, max: 100 },
     goalStatus: {
