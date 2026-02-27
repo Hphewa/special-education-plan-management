@@ -986,7 +986,7 @@ export const deleteStudentActivityPermanent = async (req, res, next) => {
 };
 
 
-// ✅ ADMIN: list all student activities (with filters + pagination)
+// ADMIN: list all student activities (with filters + pagination)
 export const getAdminAllStudentActivities = async (req, res, next) => {
   try {
     const { status, activityMode, iepId, studentId, teacherId, page = 1, limit = 20 } = req.query;
@@ -1040,7 +1040,7 @@ export const getAdminAllStudentActivities = async (req, res, next) => {
   }
 };
 
-// ✅ ADMIN: list student activities by one student
+// ADMIN: list student activities by one student
 export const getAdminStudentActivitiesByStudent = async (req, res, next) => {
   try {
     const { studentId } = req.params;
@@ -1089,12 +1089,12 @@ export const getStudentActivityById = async (req, res, next) => {
 
     normalizeExistingSubmissions(item);
 
-    // ✅ ADMIN can view anything
+    //  ADMIN can view anything
     if (req.user.role === "ADMIN") {
       return successResponse(res, 200, "StudentActivity fetched", item);
     }
 
-    // ✅ TEACHER can view only their own assigned items
+    // TEACHER can view only their own assigned items
     if (req.user.role === "TEACHER") {
       if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
         return res.status(403).json({ message: "Access denied (not your assigned activity)" });
@@ -1102,7 +1102,7 @@ export const getStudentActivityById = async (req, res, next) => {
       return successResponse(res, 200, "StudentActivity fetched", item);
     }
 
-    // ✅ PARENT can view only their child + only when IEP ACTIVE
+    // PARENT can view only their child + only when IEP ACTIVE
     if (req.user.role === "PARENT") {
       const own = await ensureParentOwnsActivity(item, req.user._id);
       if (!own.ok) return res.status(own.code).json({ message: own.message });
@@ -1145,7 +1145,7 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
       return res.status(400).json({ message: "Cannot edit assignment after COMPLETED" });
     }
 
-    // ✅ dueDate update allowed anytime before completed
+    // dueDate update allowed anytime before completed
     if (dueDate) item.dueDate = new Date(dueDate);
 
     // For mode/goal changes, keep strict to avoid data inconsistency
