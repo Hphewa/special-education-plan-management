@@ -1,5 +1,5 @@
 import express from "express";
-import { sendEmail } from "../utils/mailer.js";
+import { sendMeetingEmail as sendEmail } from "../utils/mailer.js";
 
 const router = express.Router();
 
