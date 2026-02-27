@@ -12,6 +12,7 @@ import { applyIEPProgress } from "../services/iepProgressService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
+
 /** --------------------------------
  * Helpers
  * -------------------------------- */
@@ -261,9 +262,8 @@ export const getByIEP = async (req, res, next) => {
     const iep = await IEPPlan.findById(iepId).select(
       "studentId createdByTeacherId isActive planStatus"
     );
+
     if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
-
-
 
     if (req.user.role === "TEACHER") {
       if (String(iep.createdByTeacherId) !== String(req.user._id)) {

@@ -38,7 +38,7 @@ const ensureParentOwnsActivity = async (activityItem, parentUserId) => {
   return { ok: true };
 };
 
-// ✅ Helper: activity has any upload requirement?
+//  Helper: activity has any upload requirement?
 const hasUploadRequirement = (activityDoc) => {
   const reqs = activityDoc?.requirements || [];
   return Array.isArray(reqs) && reqs.some((r) => r?.needsUpload === true);
@@ -51,7 +51,7 @@ const safeTranslate = async (text, target) => {
 };
 
 
-// ✅ Helper: validate requirementLabel exists (if provided)
+//  Helper: validate requirementLabel exists (if provided)
 const isValidRequirementLabel = (activityDoc, label) => {
   if (!label) return true; // optional
   const reqs = activityDoc?.requirements || [];
@@ -85,7 +85,7 @@ export const assignToIEP = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied: not your IEP plan" });
     }
 
-    // ✅ NEW: studentId must match the IEP student
+    //  NEW: studentId must match the IEP student
     if (String(iep.studentId) !== String(studentId)) {
       return res.status(400).json({ message: "studentId does not match this IEP plan" });
     }
@@ -96,13 +96,13 @@ export const assignToIEP = async (req, res, next) => {
       return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
     }
 
-    // ✅ NEW: activity must exist + active
+    //  NEW: activity must exist + active
     const activity = await Activity.findById(activityId).select("isActive");
     if (!activity || !activity.isActive) {
       return res.status(404).json({ message: "Activity not found" });
     }
 
-    // ✅ NEW: prevent duplicates (same IEP + goal + activity)
+    //  NEW: prevent duplicates (same IEP + goal + activity)
     const exists = await StudentActivity.findOne({ iepId, goalId, activityId });
     if (exists) {
       return res.status(409).json({ message: "This activity is already assigned to this goal" });
@@ -282,7 +282,7 @@ export const tickDone = async (req, res, next) => {
     const activity = item.activityId;
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    // ✅ NEW: if upload required, parent must upload, not tick
+    //  NEW: if upload required, parent must upload, not tick
     if (hasUploadRequirement(activity)) {
       return res.status(400).json({
         message: "This activity requires an upload. Please upload submission instead of tick done.",
@@ -384,7 +384,7 @@ export const submitWork = async (req, res, next) => {
     const activity = item.activityId;
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    // ✅ NEW: only allow upload if activity has upload requirement
+    //  NEW: only allow upload if activity has upload requirement
     if (!hasUploadRequirement(activity)) {
       return res.status(400).json({ message: "This activity does not require upload. Please tick done." });
     }
@@ -451,7 +451,7 @@ export const markComplete = async (req, res, next) => {
 
     const activity = item.activityId;
 
-    // ✅ NEW: if upload required, don't allow complete until submission exists
+    //  NEW: if upload required, don't allow complete until submission exists
     if (activity && hasUploadRequirement(activity)) {
       if (!item.submission?.fileUrl) {
         return res.status(400).json({ message: "Cannot mark complete: submission not uploaded yet" });
@@ -490,13 +490,13 @@ export const translateActivityForParent = async (activityDoc, lang) => {
 
   const obj = activityDoc.toObject ? activityDoc.toObject() : activityDoc;
 
-  // ✅ title
+  //  title
   obj.title = await safeTranslate(obj.title, target);
 
-  // ✅ description
+  //  description
   obj.description = await safeTranslate(obj.description, target);
 
-  // ✅ steps (your DB has it as STRING, not array)
+  //  steps (your DB has it as STRING, not array)
   // support both string + array
   if (typeof obj.steps === "string") {
     obj.steps = await safeTranslate(obj.steps, target);
@@ -504,7 +504,7 @@ export const translateActivityForParent = async (activityDoc, lang) => {
     obj.steps = await Promise.all(obj.steps.map((s) => safeTranslate(s, target)));
   }
 
-  // ✅ requirements (label + uploadHint)
+  //  requirements (label + uploadHint)
   if (Array.isArray(obj.requirements)) {
     obj.requirements = await Promise.all(
       obj.requirements.map(async (r) => ({
@@ -515,7 +515,7 @@ export const translateActivityForParent = async (activityDoc, lang) => {
     );
   }
 
-  // ✅ quiz questions + options text
+  //  quiz questions + options text
   if (obj.quiz && Array.isArray(obj.quiz.questions)) {
     obj.quiz.questions = await Promise.all(
       obj.quiz.questions.map(async (q) => {

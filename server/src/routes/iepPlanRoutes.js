@@ -16,18 +16,18 @@ import { readLang } from "../middleware/langMiddleware.js";
 
 const router = express.Router();
 
-// ✅ all routes protected
+//  all routes protected
 router.use(protect);
 
 /**
- * ✅ Teacher fetch plans by selected students (for review meeting linking)
+ *  Teacher fetch plans by selected students (for review meeting linking)
  * GET /api/iep-plans/review-options?studentIds=id1,id2
  */
 router.get("/review-options", authorize("TEACHER"), getReviewOptions);
 
 /**
 
- * ✅ Create plan (TEACHER only)
+ *  Create plan (TEACHER only)
  * POST /api/iep-plans
 feature/meeting-module-V3
  */
@@ -40,7 +40,7 @@ router.post(
 
 /**
 
- * ✅ List plans (TEACHER + ADMIN)
+ *  List plans (TEACHER + ADMIN)
  * GET /api/iep-plans
 feature/meeting-module-V3
  */
@@ -48,7 +48,7 @@ router.get("/", authorize("TEACHER", "ADMIN"), getIEPPlans);
 
 /**
 
- * ✅ View single plan (TEACHER + PARENT + ADMIN)
+ *  View single plan (TEACHER + PARENT + ADMIN)
  * GET /api/iep-plans/:id?lang=si
 feature/meeting-module-V3
  */
@@ -61,13 +61,13 @@ router.get(
 );
 
 /**
- * ✅ Update plan (TEACHER only)
+ * Update plan (TEACHER only)
  * PUT /api/iep-plans/:id
  */
 router.put("/:id", authorize("TEACHER"), validateObjectId("id", "params"), updateIEPPlan);
 
 /**
- * ✅ Delete plan (TEACHER only)
+ * Delete plan (TEACHER only)
  * DELETE /api/iep-plans/:id
  */
 router.delete("/:id", authorize("TEACHER"), validateObjectId("id", "params"), deleteIEPPlan);
