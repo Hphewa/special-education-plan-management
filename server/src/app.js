@@ -44,6 +44,7 @@ app.use(cors({ origin: true, credentials: true }));
 // JSON parser AFTER webhook raw route
 app.use(express.json());
 app.use(cookieParser());
+
 app.get("/", (req, res) => res.send("API running"));
 
 //app.METHOD(PATH, HANDLER)
