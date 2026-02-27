@@ -1,4 +1,4 @@
-import mongoose from "mongoose"; //  NEW: to check DB connection state
+import mongoose from "mongoose"; // NEW: to check DB connection state
 import Meeting from "../models/meetingModel.js";
 import User from "../models/userModel.js";
 import { sendMeetingEmail as sendEmail } from "../utils/mailer.js";
@@ -23,8 +23,7 @@ const getOffsetMs = (reminderOption) => {
 };
 
 export const runMeetingReminderOnce = async () => {
-  //  NEW (Option B): skip silently if MongoDB not connected
-  // readyState: 0 = disconnected, 1 = connected, 2 = connecting, 3 = disconnecting
+  //  skip silently if MongoDB not connected
   if (mongoose.connection.readyState !== 1) return;
 
   const now = new Date();
@@ -33,11 +32,7 @@ export const runMeetingReminderOnce = async () => {
   const meetings = await Meeting.find({
     reminderOption: { $in: ["BEFORE_1H", "BEFORE_24H"] },
     reminderSent: false,
-
-    // meeting must be in future
     startAt: { $gt: now },
-
-    //  upcoming check (because no "status" field now)
     endAt: { $gt: now },
   }).lean();
 
@@ -47,48 +42,67 @@ export const runMeetingReminderOnce = async () => {
 
     const reminderTime = new Date(new Date(m.startAt).getTime() - offsetMs);
 
-    // 1-minute window so cron can catch it
+    //  1-minute window so cron can catch it
     const windowStart = reminderTime;
     const windowEnd = new Date(reminderTime.getTime() + minutes(1));
 
-    if (now >= windowStart && now < windowEnd) {
-      // Load parent emails
-      const parents = await User.find({ _id: { $in: m.parentUsers } })
-        .select("email fullName")
-        .lean();
+    if (!(now >= windowStart && now < windowEnd)) continue;
 
-      const toEmails = parents.map((p) => p.email).filter(Boolean);
+    //  ATOMIC LOCK (prevents duplicates)
+    // Only one process/run will succeed; others will skip
+    const lock = await Meeting.updateOne(
+      { _id: m._id, reminderSent: false },
+      { $set: { reminderSent: true, reminderSentAt: new Date() } }
+    );
 
-      if (toEmails.length === 0) {
-        console.log(" No parent emails found for meeting:", m._id);
-        continue;
-      }
+    if (lock.modifiedCount !== 1) {
+      // someone else already sent it
+      continue;
+    }
 
-      const when = new Date(m.startAt).toLocaleString();
+    // Load parent emails
+    const parents = await User.find({ _id: { $in: m.parentUsers } })
+      .select("email fullName")
+      .lean();
 
-      try {
-        await sendEmail({
-          to: toEmails,
-          subject: `Reminder: ${m.title}`,
-          html: `
-            <h3>Meeting Reminder</h3>
-            <p><b>Title:</b> ${m.title}</p>
-            <p><b>Time:</b> ${when}</p>
-            <p><b>Platform:</b> ${m.platform}</p>
-            <p><b>Link:</b> ${m.meetingLink || "N/A"}</p>
-            <p>Thank you.</p>
-          `,
-        });
+    const toEmails = parents.map((p) => p.email).filter(Boolean);
 
-        await Meeting.updateOne(
-          { _id: m._id },
-          { $set: { reminderSent: true, reminderSentAt: new Date() } }
-        );
+    if (toEmails.length === 0) {
+      console.log("⚠️ No parent emails found for meeting:", m._id);
 
-        console.log(" Reminder email sent for meeting:", m._id);
-      } catch (e) {
-        console.error(" Email send failed:", e.message);
-      }
+      //  revert lock because no recipients
+      await Meeting.updateOne(
+        { _id: m._id },
+        { $set: { reminderSent: false, reminderSentAt: null } }
+      );
+      continue;
+    }
+
+    const when = new Date(m.startAt).toLocaleString();
+
+    try {
+      await sendEmail({
+        to: toEmails,
+        subject: `Reminder: ${m.title}`,
+        html: `
+          <h3>Meeting Reminder</h3>
+          <p><b>Title:</b> ${m.title}</p>
+          <p><b>Time:</b> ${when}</p>
+          <p><b>Platform:</b> ${m.platform}</p>
+          <p><b>Link:</b> ${m.meetingLink || "N/A"}</p>
+          <p>Thank you.</p>
+        `,
+      });
+
+      console.log(" Reminder email sent for meeting:", m._id);
+    } catch (e) {
+      console.error("❌ Email send failed:", e.message);
+
+      //  revert lock so it can retry next minute
+      await Meeting.updateOne(
+        { _id: m._id },
+        { $set: { reminderSent: false, reminderSentAt: null } }
+      );
     }
   }
 };
