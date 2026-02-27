@@ -2,7 +2,7 @@
 A web app to create, manage, and track IEPs, enabling teachers and parents to collaborate on goals, meetings, and progress.
 
 Group - SE45 - AF (SE3040)
-Team Contributions (4 Members) 
+Team Contributions
 
 Member 1 - IT23541948 - H.P.Hewagamage (Group Leader) - Intervention and Activity Management
 Member 2 - IT23608986 - B.N.Nethmini - IEP (Individualize Education Plan) Plan Management
