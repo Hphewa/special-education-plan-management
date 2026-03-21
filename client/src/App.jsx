@@ -1,0 +1,79 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import AppShell from "./components/AppShell.jsx";
+import { useAuth } from "./context/AuthContext.jsx";
+import { Card } from "./components/ui.jsx";
+import LoginPage from "./pages/LoginPage.jsx";
+import DashboardPage from "./pages/DashboardPage.jsx";
+import UsersPage from "./pages/UsersPage.jsx";
+import StudentsPage from "./pages/StudentsPage.jsx";
+import IEPPlansPage from "./pages/IEPPlansPage.jsx";
+import ActivitiesPage from "./pages/ActivitiesPage.jsx";
+import AssignmentsPage from "./pages/AssignmentsPage.jsx";
+import MeetingsPage from "./pages/MeetingsPage.jsx";
+import PaymentsPage from "./pages/PaymentsPage.jsx";
+
+function RequireAuth({ children }) {
+  const { isAuthenticated, booting } = useAuth();
+  if (booting) return <div className="p-8"><Card>Loading session...</Card></div>;
+  return isAuthenticated ? children : <Navigate to="/login" replace />;
+}
+
+function RequireRole({ roles, children }) {
+  const { user } = useAuth();
+  if (!roles.includes(user?.role)) return <Navigate to="/" replace />;
+  return children;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/"
+        element={
+          <RequireAuth>
+            <AppShell />
+          </RequireAuth>
+        }
+      >
+        <Route index element={<DashboardPage />} />
+        <Route
+          path="users"
+          element={
+            <RequireRole roles={["ADMIN"]}>
+              <UsersPage />
+            </RequireRole>
+          }
+        />
+        <Route path="students" element={<StudentsPage />} />
+        <Route
+          path="iep-plans"
+          element={
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <IEPPlansPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="activities"
+          element={
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <ActivitiesPage />
+            </RequireRole>
+          }
+        />
+        <Route path="assignments" element={<AssignmentsPage />} />
+        <Route path="meetings" element={<MeetingsPage />} />
+        <Route
+          path="payments"
+          element={
+            <RequireRole roles={["PARENT"]}>
+              <PaymentsPage />
+            </RequireRole>
+          }
+        />
+      </Route>
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}

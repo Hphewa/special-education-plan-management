@@ -1,0 +1,83 @@
+@import url("https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Sora:wght@400;500;600;700&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --bg: #f4efe6;
+  --surface: rgba(255, 249, 240, 0.82);
+  --line: rgba(121, 85, 46, 0.14);
+  --text: #1f2937;
+  --brand: #c96b32;
+  --brand-deep: #934818;
+  --accent: #146c63;
+  --rose: #be4d5a;
+  --shadow: 0 24px 60px rgba(103, 67, 35, 0.12);
+}
+
+html {
+  min-height: 100%;
+  background:
+    radial-gradient(circle at top left, rgba(201, 107, 50, 0.16), transparent 28%),
+    radial-gradient(circle at top right, rgba(20, 108, 99, 0.16), transparent 30%),
+    linear-gradient(180deg, #fff8ef 0%, #f5efe5 46%, #efe6db 100%);
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  font-family: "Manrope", "Segoe UI", sans-serif;
+  color: var(--text);
+  background: transparent;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+.app-grid {
+  background-image:
+    linear-gradient(rgba(201, 107, 50, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(201, 107, 50, 0.04) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+.glass {
+  background: var(--surface);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.section-title {
+  font-family: "Sora", "Segoe UI", sans-serif;
+}
+
+.fade-up {
+  animation: fade-up 0.5s ease both;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
