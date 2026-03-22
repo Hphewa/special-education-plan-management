@@ -7,6 +7,9 @@ import DashboardPage from "./pages/DashboardPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
 import StudentsPage from "./pages/iepPlan/StudentsPage.jsx";
 import IEPPlansPage from "./pages/iepPlan/IEPPlansPage.jsx";
+import IEPPlanCreatePage from "./pages/iepPlan/IEPPlanCreatePage.jsx";
+import IEPPlanDetailPage from "./pages/iepPlan/IEPPlanDetailPage.jsx";
+import IEPPlanEditPage from "./pages/iepPlan/IEPPlanEditPage.jsx";
 import ActivitiesPage from "./pages/iepActivity/ActivitiesPage.jsx";
 import AssignmentsPage from "./pages/iepStudentActivity/AssignmentsPage.jsx";
 import MeetingsPage from "./pages/iepActivity/MeetingsPage.jsx";
@@ -28,6 +31,36 @@ export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="/iep-plans/create"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <IEPPlanCreatePage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/iep-plans/:id"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <IEPPlanDetailPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/iep-plans/:id/edit"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <IEPPlanEditPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
       <Route
         path="/"
         element={
