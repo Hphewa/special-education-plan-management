@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import api from "../lib/api.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import api from "../../lib/api.js";
+import { useAuth } from "../../context/AuthContext.jsx";
 import {
   Badge,
   Button,
@@ -11,8 +11,8 @@ import {
   Notice,
   PageIntro,
   Select,
-} from "../components/ui.jsx";
-import { formatDate, safeMessage } from "../lib/utils.js";
+} from "../../components/ui.jsx";
+import { formatDate, safeMessage } from "../../lib/utils.js";
 
 const initialAssignForm = {
   iepId: "",

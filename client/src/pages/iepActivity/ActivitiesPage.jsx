@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../lib/api.js";
+import api from "../../lib/api.js";
 import {
   Badge,
   Button,
@@ -11,8 +11,8 @@ import {
   PageIntro,
   Select,
   Textarea,
-} from "../components/ui.jsx";
-import { safeMessage } from "../lib/utils.js";
+} from "../../components/ui.jsx";
+import { safeMessage } from "../../lib/utils.js";
 
 const initialForm = {
   title: "",

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "../lib/api.js";
+import api from "../../lib/api.js";
 import {
   Badge,
   Button,
@@ -10,8 +10,8 @@ import {
   Notice,
   PageIntro,
   Select,
-} from "../components/ui.jsx";
-import { safeMessage } from "../lib/utils.js";
+} from "../../components/ui.jsx";
+import { safeMessage } from "../../lib/utils.js";
 
 export default function PaymentsPage() {
   const [students, setStudents] = useState([]);

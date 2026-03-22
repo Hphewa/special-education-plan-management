@@ -5,12 +5,12 @@ import { Card } from "./components/ui.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
-import StudentsPage from "./pages/StudentsPage.jsx";
-import IEPPlansPage from "./pages/IEPPlansPage.jsx";
-import ActivitiesPage from "./pages/ActivitiesPage.jsx";
-import AssignmentsPage from "./pages/AssignmentsPage.jsx";
-import MeetingsPage from "./pages/MeetingsPage.jsx";
-import PaymentsPage from "./pages/PaymentsPage.jsx";
+import StudentsPage from "./pages/iepPlan/StudentsPage.jsx";
+import IEPPlansPage from "./pages/iepPlan/IEPPlansPage.jsx";
+import ActivitiesPage from "./pages/iepActivity/ActivitiesPage.jsx";
+import AssignmentsPage from "./pages/iepStudentActivity/AssignmentsPage.jsx";
+import MeetingsPage from "./pages/iepActivity/MeetingsPage.jsx";
+import PaymentsPage from "./pages/iepStudent/PaymentsPage.jsx";
 
 function RequireAuth({ children }) {
   const { isAuthenticated, booting } = useAuth();

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import api from "../lib/api.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import api from "../../lib/api.js";
+import { useAuth } from "../../context/AuthContext.jsx";
 import {
   Badge,
   Button,
@@ -12,8 +12,8 @@ import {
   PageIntro,
   Select,
   Textarea,
-} from "../components/ui.jsx";
-import { formatDateTime, safeMessage } from "../lib/utils.js";
+} from "../../components/ui.jsx";
+import { formatDateTime, safeMessage } from "../../lib/utils.js";
 
 const initialForm = {
   title: "",
