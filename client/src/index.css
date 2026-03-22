@@ -1,0 +1,155 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    min-height: 100%;
+  }
+
+  body {
+    @apply min-h-screen bg-theme-background font-sans text-theme-text;
+    margin: 0;
+    background-image:
+      radial-gradient(circle at top left, rgba(124, 58, 237, 0.08), transparent 28%),
+      radial-gradient(circle at top right, rgba(20, 184, 166, 0.1), transparent 24%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.65), rgba(250, 250, 249, 1));
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  #root {
+    min-height: 100vh;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  a {
+    @apply no-underline;
+  }
+
+  button,
+  input {
+    font: inherit;
+  }
+}
+
+@layer components {
+  .theme-page {
+    @apply min-h-screen bg-theme-background text-theme-text;
+  }
+
+  .theme-shell {
+    @apply min-h-screen bg-transparent lg:grid lg:grid-cols-[300px_minmax(0,1fr)];
+  }
+
+  .theme-sidebar {
+    @apply border-b border-theme-border/70 bg-transparent lg:min-h-screen lg:border-b-0;
+  }
+
+  .theme-sidebar-badge {
+    @apply flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-theme-primary to-theme-secondary text-sm font-bold uppercase tracking-[0.12em] text-theme-surface shadow-soft;
+  }
+
+  .theme-sidebar-eyebrow {
+    @apply text-[0.68rem] font-semibold uppercase tracking-[0.22em] text-theme-muted;
+  }
+
+  .theme-sidebar-divider {
+    @apply h-px flex-1 bg-theme-border;
+  }
+
+  .theme-nav-link {
+    @apply block rounded-2xl px-4 py-3 text-sm font-medium text-theme-muted transition hover:bg-theme-surface hover:text-theme-text;
+  }
+
+  .theme-nav-link-active {
+    @apply border border-theme-border bg-theme-surface text-theme-primary shadow-soft;
+  }
+
+  .theme-card {
+    @apply rounded-[30px] border border-theme-border/70 bg-theme-surface/90 p-6 shadow-panel backdrop-blur;
+  }
+
+  .theme-card-soft {
+    @apply rounded-[32px] border border-theme-border/70 bg-theme-surface/95 p-8 shadow-panel backdrop-blur sm:p-10;
+  }
+
+  .theme-state-card {
+    @apply theme-card px-6 py-10 text-sm font-medium text-theme-muted;
+  }
+
+  .theme-section-title {
+    @apply text-3xl font-bold tracking-tight text-theme-text sm:text-[2.1rem];
+  }
+
+  .theme-text-muted {
+    @apply text-theme-muted;
+  }
+
+  .theme-link {
+    @apply text-sm font-medium text-theme-primary transition hover:opacity-80;
+  }
+
+  .theme-input {
+    @apply w-full rounded-2xl border border-theme-border bg-theme-surface px-4 py-3 text-theme-text outline-none transition placeholder:text-theme-muted/70 focus:border-theme-primary focus:ring-4 focus:ring-theme-primary/15;
+  }
+
+  .theme-button-primary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-theme-primary px-4 py-3 text-sm font-semibold text-theme-surface shadow-soft transition hover:-translate-y-0.5 hover:opacity-90 disabled:cursor-wait disabled:opacity-70;
+  }
+
+  .theme-button-secondary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-theme-secondary px-4 py-3 text-sm font-semibold text-theme-surface shadow-soft transition hover:-translate-y-0.5 hover:opacity-90;
+  }
+
+  .theme-button-success {
+    @apply inline-flex items-center justify-center rounded-2xl bg-theme-success px-4 py-3 text-sm font-semibold text-theme-surface shadow-soft transition hover:-translate-y-0.5 hover:opacity-90;
+  }
+
+  .theme-button-danger {
+    @apply inline-flex items-center justify-center rounded-2xl bg-theme-error px-4 py-3 text-sm font-semibold text-theme-surface shadow-soft transition hover:-translate-y-0.5 hover:opacity-90;
+  }
+
+  .theme-button-ghost {
+    @apply inline-flex items-center justify-center rounded-2xl border border-theme-border bg-theme-surface px-4 py-3 text-sm font-semibold text-theme-text transition hover:border-theme-primary/30 hover:text-theme-primary;
+  }
+
+  .theme-alert {
+    @apply rounded-2xl border px-4 py-3 text-sm;
+  }
+
+  .theme-alert-error {
+    @apply theme-alert border-theme-error/20 bg-theme-error/10 text-theme-error;
+  }
+
+  .theme-alert-success {
+    @apply theme-alert border-theme-success/20 bg-theme-success/10 text-theme-success;
+  }
+
+  .theme-alert-warning {
+    @apply theme-alert border-theme-warning/20 bg-theme-warning/10 text-theme-warning;
+  }
+
+  .theme-grid {
+    @apply grid gap-4 sm:grid-cols-2 xl:grid-cols-3;
+  }
+
+  .theme-meta-list {
+    @apply mt-4 grid gap-2 text-sm text-theme-muted;
+  }
+
+  .theme-stat-label {
+    @apply mb-3 block text-sm font-medium text-theme-muted;
+  }
+
+  .theme-stat-value {
+    @apply text-4xl font-black tracking-tight text-theme-text;
+  }
+
+  .theme-support-note {
+    @apply rounded-[26px] border border-theme-border/70 bg-theme-surface/75 p-4 text-sm leading-6 text-theme-muted shadow-soft;
+  }
+}

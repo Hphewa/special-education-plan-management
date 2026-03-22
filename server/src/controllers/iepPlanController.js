@@ -241,7 +241,9 @@ export const getIEPPlans = async (req, res, next) => {
 
     if (status) filter.planStatus = status;
 
-    const plans = await IEPPlan.find(filter).sort({ createdAt: -1 });
+    const plans = await IEPPlan.find(filter)
+      .populate("createdByTeacherId", "fullName email")
+      .sort({ createdAt: -1 });
     return successResponse(res, 200, "IEP Plans fetched", plans);
   } catch (err) {
     next(err);
