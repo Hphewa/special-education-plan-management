@@ -1,0 +1,63 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: "Segoe UI", "Trebuchet MS", sans-serif;
+  color-scheme: light;
+  background-color: #f8fafc;
+}
+
+body {
+  @apply m-0 min-h-screen bg-background text-text antialiased;
+}
+
+#root {
+  @apply min-h-screen;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-panel border border-primary/10 bg-surface p-6 shadow-card;
+  }
+
+  .input {
+    @apply w-full rounded-2xl border border-primary/15 bg-surface px-4 py-3 text-text outline-none transition placeholder:text-muted/70 hover:border-primary/30 focus:border-primary focus:ring-4 focus:ring-primary/15;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center rounded-2xl bg-primary px-5 py-3 text-sm font-semibold text-surface shadow-soft transition hover:bg-primary/90 focus:outline-none focus:ring-4 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-70;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center rounded-2xl border border-primary/15 bg-surface px-5 py-3 text-sm font-semibold text-text transition hover:border-primary/30 hover:bg-primary/5 focus:outline-none focus:ring-4 focus:ring-primary/10;
+  }
+
+  .btn-support {
+    @apply inline-flex items-center justify-center rounded-2xl bg-secondary px-5 py-3 text-sm font-semibold text-surface transition hover:bg-secondary/90 focus:outline-none focus:ring-4 focus:ring-secondary/20;
+  }
+
+  .alert-error {
+    @apply rounded-2xl border border-primary/20 bg-primary/10 px-4 py-3 text-sm text-text;
+  }
+
+  .alert-success {
+    @apply rounded-2xl border border-secondary/25 bg-secondary/10 px-4 py-3 text-sm text-text;
+  }
+
+  .table-shell {
+    @apply min-w-full divide-y divide-primary/10 text-left;
+  }
+
+  .table-head {
+    @apply pb-3 pr-4 text-xs font-semibold uppercase tracking-[0.25em] text-muted;
+  }
+
+  .table-row {
+    @apply divide-y divide-primary/10;
+  }
+
+  .table-cell {
+    @apply py-4 pr-4 text-sm text-text;
+  }
+}
