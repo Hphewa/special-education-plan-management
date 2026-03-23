@@ -132,6 +132,10 @@ const ensureStudentAssignedToTeacher = (studentDoc, teacherId) => {
   return String(assignedTeacherId) === String(teacherId);
 };
 
+const buildParentStudentFilter = (parentUserId) => ({
+  $or: [{ parentId: parentUserId }, { "parentInfo.parentUser": parentUserId }],
+});
+
 /* -------------------------------------------------------
    CREATE PLAN
    POST /api/iep-plans
@@ -230,16 +234,43 @@ export const getIEPPlans = async (req, res, next) => {
       filter.createdByTeacherId = req.user._id;
     } else if (req.user.role === "ADMIN") {
       // admin sees all, no extra filter
+    } else if (req.user.role === "PARENT") {
+      const studentDocs = await Student.find(buildParentStudentFilter(req.user._id)).select("_id");
+      const studentIds = studentDocs.map((doc) => doc._id);
+
+      if (studentIds.length === 0) {
+        return successResponse(res, 200, "IEP Plans fetched", []);
+      }
+
+      filter.studentId = { $in: studentIds };
+      // Parent can open only ACTIVE plans; keep list consistent with getIEPPlanById rules.
+      filter.planStatus = "ACTIVE";
     } else {
       return res.status(403).json({ message: "Access denied" });
     }
 
     if (studentId) {
       if (!isValidObjectId(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      if (req.user.role === "PARENT") {
+        const ownsStudent = await Student.exists({
+          _id: studentId,
+          ...buildParentStudentFilter(req.user._id),
+        });
+
+        if (!ownsStudent) {
+          return res.status(403).json({ message: "Access denied (not your child)" });
+        }
+      }
+
       filter.studentId = studentId;
     }
 
-    if (status) filter.planStatus = status;
+    if (status) {
+      if (req.user.role === "PARENT" && status !== "ACTIVE") {
+        return res.status(403).json({ message: "Parents can only view ACTIVE plans" });
+      }
+      filter.planStatus = status;
+    }
 
     const plans = await IEPPlan.find(filter).sort({ createdAt: -1 });
     return successResponse(res, 200, "IEP Plans fetched", plans);

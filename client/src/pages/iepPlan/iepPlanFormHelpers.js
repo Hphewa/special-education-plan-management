@@ -10,6 +10,12 @@ export const createPriorityArea = () => ({
   description: "",
 });
 
+export const createActivityAssignment = () => ({
+  activityId: "",
+  dueDate: "",
+  activityMode: "HOMEWORK",
+});
+
 export const createGoal = () => ({
   goalTitle: "",
   goalDescription: "",
@@ -19,6 +25,7 @@ export const createGoal = () => ({
   measurementUnit: "Score",
   measurementMethod: "Observation",
   reviewDate: "",
+  linkedActivities: [],
 });
 
 export const createInitialForm = () => ({
@@ -74,9 +81,26 @@ export function formFromPlan(plan) {
             measurementUnit: goal.measurementUnit || "Score",
             measurementMethod: goal.measurementMethod || "Observation",
             reviewDate: formatDateInput(goal.reviewDate),
+            linkedActivities: [],
           }))
         : [createGoal()],
   };
+}
+
+export function isCompleteGoal(goal) {
+  return Boolean(
+    goal.goalTitle.trim() &&
+      goal.goalCategory &&
+      goal.measurementUnit &&
+      goal.measurementMethod &&
+      goal.reviewDate
+  );
+}
+
+export function getValidGoalEntries(form) {
+  return form.goals
+    .map((goal, index) => ({ goal, index }))
+    .filter(({ goal }) => isCompleteGoal(goal));
 }
 
 export function buildPlanPayload(form) {
@@ -172,4 +196,61 @@ export function validatePlanForm(form, currentPlanStatus = null) {
   }
 
   return "";
+}
+
+export function validateGoalActivityAssignments(form) {
+  const startDate = form.startDate ? new Date(form.startDate) : null;
+  const endDate = form.endDate ? new Date(form.endDate) : null;
+
+  for (const { goal, index } of getValidGoalEntries(form)) {
+    const seenActivityIds = new Set();
+
+    for (const assignment of goal.linkedActivities || []) {
+      const activityId = assignment.activityId?.trim() || "";
+      const dueDate = assignment.dueDate || "";
+      const hasAnyValue = Boolean(activityId || dueDate);
+
+      if (!hasAnyValue) continue;
+
+      if (!activityId || !dueDate) {
+        return `Complete both activity and due date for Goal ${index + 1} assignments.`;
+      }
+
+      if (seenActivityIds.has(activityId)) {
+        return `The same activity cannot be linked twice to Goal ${index + 1}.`;
+      }
+      seenActivityIds.add(activityId);
+
+      const due = new Date(dueDate);
+      if (startDate && !Number.isNaN(startDate.getTime()) && due < startDate) {
+        return `Activity due date for Goal ${index + 1} cannot be before the plan start date.`;
+      }
+
+      if (endDate && !Number.isNaN(endDate.getTime()) && due > endDate) {
+        return `Activity due date for Goal ${index + 1} cannot be after the plan end date.`;
+      }
+    }
+  }
+
+  return "";
+}
+
+export function buildGoalActivityAssignments(form, createdPlan) {
+  const createdGoals = createdPlan?.goals || [];
+
+  return getValidGoalEntries(form).flatMap(({ goal }, createdGoalIndex) => {
+    const createdGoalId = createdGoals[createdGoalIndex]?._id;
+    if (!createdGoalId) return [];
+
+    return (goal.linkedActivities || [])
+      .filter((assignment) => assignment.activityId && assignment.dueDate)
+      .map((assignment) => ({
+        iepId: createdPlan._id,
+        studentId: createdPlan.studentId || form.studentId,
+        goalId: createdGoalId,
+        activityId: assignment.activityId,
+        dueDate: assignment.dueDate,
+        activityMode: assignment.activityMode || "HOMEWORK",
+      }));
+  });
 }

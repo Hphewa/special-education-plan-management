@@ -45,7 +45,7 @@ export default function App() {
         path="/iep-plans/:id"
         element={
           <RequireAuth>
-            <RequireRole roles={["TEACHER", "ADMIN"]}>
+            <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
               <IEPPlanDetailPage />
             </RequireRole>
           </RequireAuth>
@@ -82,7 +82,7 @@ export default function App() {
         <Route
           path="iep-plans"
           element={
-            <RequireRole roles={["TEACHER", "ADMIN"]}>
+            <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
               <IEPPlansPage />
             </RequireRole>
           }

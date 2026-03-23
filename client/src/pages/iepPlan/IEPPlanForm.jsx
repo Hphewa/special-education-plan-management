@@ -1,5 +1,6 @@
 import { Button, Field, Input, Select, Textarea } from "../../components/ui.jsx";
 import {
+  createActivityAssignment,
   createGoal,
   createPriorityArea,
   goalCategories,
@@ -18,6 +19,9 @@ export default function IEPPlanForm({
   onSubmit,
   onCancel,
   statusOptions,
+  enableActivityAssignments = false,
+  activities = [],
+  loadingActivities = false,
 }) {
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -69,6 +73,52 @@ export default function IEPPlanForm({
     setForm((current) => ({
       ...current,
       goals: current.goals.length === 1 ? [createGoal()] : current.goals.filter((_, goalIndex) => goalIndex !== index),
+    }));
+  }
+
+  function updateGoalActivity(goalIndex, assignmentIndex, name, value) {
+    setForm((current) => ({
+      ...current,
+      goals: current.goals.map((goal, currentGoalIndex) =>
+        currentGoalIndex === goalIndex
+          ? {
+              ...goal,
+              linkedActivities: (goal.linkedActivities || []).map((assignment, currentAssignmentIndex) =>
+                currentAssignmentIndex === assignmentIndex ? { ...assignment, [name]: value } : assignment
+              ),
+            }
+          : goal
+      ),
+    }));
+  }
+
+  function addGoalActivity(goalIndex) {
+    setForm((current) => ({
+      ...current,
+      goals: current.goals.map((goal, currentGoalIndex) =>
+        currentGoalIndex === goalIndex
+          ? {
+              ...goal,
+              linkedActivities: [...(goal.linkedActivities || []), createActivityAssignment()],
+            }
+          : goal
+      ),
+    }));
+  }
+
+  function removeGoalActivity(goalIndex, assignmentIndex) {
+    setForm((current) => ({
+      ...current,
+      goals: current.goals.map((goal, currentGoalIndex) =>
+        currentGoalIndex === goalIndex
+          ? {
+              ...goal,
+              linkedActivities: (goal.linkedActivities || []).filter(
+                (_, currentAssignmentIndex) => currentAssignmentIndex !== assignmentIndex
+              ),
+            }
+          : goal
+      ),
     }));
   }
 
@@ -224,6 +274,76 @@ export default function IEPPlanForm({
                   </Select>
                 </Field>
               </div>
+
+              {enableActivityAssignments ? (
+                <div className="rounded-[20px] border border-[color:var(--line)] bg-white/60 p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h5 className="text-base font-bold text-slate-900">Assign activities</h5>
+                      <p className="text-sm text-slate-500">
+                        These are sent right after the IEP plan is created and linked to this goal.
+                      </p>
+                    </div>
+                    <Button variant="secondary" onClick={() => addGoalActivity(index)}>
+                      Add activity
+                    </Button>
+                  </div>
+
+                  {loadingActivities ? (
+                    <p className="mt-4 text-sm text-slate-500">Loading activities...</p>
+                  ) : goal.linkedActivities?.length ? (
+                    <div className="mt-4 space-y-3">
+                      {goal.linkedActivities.map((assignment, assignmentIndex) => (
+                        <div
+                          key={`goal-${index}-activity-${assignmentIndex}`}
+                          className="grid gap-4 rounded-[20px] bg-white/80 p-4 md:grid-cols-[1.3fr_0.8fr_0.8fr_auto]"
+                        >
+                          <Field label="Activity">
+                            <Select
+                              value={assignment.activityId}
+                              onChange={(e) => updateGoalActivity(index, assignmentIndex, "activityId", e.target.value)}
+                            >
+                              <option value="">Select activity</option>
+                              {activities.map((activity) => (
+                                <option key={activity._id} value={activity._id}>
+                                  {activity.title}
+                                </option>
+                              ))}
+                            </Select>
+                          </Field>
+                          <Field label="Due date">
+                            <Input
+                              type="date"
+                              value={assignment.dueDate}
+                              onChange={(e) => updateGoalActivity(index, assignmentIndex, "dueDate", e.target.value)}
+                            />
+                          </Field>
+                          <Field label="Mode">
+                            <Select
+                              value={assignment.activityMode}
+                              onChange={(e) => updateGoalActivity(index, assignmentIndex, "activityMode", e.target.value)}
+                            >
+                              <option value="HOMEWORK">Homework</option>
+                              <option value="SCHOOL">School</option>
+                            </Select>
+                          </Field>
+                          <div className="flex items-end">
+                            <Button
+                              variant="ghost"
+                              className="w-full"
+                              onClick={() => removeGoalActivity(index, assignmentIndex)}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-4 text-sm text-slate-500">No activities linked to this goal yet.</p>
+                  )}
+                </div>
+              ) : null}
             </div>
           </div>
         ))}

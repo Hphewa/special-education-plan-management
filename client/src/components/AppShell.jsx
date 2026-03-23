@@ -8,6 +8,7 @@ const navByRole = {
     { to: "/", label: "Overview" },
     { to: "/users", label: "Users" },
     { to: "/students", label: "Students" },
+    { to: "/iep-plans", label: "IEP Plans" },
     { to: "/meetings", label: "Meetings" },
   ],
   TEACHER: [
@@ -21,6 +22,7 @@ const navByRole = {
   PARENT: [
     { to: "/", label: "Overview" },
     { to: "/students", label: "Children" },
+    { to: "/iep-plans", label: "IEP Plans" },
     { to: "/assignments", label: "Assignments" },
     { to: "/meetings", label: "Meetings" },
     { to: "/payments", label: "Payments" },
