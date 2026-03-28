@@ -46,6 +46,24 @@ const platformHints = {
   TEAMS: "Use a teams.microsoft.com meeting link",
 };
 
+const platformLaunchers = {
+  GOOGLE_MEET: {
+    label: "Open Google Meet",
+    url: "https://meet.google.com/new",
+    help: "Open Google Meet, create the meeting there, then paste the generated link below.",
+  },
+  ZOOM: {
+    label: "Open Zoom",
+    url: "https://app.zoom.us/wc/home",
+    help: "Open Zoom, sign in if needed, create the meeting there, then paste the generated link below.",
+  },
+  TEAMS: {
+    label: "Open Teams",
+    url: "https://teams.microsoft.com/",
+    help: "Open Microsoft Teams, create the meeting there, then paste the generated link below.",
+  },
+};
+
 function buildInitialForm(role) {
   return {
     title: "",
@@ -81,6 +99,10 @@ function getMeetingTypeOptions(role) {
   return TYPE_OPTIONS[role] || [];
 }
 
+function getMeetingTypeFilterOptions(role) {
+  return role === "ADMIN" ? TYPE_OPTIONS.ADMIN : [...TYPE_OPTIONS.ADMIN, ...TYPE_OPTIONS.TEACHER];
+}
+
 function getMeetingTypeLabel(type) {
   return [...TYPE_OPTIONS.ADMIN, ...TYPE_OPTIONS.TEACHER].find((item) => item.value === type)?.label || type;
 }
@@ -91,6 +113,12 @@ function getPlatformLabel(platform) {
 
 function getReminderLabel(reminderOption) {
   return REMINDER_OPTIONS.find((item) => item.value === reminderOption)?.label || reminderOption;
+}
+
+function openPlatformWorkspace(platform) {
+  const launcher = platformLaunchers[platform];
+  if (!launcher) return;
+  window.open(launcher.url, "_blank", "noopener,noreferrer");
 }
 
 function getMeetingCreatorId(meeting) {
@@ -204,6 +232,7 @@ export default function MeetingsPage() {
   const [success, setSuccess] = useState("");
 
   const meetingTypeOptions = getMeetingTypeOptions(user.role);
+  const meetingTypeFilterOptions = getMeetingTypeFilterOptions(user.role);
   const selectedStudentId = meetingForm.students[0] || "";
   const reviewPlanOptions = selectedStudentId ? reviewOptions[selectedStudentId] || [] : [];
 
@@ -708,13 +737,29 @@ export default function MeetingsPage() {
               </div>
 
               <Field label="Meeting link" hint={platformHints[meetingForm.platform]}>
-                <Input
-                  value={meetingForm.meetingLink}
-                  onChange={(event) =>
-                    setMeetingForm((current) => ({ ...current, meetingLink: event.target.value }))
-                  }
-                  placeholder="https://..."
-                />
+                <div className="space-y-3">
+                  <div className="flex flex-col gap-3 md:flex-row">
+                    <Input
+                      value={meetingForm.meetingLink}
+                      onChange={(event) =>
+                        setMeetingForm((current) => ({ ...current, meetingLink: event.target.value }))
+                      }
+                      placeholder="https://..."
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="md:w-auto md:shrink-0"
+                      onClick={() => openPlatformWorkspace(meetingForm.platform)}
+                    >
+                      {platformLaunchers[meetingForm.platform]?.label || "Open platform"}
+                    </Button>
+                  </div>
+                  <Notice tone="info">
+                    {platformLaunchers[meetingForm.platform]?.help ||
+                      "Open the selected platform, create the meeting there, then paste the link here."}
+                  </Notice>
+                </div>
               </Field>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -804,7 +849,7 @@ export default function MeetingsPage() {
               <Field label="Meeting type">
                 <Select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                   <option value="ALL">All meeting types</option>
-                  {[...TYPE_OPTIONS.ADMIN, ...TYPE_OPTIONS.TEACHER]
+                  {meetingTypeFilterOptions
                     .filter((option, index, array) => array.findIndex((item) => item.value === option.value) === index)
                     .map((option) => (
                       <option key={option.value} value={option.value}>
