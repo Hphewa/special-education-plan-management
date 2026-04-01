@@ -45,18 +45,22 @@ export default function AppShell() {
   const [menuOpen, setMenuOpen] = useState(false);
   const navItems = APP_NAV_BY_ROLE[user?.role] || [];
   const page = useMemo(() => getPageDetails(location.pathname), [location.pathname]);
+  const isAdmin = user?.role === "ADMIN";
+  const isAdminDashboard = user?.role === "ADMIN" && location.pathname === "/dashboard";
   const isTeacherDashboard = user?.role === "TEACHER" && location.pathname === "/dashboard";
-  const showTopPanel = !isTeacherDashboard;
+  const isParentDashboard = user?.role === "PARENT" && location.pathname === "/dashboard";
+  const useSingleColumnLayout = isTeacherDashboard || isAdmin || isParentDashboard;
+  const showTopPanel = !isTeacherDashboard && !isAdminDashboard && !isParentDashboard;
 
   return (
     <div className="app-grid min-h-screen px-3 py-3 md:px-4 md:py-4">
       <div
         className={[
           "mx-auto grid min-h-screen w-full max-w-[1600px] gap-4",
-          isTeacherDashboard ? "grid-cols-1" : "lg:grid-cols-[300px_minmax(0,1fr)]",
+          useSingleColumnLayout ? "grid-cols-1" : "lg:grid-cols-[300px_minmax(0,1fr)]",
         ].join(" ")}
       >
-        {!isTeacherDashboard ? (
+        {!useSingleColumnLayout ? (
           <div className="lg:hidden">
             <div className="soft-card flex items-center justify-between rounded-[28px] px-4 py-4">
               <div className="flex items-center gap-3">
@@ -73,7 +77,7 @@ export default function AppShell() {
           </div>
         ) : null}
 
-        {!isTeacherDashboard ? (
+        {!useSingleColumnLayout ? (
           <aside
             className={cls(
               "soft-card fixed inset-y-3 left-3 z-30 w-[min(88vw,320px)] rounded-[32px] p-5 transition duration-300 lg:static lg:inset-auto lg:w-auto lg:translate-x-0 lg:p-6",
@@ -123,7 +127,7 @@ export default function AppShell() {
           </aside>
         ) : null}
 
-        {!isTeacherDashboard && menuOpen ? (
+        {!useSingleColumnLayout && menuOpen ? (
           <button
             type="button"
             aria-label="Close navigation"
@@ -132,7 +136,7 @@ export default function AppShell() {
           />
         ) : null}
 
-        <div className="fade-up min-w-0">
+        <div className="fade-up w-full min-w-0 flex-1">
           {showTopPanel ? (
             <div className="soft-card mb-4 rounded-[32px] px-5 py-5 md:px-6">
               <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
