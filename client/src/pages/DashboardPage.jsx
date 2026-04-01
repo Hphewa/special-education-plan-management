@@ -683,7 +683,6 @@ export default function DashboardPage() {
             variant="accent"
           />
         </div>
-
       </div>
     );
   }
