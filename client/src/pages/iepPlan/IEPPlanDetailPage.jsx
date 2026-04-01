@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import { Badge, Button, Card, EmptyState, Notice, PageIntro, Select } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
 
@@ -11,6 +11,7 @@ export default function IEPPlanDetailPage() {
   const navigate = useNavigate();
   const isTeacher = user?.role === "TEACHER";
   const isParent = user?.role === "PARENT";
+  const isAdmin = user?.role === "ADMIN";
   const [plan, setPlan] = useState(null);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -20,7 +21,7 @@ export default function IEPPlanDetailPage() {
   const [language, setLanguage] = useState("en");
   const [error, setError] = useState("");
 
-  async function loadPlan() {
+  const loadPlan = useCallback(async () => {
     setLoading(true);
     try {
       const response = await api.get(`/iep-plans/${id}`, {
@@ -33,9 +34,9 @@ export default function IEPPlanDetailPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [id, isParent, language]);
 
-  async function loadActivities() {
+  const loadActivities = useCallback(async () => {
     setLoadingActivities(true);
     try {
       const response = await api.get(`/student-activities/by-iep/${id}`, {
@@ -47,17 +48,17 @@ export default function IEPPlanDetailPage() {
     } finally {
       setLoadingActivities(false);
     }
-  }
+  }, [id, isParent, language]);
 
   useEffect(() => {
     loadPlan();
-  }, [id, isParent, language]);
+  }, [loadPlan]);
 
   useEffect(() => {
-    if (isParent) {
+    if (isParent || isTeacher || isAdmin) {
       loadActivities();
     }
-  }, [id, isParent, language]);
+  }, [isAdmin, isParent, isTeacher, loadActivities]);
 
   async function handleActivate() {
     setWorking(true);
@@ -167,7 +168,7 @@ export default function IEPPlanDetailPage() {
           title={plan.planTitle}
           subtitle={
             isParent
-              ? "Parent view for your child’s IEP plan and linked homework updates."
+              ? "Parent view for your child's IEP plan and linked homework updates."
               : "Teacher read view for the full IEP plan payload stored in your backend."
           }
           actions={
@@ -182,6 +183,9 @@ export default function IEPPlanDetailPage() {
               ) : null}
               {isTeacher ? (
                 <>
+                  <Link to={`/assignments?iepId=${id}&studentId=${plan.studentId}`}>
+                    <Button variant="accent">Assign activity</Button>
+                  </Link>
                   <Link to={`/iep-plans/${id}/edit`}>
                     <Button disabled={isClosed || working}>Edit plan</Button>
                   </Link>
@@ -314,9 +318,11 @@ export default function IEPPlanDetailPage() {
           </Card>
         )}
 
-        {isParent ? (
+        {isParent || isTeacher || isAdmin ? (
           <Card>
-            <h2 className="section-title text-2xl font-bold">Homework updates</h2>
+            <h2 className="section-title text-2xl font-bold">
+              {isParent ? "Homework updates" : "Assigned activities"}
+            </h2>
             <div className="mt-5 space-y-4">
               {loadingActivities ? (
                 <p className="text-sm text-slate-500">Loading linked activities...</p>
@@ -353,7 +359,13 @@ export default function IEPPlanDetailPage() {
                             {workingActivityId === item._id ? "Updating..." : "Tick done"}
                           </Button>
                         </div>
-                      ) : null}
+                      ) : (
+                        <div className="mt-4">
+                          <Link to={`/assignments/${item._id}`}>
+                            <Button variant="secondary">View details</Button>
+                          </Link>
+                        </div>
+                      )}
                     </div>
                   );
                 })

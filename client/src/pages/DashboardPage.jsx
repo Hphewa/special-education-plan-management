@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import api from "../lib/api.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.jsx";
 import {
   Card,
   EmptyState,
@@ -166,7 +166,7 @@ export default function DashboardPage() {
     <div className="space-y-6">
       <PageIntro
         eyebrow="Parent Portal"
-        title="Your child’s support journey"
+        title="Your child's support journey"
         subtitle="See your children, track current assignments, and stay ready for meetings and school actions."
       />
 

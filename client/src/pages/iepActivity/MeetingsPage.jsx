@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback,useMemo, useEffect, useState } from "react";
+
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
   Button,
@@ -261,7 +262,7 @@ export default function MeetingsPage() {
     return items;
   }
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const meetingPromise = loadMeetings();
@@ -286,7 +287,7 @@ export default function MeetingsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [canCreate, user.role]);
 
   useEffect(() => {
     setMeetingForm(buildInitialForm(user.role));
@@ -296,7 +297,7 @@ export default function MeetingsPage() {
     setEditingId("");
     setReviewOptions({});
     load();
-  }, [user.role]);
+  }, [load]);
 
   useEffect(() => {
     if (!selectedMeetingId) {

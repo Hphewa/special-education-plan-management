@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
   Button,
@@ -45,7 +45,7 @@ export default function StudentsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       if (isAdmin) {
@@ -70,11 +70,11 @@ export default function StudentsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [isAdmin, user.role]);
 
   useEffect(() => {
     load();
-  }, [user.role]);
+  }, [load]);
 
   async function handleCreate(event) {
     event.preventDefault();
