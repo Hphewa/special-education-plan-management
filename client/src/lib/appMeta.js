@@ -111,6 +111,12 @@ export function getPageDetails(pathname) {
       description: "Manage learner profiles and linked family information.",
     },
     {
+      match: /^\/students\/[^/]+$/,
+      section: "Students",
+      title: "Student Details",
+      description: "Review student support details, enrolment, and payment status.",
+    },
+    {
       match: /^\/iep-plans$/,
       section: "IEP Plans",
       title: "IEP Plan Library",

@@ -1,68 +1,95 @@
-import { useCallback, useEffect, useState } from "react";
-import api from "../../lib/api.js";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import ConfirmDialog from "../../components/ConfirmDialog.jsx";
+import StudentCard from "../../components/students/StudentCard.jsx";
+import StudentFilters from "../../components/students/StudentFilters.jsx";
+import StudentForm from "../../components/students/StudentForm.jsx";
+import StudentTable from "../../components/students/StudentTable.jsx";
 import { useAuth } from "../../context/useAuth.jsx";
 import {
-  Badge,
   Button,
-  Card,
   EmptyState,
-  Field,
-  Input,
+  LoadingBlock,
   Notice,
   PageIntro,
-  Select,
-  Textarea,
+  StatCard,
 } from "../../components/ui.jsx";
+import api from "../../lib/api.js";
+import {
+  buildStudentCreateFormData,
+  buildStudentUpdatePayload,
+  emptyStudentForm,
+  normalizeStudentRecord,
+  studentMatchesQuery,
+  studentToForm,
+  toBackendAssetUrl,
+  validateStudentForm,
+} from "../../lib/studentProfile.js";
 import { safeMessage } from "../../lib/utils.js";
 
-const initialForm = {
-  fullName: "",
-  dob: "",
-  gender: "MALE",
-  studentClass: "",
-  assignedTeacher: "",
-  parentUserId: "",
-  parentName: "",
-  parentPhone: "",
-  parentEmail: "",
-  parentNIC: "",
-  parentJob: "",
-  parentAddress: "",
-  category: "SPECIFIC_LEARNING_DISABILITIES",
-  primaryChallenges: "",
-  strengths: "",
+function createStudentFormState(student = null) {
+  return {
+    ...(student ? studentToForm(student) : emptyStudentForm()),
+    emergencyFiles: [],
+  };
+}
+
+const INITIAL_FILTERS = {
+  query: "",
+  enrolmentStatus: "ALL",
+  paymentStatus: "ALL",
 };
 
 export default function StudentsPage() {
   const { user } = useAuth();
-  const isAdmin = user.role === "ADMIN";
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isAdmin = user?.role === "ADMIN";
+  const isTeacher = user?.role === "TEACHER";
+  const isParent = user?.role === "PARENT";
+
   const [students, setStudents] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [parents, setParents] = useState([]);
-  const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [filters, setFilters] = useState(INITIAL_FILTERS);
 
-  const load = useCallback(async () => {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState(createStudentFormState());
+  const [createErrors, setCreateErrors] = useState({});
+  const [createError, setCreateError] = useState("");
+  const [createSubmitting, setCreateSubmitting] = useState(false);
+
+  const [editOpen, setEditOpen] = useState(false);
+  const [selectedStudent, setSelectedStudent] = useState(null);
+  const [editForm, setEditForm] = useState(createStudentFormState());
+  const [editErrors, setEditErrors] = useState({});
+  const [editError, setEditError] = useState("");
+  const [editSubmitting, setEditSubmitting] = useState(false);
+
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteSubmitting, setDeleteSubmitting] = useState(false);
+
+  const loadStudents = useCallback(async () => {
     setLoading(true);
     try {
       if (isAdmin) {
-        const [studentRes, userRes] = await Promise.all([
+        const [studentResponse, userResponse] = await Promise.all([
           api.get("/students"),
           api.get("/users?limit=200"),
         ]);
-        const items = userRes.data.items || [];
-        setStudents(studentRes.data || []);
-        setTeachers(items.filter((item) => item.role === "TEACHER" && item.isActive));
-        setParents(items.filter((item) => item.role === "PARENT" && item.isActive));
-      } else if (user.role === "TEACHER") {
+        const nextUsers = userResponse.data.items || [];
+        setStudents((studentResponse.data || []).map(normalizeStudentRecord));
+        setTeachers(nextUsers.filter((item) => item.role === "TEACHER" && item.isActive));
+        setParents(nextUsers.filter((item) => item.role === "PARENT" && item.isActive));
+      } else if (isTeacher) {
         const response = await api.get("/students/my/teacher");
-        setStudents(response.data || []);
+        setStudents((response.data || []).map(normalizeStudentRecord));
       } else {
         const response = await api.get("/students/my/parent");
-        setStudents(response.data || []);
+        setStudents((response.data || []).map(normalizeStudentRecord));
       }
       setError("");
     } catch (err) {
@@ -70,175 +97,382 @@ export default function StudentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, user.role]);
+  }, [isAdmin, isTeacher]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadStudents();
+  }, [loadStudents]);
 
-  async function handleCreate(event) {
+  useEffect(() => {
+    if (!location.state?.notice) return;
+    setNotice(location.state.notice);
+    navigate(location.pathname, { replace: true, state: {} });
+  }, [location.pathname, location.state, navigate]);
+
+  const filteredStudents = useMemo(() => {
+    return students.filter((student) => {
+      if (!studentMatchesQuery(student, filters.query)) return false;
+      if (filters.enrolmentStatus !== "ALL" && student.enrolmentStatus !== filters.enrolmentStatus) {
+        return false;
+      }
+      if (filters.paymentStatus !== "ALL" && student.paymentStatus !== filters.paymentStatus) {
+        return false;
+      }
+      return true;
+    });
+  }, [filters, students]);
+
+  const stats = useMemo(() => {
+    return {
+      total: students.length,
+      active: students.filter((student) => student.enrolmentStatus === "ACTIVE").length,
+      pending: students.filter((student) => student.paymentStatus === "PENDING_APPROVAL").length,
+      linked: students.filter((student) => student.parentInfo?.parentUser || student.parentInfo?.name).length,
+    };
+  }, [students]);
+
+  function handleFilterChange(field, value) {
+    setFilters((current) => ({ ...current, [field]: value }));
+  }
+
+  function resetFilters() {
+    setFilters(INITIAL_FILTERS);
+  }
+
+  function openCreateModal() {
+    setCreateForm(createStudentFormState());
+    setCreateErrors({});
+    setCreateError("");
+    setCreateOpen(true);
+  }
+
+  function openEditModal(student) {
+    setSelectedStudent(student);
+    setEditForm(createStudentFormState(student));
+    setEditErrors({});
+    setEditError("");
+    setEditOpen(true);
+  }
+
+  function handleFormChange(setter, field, value) {
+    setter((current) => {
+      const next = { ...current, [field]: value };
+
+      if (field === "parentUserId") {
+        const selectedParent = parents.find((parent) => parent._id === value);
+        if (selectedParent) {
+          next.parentName = current.parentName || selectedParent.fullName || "";
+          next.parentEmail = current.parentEmail || selectedParent.email || "";
+          next.parentPhone = current.parentPhone || selectedParent.phone || "";
+        }
+      }
+
+      if (field === "category") {
+        const clearedFields = {
+          categoryOther: value === "OTHER" ? current.categoryOther : "",
+          communicationMode: "",
+          sensoryTriggers: "",
+          preferredRoutine: "",
+          attentionSpanMinutes: "",
+          preferredSeating: "",
+          reinforcementType: "",
+          speechLevel: "",
+          therapyFrequency: "",
+          keyWordsToPractice: "",
+          readingLevel: "",
+          writingDifficulty: "",
+          writingDifficultyNotes: "",
+          mathDifficulty: "",
+          mathDifficultyNotes: "",
+        };
+        return { ...next, ...clearedFields, categoryOther: value === "OTHER" ? current.categoryOther : "" };
+      }
+
+      return next;
+    });
+  }
+
+  async function handleCreateSubmit(event) {
     event.preventDefault();
-    setSubmitting(true);
-    setError("");
-    setNotice("");
-    try {
-      const profileExtensions =
-        form.category === "AUTISM_SPECTRUM_DISORDER_ASD"
-          ? { communicationMode: "VERBAL", sensoryTriggers: "General sensitivity" }
-          : form.category === "ADHD"
-            ? { attentionSpanMinutes: 10, reinforcementType: "PRAISE" }
-            : form.category === "SPEECH_LANGUAGE_DISORDERS"
-              ? { speechLevel: "MILD", therapyFrequency: "WEEKLY" }
-              : form.category === "SPECIFIC_LEARNING_DISABILITIES"
-                ? { readingLevel: "Developing" }
-                : {};
+    const validationErrors = validateStudentForm(createForm);
+    setCreateErrors(validationErrors);
+    setCreateError("");
+    if (Object.keys(validationErrors).length > 0) return;
 
-      await api.post("/students", {
-        fullName: form.fullName,
-        dob: form.dob,
-        gender: form.gender,
-        studentClass: form.studentClass,
-        assignedTeacher: form.assignedTeacher,
-        category: form.category,
-        primaryChallenges: form.primaryChallenges,
-        strengths: form.strengths,
-        parentInfo: {
-          parentUser: form.parentUserId,
-          name: form.parentName,
-          phone: form.parentPhone,
-          email: form.parentEmail,
-          nic: form.parentNIC,
-          job: form.parentJob,
-          address: form.parentAddress,
-        },
-        profileExtensions,
-      });
-      setNotice("Student created.");
-      setForm(initialForm);
-      await load();
+    setCreateSubmitting(true);
+    try {
+      const response = await api.post(
+        "/students",
+        buildStudentCreateFormData(createForm, Array.from(createForm.emergencyFiles || []))
+      );
+      setNotice(
+        response.data?.studentCode
+          ? `Student created. Generated code: ${response.data.studentCode}`
+          : "Student created."
+      );
+      setCreateOpen(false);
+      setCreateForm(createStudentFormState());
+      await loadStudents();
     } catch (err) {
-      setError(safeMessage(err));
+      setCreateError(safeMessage(err));
     } finally {
-      setSubmitting(false);
+      setCreateSubmitting(false);
     }
   }
+
+  async function handleEditSubmit(event) {
+    event.preventDefault();
+    const validationErrors = validateStudentForm(editForm, { isEdit: true });
+    setEditErrors(validationErrors);
+    setEditError("");
+    if (Object.keys(validationErrors).length > 0 || !selectedStudent?._id) return;
+
+    setEditSubmitting(true);
+    try {
+      const response = await api.put(`/students/${selectedStudent._id}`, buildStudentUpdatePayload(editForm));
+      const updatedStudent = normalizeStudentRecord(response.data);
+      setStudents((current) =>
+        current.map((item) => (item._id === updatedStudent._id ? updatedStudent : item))
+      );
+      setNotice("Student profile updated.");
+      setEditOpen(false);
+      setSelectedStudent(null);
+    } catch (err) {
+      setEditError(safeMessage(err));
+    } finally {
+      setEditSubmitting(false);
+    }
+  }
+
+  async function handleDeleteStudent() {
+    if (!selectedStudent?._id) return;
+
+    setDeleteSubmitting(true);
+    try {
+      const response = await api.delete(`/students/${selectedStudent._id}`);
+      setStudents((current) => current.filter((item) => item._id !== selectedStudent._id));
+      setNotice(response.data?.message || "Student deleted.");
+      setDeleteOpen(false);
+      setSelectedStudent(null);
+    } catch (err) {
+      setError(safeMessage(err));
+      setDeleteOpen(false);
+    } finally {
+      setDeleteSubmitting(false);
+    }
+  }
+
+  function renderParentActions(student) {
+    if (!isParent) return null;
+
+    return (
+      <>
+        <Link key={`${student._id}-payments`} to="/payments">
+          <Button variant="ghost">Payments</Button>
+        </Link>
+        <Link key={`${student._id}-meetings`} to="/meetings">
+          <Button variant="ghost">Meetings</Button>
+        </Link>
+      </>
+    );
+  }
+
+  const pageTitle = isAdmin
+    ? "Student profile and enrolment management"
+    : isTeacher
+      ? "Assigned students"
+      : "Linked children";
+
+  const pageSubtitle = isAdmin
+    ? "Manage student records, linked families, support information, and enrolment statuses using the current backend flow."
+    : isTeacher
+      ? "Review the students assigned to you and quickly move into the support details you need."
+      : "See your linked children, their current enrolment state, and the next family actions clearly.";
 
   return (
     <div className="space-y-6">
       <PageIntro
-        eyebrow={isAdmin ? "Admin" : user.role === "TEACHER" ? "Teacher" : "Parent"}
-        title={isAdmin ? "Student records" : user.role === "TEACHER" ? "Assigned students" : "My children"}
-        subtitle="Browse the student profiles already managed in your backend and keep the special education context visible."
+        eyebrow={isAdmin ? "Admin" : isTeacher ? "Teacher" : "Parent"}
+        title={pageTitle}
+        subtitle={pageSubtitle}
+        actions={
+          isAdmin ? (
+            <Button onClick={openCreateModal}>Create student profile</Button>
+          ) : isParent ? (
+            <div className="flex flex-wrap gap-3">
+              <Link to="/payments">
+                <Button>Open payments</Button>
+              </Link>
+              <Link to="/meetings">
+                <Button variant="secondary">View meetings</Button>
+              </Link>
+            </div>
+          ) : (
+            <Link to="/meetings">
+              <Button variant="secondary">View meetings</Button>
+            </Link>
+          )
+        }
       />
-      <div className={isAdmin ? "grid gap-6 xl:grid-cols-[0.95fr_1.05fr]" : "space-y-6"}>
-        {isAdmin ? (
-          <Card>
-            <h2 className="section-title text-2xl font-bold">Create student profile</h2>
-            <form className="mt-5 space-y-4" onSubmit={handleCreate}>
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Full name">
-                  <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
-                </Field>
-                <Field label="Date of birth">
-                  <Input type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} required />
-                </Field>
-                <Field label="Gender">
-                  <Select value={form.gender} onChange={(e) => setForm({ ...form, gender: e.target.value })}>
-                    <option value="MALE">Male</option>
-                    <option value="FEMALE">Female</option>
-                    <option value="OTHER">Other</option>
-                  </Select>
-                </Field>
-                <Field label="Class">
-                  <Input value={form.studentClass} onChange={(e) => setForm({ ...form, studentClass: e.target.value })} required />
-                </Field>
-                <Field label="Assigned teacher">
-                  <Select value={form.assignedTeacher} onChange={(e) => setForm({ ...form, assignedTeacher: e.target.value })} required>
-                    <option value="">Select teacher</option>
-                    {teachers.map((teacher) => <option key={teacher._id} value={teacher._id}>{teacher.fullName}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Linked parent account">
-                  <Select value={form.parentUserId} onChange={(e) => setForm({ ...form, parentUserId: e.target.value })} required>
-                    <option value="">Select parent</option>
-                    {parents.map((parent) => <option key={parent._id} value={parent._id}>{parent.fullName}</option>)}
-                  </Select>
-                </Field>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Parent name">
-                  <Input value={form.parentName} onChange={(e) => setForm({ ...form, parentName: e.target.value })} required />
-                </Field>
-                <Field label="Parent email">
-                  <Input type="email" value={form.parentEmail} onChange={(e) => setForm({ ...form, parentEmail: e.target.value })} required />
-                </Field>
-                <Field label="Parent phone">
-                  <Input value={form.parentPhone} onChange={(e) => setForm({ ...form, parentPhone: e.target.value })} required />
-                </Field>
-                <Field label="Parent NIC">
-                  <Input value={form.parentNIC} onChange={(e) => setForm({ ...form, parentNIC: e.target.value })} required />
-                </Field>
-                <Field label="Parent job">
-                  <Input value={form.parentJob} onChange={(e) => setForm({ ...form, parentJob: e.target.value })} required />
-                </Field>
-                <Field label="Parent address">
-                  <Input value={form.parentAddress} onChange={(e) => setForm({ ...form, parentAddress: e.target.value })} required />
-                </Field>
-              </div>
-              <Field label="Category">
-                <Select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
-                  <option value="SPECIFIC_LEARNING_DISABILITIES">Specific learning disabilities</option>
-                  <option value="AUTISM_SPECTRUM_DISORDER_ASD">Autism spectrum disorder</option>
-                  <option value="ADHD">ADHD</option>
-                  <option value="SPEECH_LANGUAGE_DISORDERS">Speech language disorders</option>
-                  <option value="OTHER">Other</option>
-                </Select>
-              </Field>
-              <Field label="Primary challenges">
-                <Textarea rows={3} value={form.primaryChallenges} onChange={(e) => setForm({ ...form, primaryChallenges: e.target.value })} required />
-              </Field>
-              <Field label="Strengths">
-                <Textarea rows={3} value={form.strengths} onChange={(e) => setForm({ ...form, strengths: e.target.value })} required />
-              </Field>
-              {notice ? <Notice tone="success">{notice}</Notice> : null}
-              {error ? <Notice tone="error">{error}</Notice> : null}
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Saving..." : "Create student"}
-              </Button>
-            </form>
-          </Card>
-        ) : null}
-        <Card>
-          <h2 className="section-title text-2xl font-bold">Student list</h2>
-          <div className="mt-5 space-y-4">
-            {loading ? (
-              <p className="text-sm text-slate-500">Loading students...</p>
-            ) : students.length === 0 ? (
-              <EmptyState title="No student records yet" text="Students will appear here once they are linked to your role." />
-            ) : (
-              students.map((student) => (
-                <div key={student._id} className="rounded-[24px] bg-white/75 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{student.studentCode}</p>
-                      <p className="mt-2 text-xl font-bold">{student.fullName}</p>
-                      <p className="mt-1 text-sm text-slate-600">{student.studentClass} | {student.category}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Badge tone={student.enrolmentStatus === "ACTIVE" ? "green" : "orange"}>{student.enrolmentStatus}</Badge>
-                      <Badge tone="blue">{student.paymentStatus}</Badge>
-                    </div>
-                  </div>
-                  <div className="mt-4 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
-                    <p>Teacher: {student.assignedTeacher?.fullName || "-"}</p>
-                    <p>Parent: {student.parentInfo?.name || "-"}</p>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        </Card>
+
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Students" value={stats.total} hint="Total visible records" tone="sky" />
+        <StatCard label="Active enrolment" value={stats.active} hint="Students currently active" tone="sage" />
+        <StatCard label="Pending review" value={stats.pending} hint="Slips waiting for approval" tone="cream" />
+        <StatCard
+          label={isParent ? "Children" : "Linked families"}
+          value={stats.linked}
+          hint={isParent ? "Profiles linked to your account" : "Students with parent records"}
+          tone="blush"
+        />
       </div>
+
+      <StudentFilters
+        query={filters.query}
+        enrolmentStatus={filters.enrolmentStatus}
+        paymentStatus={filters.paymentStatus}
+        onChange={handleFilterChange}
+        onReset={resetFilters}
+      />
+
+      {loading ? (
+        <LoadingBlock text="Loading student profiles..." />
+      ) : filteredStudents.length === 0 ? (
+        <EmptyState
+          title="No student profiles found"
+          text={
+            students.length === 0
+              ? "Student profiles will appear here once they are available for your role."
+              : "No students match the current filters."
+          }
+          actions={
+            isAdmin ? <Button onClick={openCreateModal}>Create student profile</Button> : undefined
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          <StudentTable
+            items={filteredStudents}
+            canEdit={isAdmin}
+            canDelete={isAdmin}
+            showTeacher={!isTeacher}
+            showParent={!isParent}
+            renderExtraActions={renderParentActions}
+            onEdit={openEditModal}
+            onDelete={(student) => {
+              setSelectedStudent(student);
+              setDeleteOpen(true);
+            }}
+          />
+
+          <div className="grid gap-4 md:hidden">
+            {filteredStudents.map((student) => (
+              <StudentCard
+                key={student._id}
+                student={{
+                  ...student,
+                  emergencyUploads: (student.emergencyUploads || []).map((file) => ({
+                    ...file,
+                    url: toBackendAssetUrl(file.url),
+                  })),
+                }}
+                canEdit={isAdmin}
+                canDelete={isAdmin}
+                showTeacher={!isTeacher}
+                showParent={!isParent}
+                extraActions={renderParentActions(student)}
+                onEdit={openEditModal}
+                onDelete={(currentStudent) => {
+                  setSelectedStudent(currentStudent);
+                  setDeleteOpen(true);
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={createOpen}
+        title="Create student profile"
+        onCancel={() => {
+          setCreateOpen(false);
+          setCreateErrors({});
+          setCreateError("");
+        }}
+        hideActions
+      >
+        <StudentForm
+          mode="create"
+          form={createForm}
+          errors={createErrors}
+          formError={createError}
+          submitting={createSubmitting}
+          teachers={teachers}
+          parents={parents}
+          onChange={(field, value) => handleFormChange(setCreateForm, field, value)}
+          onEmergencyFilesChange={(files) =>
+            setCreateForm((current) => ({ ...current, emergencyFiles: Array.from(files || []) }))
+          }
+          onSubmit={handleCreateSubmit}
+          onCancel={() => {
+            setCreateOpen(false);
+            setCreateErrors({});
+            setCreateError("");
+          }}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={editOpen}
+        title="Edit student profile"
+        onCancel={() => {
+          setEditOpen(false);
+          setSelectedStudent(null);
+          setEditErrors({});
+          setEditError("");
+        }}
+        hideActions
+      >
+        <StudentForm
+          mode="edit"
+          form={editForm}
+          errors={editErrors}
+          formError={editError}
+          submitting={editSubmitting}
+          teachers={teachers}
+          parents={parents}
+          currentEmergencyUploads={(selectedStudent?.emergencyUploads || []).map((file) => ({
+            ...file,
+            url: toBackendAssetUrl(file.url),
+          }))}
+          onChange={(field, value) => handleFormChange(setEditForm, field, value)}
+          onSubmit={handleEditSubmit}
+          onCancel={() => {
+            setEditOpen(false);
+            setSelectedStudent(null);
+            setEditErrors({});
+            setEditError("");
+          }}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        title="Delete this student profile?"
+        message="This will call the existing backend delete endpoint and remove the student record."
+        confirmLabel="Delete student"
+        confirmVariant="danger"
+        onConfirm={handleDeleteStudent}
+        onCancel={() => {
+          setDeleteOpen(false);
+          setSelectedStudent(null);
+        }}
+        busy={deleteSubmitting}
+      />
     </div>
   );
 }

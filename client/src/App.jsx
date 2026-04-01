@@ -12,6 +12,7 @@ import UserDetailsPage from "./pages/UserDetailsPage.jsx";
 import ProfilePage from "./pages/ProfilePage.jsx";
 import ChangePasswordPage from "./pages/ChangePasswordPage.jsx";
 import StudentsPage from "./pages/iepPlan/StudentsPage.jsx";
+import StudentDetailsPage from "./pages/iepPlan/StudentDetailsPage.jsx";
 import IEPPlansPage from "./pages/iepPlan/IEPPlansPage.jsx";
 import IEPPlanCreatePage from "./pages/iepPlan/IEPPlanCreatePage.jsx";
 import IEPPlanDetailPage from "./pages/iepPlan/IEPPlanDetailPage.jsx";
@@ -91,6 +92,7 @@ export default function App() {
           }
         />
         <Route path="students" element={<StudentsPage />} />
+        <Route path="students/:id" element={<StudentDetailsPage />} />
         <Route
           path="iep-plans"
           element={
