@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.jsx";
 import { Button, Card, Field, Input, Notice } from "../components/ui.jsx";
 import { safeMessage } from "../lib/utils.js";
 

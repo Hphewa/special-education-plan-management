@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
   Button,
@@ -8,48 +9,91 @@ import {
   EmptyState,
   Field,
   Input,
+  LoadingBlock,
   Notice,
   PageIntro,
   Select,
 } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
-
-const initialAssignForm = {
-  iepId: "",
-  studentId: "",
-  activityId: "",
-  goalId: "",
-  dueDate: "",
-  activityMode: "HOMEWORK",
-};
+import { fetchActivities, getActivityTypeTone, titleize as titleizeActivity } from "../iepActivity/activityShared.js";
+import {
+  ACTIVITY_MODES,
+  ACTIVITY_STATUSES,
+  assignActivity,
+  canSubmitQuiz,
+  canSubmitWork,
+  canTickDone,
+  createAssignForm,
+  deleteAssignmentPermanent,
+  fetchAdminAssignments,
+  fetchParentAssignments,
+  fetchTeacherAssignments,
+  formatDateInput,
+  getStatusTone,
+  tickDone,
+  titleize,
+  unassignActivity,
+  updateAssignment,
+  validateAssignmentForm,
+} from "./studentActivityShared.js";
 
 export default function AssignmentsPage() {
   const { user } = useAuth();
-  const isTeacher = user.role === "TEACHER";
+  const [searchParams] = useSearchParams();
+  const isTeacher = user?.role === "TEACHER";
+  const isParent = user?.role === "PARENT";
+  const isAdmin = user?.role === "ADMIN";
+
   const [items, setItems] = useState([]);
   const [plans, setPlans] = useState([]);
   const [activities, setActivities] = useState([]);
-  const [form, setForm] = useState(initialAssignForm);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [workingId, setWorkingId] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [filters, setFilters] = useState({
+    status: "ALL",
+    studentId: "ALL",
+    activityMode: "ALL",
+  });
+  const [form, setForm] = useState(() => ({
+    ...createAssignForm(),
+    iepId: searchParams.get("iepId") || "",
+    studentId: searchParams.get("studentId") || "",
+    activityId: searchParams.get("activityId") || "",
+    goalId: searchParams.get("goalId") || "",
+  }));
+  const [editingId, setEditingId] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       if (isTeacher) {
         const [assignmentsRes, plansRes, activitiesRes] = await Promise.all([
-          api.get(`/student-activities/teacher/${user._id}`),
+          fetchTeacherAssignments(user._id, {
+            status: filters.status === "ALL" ? undefined : filters.status,
+            studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
+          }),
           api.get("/iep-plans"),
-          api.get("/activities"),
+          fetchActivities({ limit: 50 }),
         ]);
-        setItems(assignmentsRes.data.data || []);
+        setItems(assignmentsRes || []);
         setPlans(plansRes.data.data || []);
-        setActivities(activitiesRes.data.data?.items || []);
-      } else {
-        const response = await api.get(`/student-activities/parent/${user._id}`);
-        setItems(response.data.data?.items || []);
+        setActivities(activitiesRes.items || []);
+      } else if (isParent) {
+        const assignmentsRes = await fetchParentAssignments(user._id, {
+          status: filters.status === "ALL" ? undefined : filters.status,
+        });
+        setItems(assignmentsRes.items || []);
+      } else if (isAdmin) {
+        const assignmentsRes = await fetchAdminAssignments({
+          status: filters.status === "ALL" ? undefined : filters.status,
+          studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
+          activityMode: filters.activityMode === "ALL" ? undefined : filters.activityMode,
+          limit: 50,
+        });
+        setItems(assignmentsRes.items || []);
       }
       setError("");
     } catch (err) {
@@ -57,32 +101,88 @@ export default function AssignmentsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [filters.activityMode, filters.status, filters.studentId, isAdmin, isParent, isTeacher, user._id]);
 
   useEffect(() => {
     load();
-  }, [isTeacher, user._id]);
+  }, [load]);
 
-  const selectedPlan = plans.find((plan) => plan._id === form.iepId);
+  const selectedPlan = useMemo(
+    () => plans.find((plan) => plan._id === form.iepId),
+    [form.iepId, plans]
+  );
 
   useEffect(() => {
     if (!selectedPlan) return;
     setForm((current) => ({
       ...current,
-      studentId: selectedPlan.studentId,
-      goalId: selectedPlan.goals?.[0]?._id || "",
+      studentId: selectedPlan.studentId || current.studentId,
+      goalId:
+        current.goalId && selectedPlan.goals?.some((goal) => goal._id === current.goalId)
+          ? current.goalId
+          : selectedPlan.goals?.[0]?._id || "",
     }));
   }, [selectedPlan]);
 
-  async function handleAssign(event) {
+  const teacherStudents = useMemo(() => {
+    const map = new Map();
+    plans.forEach((plan) => {
+      if (!map.has(plan.studentId)) {
+        map.set(plan.studentId, {
+          _id: plan.studentId,
+          fullName: plan.studentName,
+        });
+      }
+    });
+    return Array.from(map.values());
+  }, [plans]);
+
+  const selectedActivity = useMemo(
+    () => activities.find((activity) => activity._id === form.activityId),
+    [activities, form.activityId]
+  );
+
+  function resetForm() {
+    setForm(createAssignForm());
+    setEditingId("");
+  }
+
+  function startEdit(item) {
+    setEditingId(item._id);
+    setForm({
+      iepId: item.iepId,
+      studentId: item.studentId?._id || item.studentId,
+      activityId: item.activityId?._id || item.activityId,
+      goalId: item.goalId,
+      dueDate: formatDateInput(item.dueDate),
+      activityMode: item.activityMode || "HOMEWORK",
+    });
+  }
+
+  async function handleSubmit(event) {
     event.preventDefault();
+    const validationError = validateAssignmentForm(form);
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setSubmitting(true);
     setError("");
     setNotice("");
     try {
-      await api.post("/student-activities/assign-to-iep", form);
-      setNotice("Activity assigned to IEP goal.");
-      setForm(initialAssignForm);
+      if (editingId) {
+        await updateAssignment(editingId, {
+          dueDate: form.dueDate,
+          activityMode: form.activityMode,
+          goalId: form.goalId,
+        });
+        setNotice("Assignment updated.");
+      } else {
+        await assignActivity(form);
+        setNotice("Activity assigned to the selected IEP goal.");
+      }
+      resetForm();
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -91,108 +191,325 @@ export default function AssignmentsPage() {
     }
   }
 
-  async function doTickDone(id) {
+  async function handleTickDone(id) {
+    setWorkingId(id);
+    setError("");
     try {
-      await api.patch(`/student-activities/${id}/tick-done`);
+      await tickDone(id);
+      setNotice("Assignment updated.");
       await load();
     } catch (err) {
       setError(safeMessage(err));
+    } finally {
+      setWorkingId("");
     }
   }
 
-  async function doMarkComplete(id) {
+  async function handleUnassign(id) {
+    if (!window.confirm("Unassign this activity?")) return;
+    setWorkingId(id);
     try {
-      await api.patch(`/student-activities/${id}/mark-complete`);
+      await unassignActivity(id);
+      setNotice("Assignment unassigned.");
       await load();
     } catch (err) {
       setError(safeMessage(err));
+    } finally {
+      setWorkingId("");
+    }
+  }
+
+  async function handleDelete(id) {
+    if (!window.confirm("Permanently delete this student activity record?")) return;
+    setWorkingId(id);
+    try {
+      await deleteAssignmentPermanent(id);
+      setNotice("Assignment permanently deleted.");
+      await load();
+    } catch (err) {
+      setError(safeMessage(err));
+    } finally {
+      setWorkingId("");
     }
   }
 
   return (
     <div className="space-y-6">
       <PageIntro
-        eyebrow={isTeacher ? "Teacher" : "Parent"}
-        title={isTeacher ? "Assignments and tracking" : "Home assignments"}
-        subtitle="Turn IEP goals into real learning actions, and keep progress moving between school and home."
+        eyebrow={isTeacher ? "Teacher" : isParent ? "Parent" : "Admin"}
+        title={isTeacher ? "Assigned activities" : isParent ? "Home assignments" : "Assignment audit"}
+        subtitle={
+          isTeacher
+            ? "Assign library activities to IEP goals, then keep school and homework workflows moving with the right completion rules."
+            : isParent
+              ? "See your child’s homework activities and open each one for the correct submission or quiz flow."
+              : "Review all assigned activities across teachers, students, and activity modes."
+        }
       />
-      <div className={isTeacher ? "grid gap-6 xl:grid-cols-[0.95fr_1.05fr]" : "space-y-6"}>
-        {isTeacher ? (
-          <Card>
-            <h2 className="section-title text-2xl font-bold">Assign activity</h2>
-            <form className="mt-5 space-y-4" onSubmit={handleAssign}>
-              <Field label="IEP plan">
-                <Select value={form.iepId} onChange={(e) => setForm({ ...form, iepId: e.target.value })} required>
-                  <option value="">Select plan</option>
-                  {plans.map((plan) => <option key={plan._id} value={plan._id}>{plan.planTitle}</option>)}
-                </Select>
-              </Field>
-              <Field label="Activity">
-                <Select value={form.activityId} onChange={(e) => setForm({ ...form, activityId: e.target.value })} required>
-                  <option value="">Select activity</option>
-                  {activities.map((activity) => <option key={activity._id} value={activity._id}>{activity.title}</option>)}
-                </Select>
-              </Field>
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Goal">
-                  <Select value={form.goalId} onChange={(e) => setForm({ ...form, goalId: e.target.value })} required>
-                    <option value="">Select goal</option>
-                    {(selectedPlan?.goals || []).map((goal) => <option key={goal._id} value={goal._id}>{goal.goalTitle}</option>)}
-                  </Select>
-                </Field>
-                <Field label="Mode">
-                  <Select value={form.activityMode} onChange={(e) => setForm({ ...form, activityMode: e.target.value })}>
-                    <option value="HOMEWORK">Homework</option>
-                    <option value="SCHOOL">School</option>
-                  </Select>
-                </Field>
-                <Field label="Due date">
-                  <Input type="date" value={form.dueDate} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} required />
-                </Field>
-              </div>
-              {notice ? <Notice tone="success">{notice}</Notice> : null}
-              {error ? <Notice tone="error">{error}</Notice> : null}
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Assigning..." : "Assign activity"}
-              </Button>
-            </form>
-          </Card>
-        ) : null}
 
+      {isTeacher ? (
         <Card>
-          <h2 className="section-title text-2xl font-bold">Assignment stream</h2>
-          <div className="mt-5 space-y-4">
-            {loading ? (
-              <p className="text-sm text-slate-500">Loading assignments...</p>
-            ) : items.length === 0 ? (
-              <EmptyState title="No assignments found" text="Assignments will appear here when teachers publish them." />
-            ) : (
-              items.map((item) => (
-                <div key={item._id} className="rounded-[24px] bg-white/75 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <p className="text-lg font-bold">{item.activityId?.title || "Activity"}</p>
-                      <p className="text-sm text-slate-600">{item.studentId?.fullName || ""} | Due {formatDate(item.dueDate)}</p>
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Badge tone="blue">{item.activityMode}</Badge>
-                      <Badge tone={item.status === "COMPLETED" ? "green" : "orange"}>{item.status}</Badge>
-                    </div>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="section-title text-2xl font-bold text-slate-900">
+                {editingId ? "Update assignment" : "Assign activity to IEP"}
+              </h2>
+              <p className="mt-2 text-sm text-slate-600">
+                Connect a reusable library activity to an IEP goal with due date and homework or school mode.
+              </p>
+            </div>
+            {editingId ? (
+              <Button variant="ghost" onClick={resetForm}>
+                Cancel edit
+              </Button>
+            ) : null}
+          </div>
+
+          <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <Field label="IEP plan">
+                <Select
+                  value={form.iepId}
+                  onChange={(event) => setForm((current) => ({ ...current, iepId: event.target.value }))}
+                  required
+                >
+                  <option value="">Select IEP plan</option>
+                  {plans.map((plan) => (
+                    <option key={plan._id} value={plan._id}>
+                      {plan.planTitle} | {plan.studentName}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Activity">
+                <Select
+                  value={form.activityId}
+                  onChange={(event) => setForm((current) => ({ ...current, activityId: event.target.value }))}
+                  required
+                  disabled={Boolean(editingId)}
+                >
+                  <option value="">Select activity</option>
+                  {activities.map((activity) => (
+                    <option key={activity._id} value={activity._id}>
+                      {activity.title}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Goal">
+                <Select
+                  value={form.goalId}
+                  onChange={(event) => setForm((current) => ({ ...current, goalId: event.target.value }))}
+                  required
+                >
+                  <option value="">Select goal</option>
+                  {(selectedPlan?.goals || []).map((goal) => (
+                    <option key={goal._id} value={goal._id}>
+                      {goal.goalTitle}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Due date">
+                <Input
+                  type="date"
+                  value={form.dueDate}
+                  onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))}
+                  required
+                />
+              </Field>
+
+              <Field label="Activity mode">
+                <Select
+                  value={form.activityMode}
+                  onChange={(event) => setForm((current) => ({ ...current, activityMode: event.target.value }))}
+                >
+                  {ACTIVITY_MODES.map((mode) => (
+                    <option key={mode} value={mode}>
+                      {titleize(mode)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+
+              <Field label="Student">
+                <Input
+                  value={selectedPlan?.studentName || teacherStudents.find((student) => student._id === form.studentId)?.fullName || ""}
+                  readOnly
+                  placeholder="Auto-filled from the selected IEP plan"
+                />
+              </Field>
+            </div>
+
+            {selectedActivity ? (
+              <div className="rounded-[24px] bg-white/75 p-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-bold text-slate-900">{selectedActivity.title}</p>
+                    <p className="mt-2 text-sm text-slate-600">{selectedActivity.description}</p>
                   </div>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    {isTeacher && item.status !== "COMPLETED" ? (
-                      <Button variant="accent" onClick={() => doMarkComplete(item._id)}>Mark complete</Button>
-                    ) : null}
-                    {!isTeacher && item.status !== "COMPLETED" ? (
-                      <Button onClick={() => doTickDone(item._id)}>Tick done</Button>
-                    ) : null}
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone={getActivityTypeTone(selectedActivity.type)}>
+                      {titleizeActivity(selectedActivity.type)}
+                    </Badge>
+                    <Badge tone={selectedActivity.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
+                      {selectedActivity.requirements?.some((requirement) => requirement.needsUpload)
+                        ? "Upload required"
+                        : "No upload"}
+                    </Badge>
                   </div>
                 </div>
-              ))
-            )}
-          </div>
+              </div>
+            ) : null}
+
+            {notice ? <Notice tone="success">{notice}</Notice> : null}
+            {error ? <Notice tone="error">{error}</Notice> : null}
+
+            <div className="flex flex-wrap gap-3">
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "Saving..." : editingId ? "Update assignment" : "Assign activity"}
+              </Button>
+            </div>
+          </form>
         </Card>
-      </div>
+      ) : null}
+
+      <Card>
+        <div className="grid gap-4 md:grid-cols-3">
+          <div>
+            <p className="mb-2 text-sm font-semibold text-slate-800">Status</p>
+            <Select
+              value={filters.status}
+              onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))}
+            >
+              <option value="ALL">All statuses</option>
+              {ACTIVITY_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {titleize(status)}
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          {(isTeacher || isAdmin) ? (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
+              <Select
+                value={filters.studentId}
+                onChange={(event) => setFilters((current) => ({ ...current, studentId: event.target.value }))}
+              >
+                <option value="ALL">All students</option>
+                {(isTeacher ? teacherStudents : items.map((item) => item.studentId).filter(Boolean)).map((student) => (
+                  <option key={student._id} value={student._id}>
+                    {student.fullName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : <div />}
+
+          {isAdmin ? (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Mode</p>
+              <Select
+                value={filters.activityMode}
+                onChange={(event) => setFilters((current) => ({ ...current, activityMode: event.target.value }))}
+              >
+                <option value="ALL">All modes</option>
+                {ACTIVITY_MODES.map((mode) => (
+                  <option key={mode} value={mode}>
+                    {titleize(mode)}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : null}
+        </div>
+      </Card>
+
+      {error && !isTeacher ? <Notice tone="error">{error}</Notice> : null}
+
+      {loading ? (
+        <LoadingBlock text="Loading assignments..." />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title="No assignments found"
+          text={isTeacher ? "Assign an activity to an IEP goal to get started." : "Assignments will appear here when they become available."}
+        />
+      ) : (
+        <div className="grid gap-4 xl:grid-cols-2">
+          {items.map((item) => {
+            const student = item.studentId?.fullName || item.studentId || selectedPlan?.studentName || "";
+            const canQuickTick = canTickDone({ item, role: user.role });
+            const showQuizHint = canSubmitQuiz({ item, role: user.role });
+            const showUploadHint = canSubmitWork({ item, role: user.role });
+
+            return (
+              <Card key={item._id}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="text-lg font-bold text-slate-900">{item.activityId?.title || "Assigned activity"}</p>
+                    <p className="mt-2 text-sm text-slate-600">
+                      {student ? `${student} | ` : ""}Due {formatDate(item.dueDate)}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Badge tone="blue">{titleize(item.activityMode)}</Badge>
+                    <Badge tone={getStatusTone(item.status)}>{titleize(item.status)}</Badge>
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <Badge tone={getActivityTypeTone(item.activityId?.type)}>{titleizeActivity(item.activityId?.type)}</Badge>
+                  <Badge tone={item.activityId?.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
+                    {item.activityId?.requirements?.some((requirement) => requirement.needsUpload)
+                      ? "Upload required"
+                      : "No upload"}
+                  </Badge>
+                </div>
+
+                {showUploadHint ? (
+                  <p className="mt-4 text-sm text-slate-600">
+                    This assignment expects file submissions before completion.
+                  </p>
+                ) : null}
+                {showQuizHint ? (
+                  <p className="mt-4 text-sm text-slate-600">
+                    This assignment uses the quiz submission flow.
+                  </p>
+                ) : null}
+
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Link to={`/assignments/${item._id}`}>
+                    <Button variant="secondary">View details</Button>
+                  </Link>
+                  {isTeacher ? (
+                    <>
+                      <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
+                        Edit
+                      </Button>
+                      <Button variant="ghost" onClick={() => handleUnassign(item._id)} disabled={workingId === item._id || item.status === "COMPLETED"}>
+                        {workingId === item._id ? "Working..." : "Unassign"}
+                      </Button>
+                      <Button variant="danger" onClick={() => handleDelete(item._id)} disabled={workingId === item._id}>
+                        Delete
+                      </Button>
+                    </>
+                  ) : null}
+                  {canQuickTick ? (
+                    <Button onClick={() => handleTickDone(item._id)} disabled={workingId === item._id}>
+                      {workingId === item._id ? "Updating..." : "Tick done"}
+                    </Button>
+                  ) : null}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

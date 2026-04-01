@@ -1,6 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/AppShell.jsx";
-import { useAuth } from "./context/AuthContext.jsx";
+import { useAuth } from "./context/useAuth.jsx";
 import { Card } from "./components/ui.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
@@ -11,7 +11,11 @@ import IEPPlanCreatePage from "./pages/iepPlan/IEPPlanCreatePage.jsx";
 import IEPPlanDetailPage from "./pages/iepPlan/IEPPlanDetailPage.jsx";
 import IEPPlanEditPage from "./pages/iepPlan/IEPPlanEditPage.jsx";
 import ActivitiesPage from "./pages/iepActivity/ActivitiesPage.jsx";
+import ActivityCreatePage from "./pages/iepActivity/ActivityCreatePage.jsx";
+import ActivityDetailPage from "./pages/iepActivity/ActivityDetailPage.jsx";
+import ActivityEditPage from "./pages/iepActivity/ActivityEditPage.jsx";
 import AssignmentsPage from "./pages/iepStudentActivity/AssignmentsPage.jsx";
+import StudentActivityDetailPage from "./pages/iepStudentActivity/StudentActivityDetailPage.jsx";
 import MeetingsPage from "./pages/iepActivity/MeetingsPage.jsx";
 import PaymentsPage from "./pages/iepStudent/PaymentsPage.jsx";
 
@@ -32,10 +36,40 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route
-        path="/iep-plans/create"
+        path="/activities/new"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER"]}>
+              <ActivityCreatePage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/activities/:id"
         element={
           <RequireAuth>
             <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <ActivityDetailPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/activities/:id/edit"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER"]}>
+              <ActivityEditPage />
+            </RequireRole>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/iep-plans/create"
+        element={
+          <RequireAuth>
+            <RequireRole roles={["TEACHER"]}>
               <IEPPlanCreatePage />
             </RequireRole>
           </RequireAuth>
@@ -55,7 +89,7 @@ export default function App() {
         path="/iep-plans/:id/edit"
         element={
           <RequireAuth>
-            <RequireRole roles={["TEACHER", "ADMIN"]}>
+            <RequireRole roles={["TEACHER"]}>
               <IEPPlanEditPage />
             </RequireRole>
           </RequireAuth>
@@ -96,6 +130,7 @@ export default function App() {
           }
         />
         <Route path="assignments" element={<AssignmentsPage />} />
+        <Route path="assignments/:id" element={<StudentActivityDetailPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route
           path="payments"

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import { Badge, Button, Card, EmptyState, Input, Notice, PageIntro, Select } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
 
@@ -21,7 +21,7 @@ export default function IEPPlansPage() {
   const [expandedStudentId, setExpandedStudentId] = useState("");
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       if (isAdmin) {
@@ -38,11 +38,11 @@ export default function IEPPlansPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [isAdmin]);
 
   useEffect(() => {
     load();
-  }, [isAdmin]);
+  }, [load]);
 
   async function handleActivate(id) {
     setWorkingId(id);

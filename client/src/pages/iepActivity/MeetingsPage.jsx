@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import api from "../../lib/api.js";
-import { useAuth } from "../../context/AuthContext.jsx";
+import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
   Button,
@@ -39,7 +39,7 @@ export default function MeetingsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
 
-  async function load() {
+  const load = useCallback(async () => {
     setLoading(true);
     try {
       const meetingPromise = user.role === "PARENT" ? api.get("/meetings/my/parent") : api.get("/meetings");
@@ -55,11 +55,11 @@ export default function MeetingsPage() {
     } finally {
       setLoading(false);
     }
-  }
+  }, [canCreate, user.role]);
 
   useEffect(() => {
     load();
-  }, [user.role]);
+  }, [load]);
 
   useEffect(() => {
     setForm((current) => ({
