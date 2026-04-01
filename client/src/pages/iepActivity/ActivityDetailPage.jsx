@@ -471,7 +471,7 @@ export default function ActivityDetailPage() {
                         onChange={(event) =>
                           setResourceEditor((current) => ({ ...current, kind: event.target.value }))
                         }
-                        className="w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-orange-300 focus:ring-4 focus:ring-orange-100"
+                        className="w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[color:var(--focus)] focus:ring-4 focus:ring-[color:var(--focus-ring)]"
                       >
                         <option value="YOUTUBE">YouTube</option>
                         <option value="LINK">Link</option>

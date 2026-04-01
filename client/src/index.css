@@ -6,37 +6,37 @@
 
 :root {
   color-scheme: light;
-  --page: #fff8f2;
+  --page: #f9fafb;
   --surface: rgba(255, 255, 255, 0.84);
   --surface-strong: rgba(255, 255, 255, 0.96);
   --card: #ffffff;
-  --line: rgba(217, 130, 43, 0.1);
-  --line-strong: rgba(217, 130, 43, 0.18);
-  --text: #2f3f4d;
-  --muted: #66727d;
-  --brand: #f2994a;
-  --brand-deep: #d9822b;
-  --accent: #ffd9b8;
-  --accent-deep: #d9822b;
-  --accent-deep-soft: #fff1e4;
-  --highlight: #ffe6cf;
-  --highlight-strong: #f4b06b;
-  --warm: #fff2e6;
+  --line: rgba(108, 138, 228, 0.12);
+  --line-strong: rgba(108, 138, 228, 0.22);
+  --text: #2b2d42;
+  --muted: #5c647a;
+  --brand: #6c8ae4;
+  --brand-deep: #5876d6;
+  --accent: #ffd6a5;
+  --accent-deep: #5876d6;
+  --accent-deep-soft: #fff0da;
+  --highlight: #b8c0ff;
+  --highlight-strong: #8fa0f4;
+  --warm: #eef2ff;
   --danger-soft: #f9d7d2;
   --danger-text: #8b4c43;
-  --focus: #f2994a;
-  --focus-ring: rgba(242, 153, 74, 0.2);
-  --shadow-soft: 0 18px 50px rgba(217, 130, 43, 0.12);
-  --shadow: 0 14px 36px rgba(217, 130, 43, 0.09);
+  --focus: #6c8ae4;
+  --focus-ring: rgba(108, 138, 228, 0.2);
+  --shadow-soft: 0 18px 50px rgba(108, 138, 228, 0.14);
+  --shadow: 0 14px 36px rgba(108, 138, 228, 0.1);
 }
 
 html {
   min-height: 100%;
   scroll-behavior: smooth;
   background:
-    radial-gradient(circle at top left, rgba(242, 153, 74, 0.14), transparent 24%),
-    radial-gradient(circle at top right, rgba(255, 217, 184, 0.28), transparent 30%),
-    linear-gradient(180deg, #fffdfb 0%, #fff8f2 48%, #fff4ed 100%);
+    radial-gradient(circle at top left, rgba(108, 138, 228, 0.16), transparent 24%),
+    radial-gradient(circle at top right, rgba(184, 192, 255, 0.28), transparent 30%),
+    linear-gradient(180deg, #ffffff 0%, #f9fafb 48%, #eef2ff 100%);
 }
 
 body {
@@ -99,8 +99,8 @@ a {
 .soft-hero {
   border: 1px solid rgba(255, 255, 255, 0.65);
   background:
-    linear-gradient(135deg, rgba(255, 255, 255, 0.84), rgba(255, 248, 242, 0.78)),
-    linear-gradient(120deg, rgba(242, 153, 74, 0.08), rgba(255, 217, 184, 0.12));
+    linear-gradient(135deg, rgba(255, 255, 255, 0.9), rgba(238, 242, 255, 0.84)),
+    linear-gradient(120deg, rgba(108, 138, 228, 0.08), rgba(255, 214, 165, 0.14));
 }
 
 .section-title {

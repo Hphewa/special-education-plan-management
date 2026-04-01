@@ -188,7 +188,7 @@ function StudentPickerCard({ student, selected, onClick }) {
       className={cls(
         "rounded-[22px] border p-4 text-left transition",
         selected
-          ? "border-[color:var(--accent-deep)] bg-[#fff4f8]"
+          ? "border-[color:var(--accent-deep)] bg-[color:var(--warm)]"
           : "border-[color:var(--line-strong)] bg-white/78 hover:bg-white"
       )}
     >
@@ -825,7 +825,7 @@ export default function MeetingsPage() {
                       className={cls(
                         "w-full rounded-[26px] border p-5 text-left transition",
                         isSelected
-                          ? "border-[color:var(--accent-deep)] bg-[#fff4f8] shadow-[0_14px_30px_rgba(201,106,141,0.12)]"
+                          ? "border-[color:var(--accent-deep)] bg-[color:var(--warm)] shadow-[0_14px_30px_rgba(108,138,228,0.14)]"
                           : "border-[color:var(--line-strong)] bg-white/78 hover:bg-white"
                       )}
                     >

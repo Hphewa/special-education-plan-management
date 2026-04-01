@@ -5,13 +5,13 @@ import { SYSTEM_NAME, SYSTEM_TAGLINE } from "../lib/appMeta.js";
 export default function Footer({ compact = false }) {
   if (compact) {
     return (
-      <footer className="rounded-[28px] border border-[color:var(--line-strong)] bg-white/75 px-5 py-4 text-sm text-[color:var(--muted)] shadow-[0_12px_30px_rgba(217,130,43,0.08)]">
+      <footer className="mx-auto w-full max-w-7xl rounded-[28px] border border-[color:var(--line-strong)] bg-white/75 px-5 py-4 text-sm text-[color:var(--muted)] shadow-[0_12px_30px_rgba(108,138,228,0.1)]">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
             <BrandLogo compact />
             <p className="font-semibold text-[color:var(--text)]">{SYSTEM_NAME}</p>
           </div>
-          <p>{SYSTEM_TAGLINE}</p>
+          <p className="max-w-2xl">{SYSTEM_TAGLINE}</p>
         </div>
       </footer>
     );

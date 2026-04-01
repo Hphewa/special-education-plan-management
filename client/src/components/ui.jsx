@@ -51,10 +51,10 @@ export function PageIntro({ eyebrow, title, subtitle, actions }) {
 
 export function StatCard({ label, value, hint, tone = "sage" }) {
   const toneClass = {
-    sage: "from-[#CDE5D9] via-[#EAF4EE] to-white",
-    blush: "from-[#F7DDE8] via-[#FFF2F6] to-white",
-    sky: "from-[#C6E2E7] via-[#EEF8FA] to-white",
-    cream: "from-[#F2EBCC] via-[#FCF9EE] to-white",
+    sage: "from-[#DCE8FF] via-[#EEF2FF] to-white",
+    blush: "from-[#E6E2FF] via-[#F4F2FF] to-white",
+    sky: "from-[#D9E3FF] via-[#F4F7FF] to-white",
+    cream: "from-[#FFE8C7] via-[#FFF5E8] to-white",
   }[tone];
 
   return (
@@ -132,10 +132,10 @@ export function Textarea(props) {
 export function Badge({ children, tone = "slate", className }) {
   const toneClass = {
     slate: "bg-slate-100 text-slate-700",
-    green: "bg-[#dff1e8] text-[#24624b]",
-    orange: "bg-[#ffe7d2] text-[#8a5c21]",
-    rose: "bg-[#f7d9e4] text-[#8d4962]",
-    blue: "bg-[#dbeef2] text-[#2d6471]",
+    green: "bg-[#E6F4EC] text-[#2E6B4B]",
+    orange: "bg-[#FFE9CB] text-[#8D6134]",
+    rose: "bg-[#EEE7FF] text-[#6653A8]",
+    blue: "bg-[#E4EAFF] text-[#435EA8]",
   }[tone];
 
   return (
@@ -168,9 +168,9 @@ export function EmptyState({ title, text, actions }) {
 
 export function Notice({ tone = "info", children }) {
   const toneClass = {
-    info: "border-[#c6e2e7] bg-[#eef8fa] text-[#2f6470]",
-    success: "border-[#cde5d9] bg-[#edf7f1] text-[#24533f]",
-    error: "border-[#efcdd4] bg-[#fff1f4] text-[#8a4258]",
+    info: "border-[#D9E3FF] bg-[#F4F7FF] text-[#435EA8]",
+    success: "border-[#D8EBDD] bg-[#EEF8F1] text-[#2E6B4B]",
+    error: "border-[#EFCDD4] bg-[#FFF1F4] text-[#8A4258]",
   }[tone];
 
   return (

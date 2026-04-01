@@ -401,7 +401,7 @@ export default function StudentActivityDetailPage() {
                         <select
                           value={row.requirementLabel}
                           onChange={(event) => updateUploadRow(index, "requirementLabel", event.target.value)}
-                          className="w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-orange-300 focus:ring-4 focus:ring-orange-100"
+                          className="w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[color:var(--focus)] focus:ring-4 focus:ring-[color:var(--focus-ring)]"
                         >
                           <option value="">Select requirement</option>
                           {uploadRequirements.map((requirement) => (

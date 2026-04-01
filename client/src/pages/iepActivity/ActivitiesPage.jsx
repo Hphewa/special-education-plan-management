@@ -118,19 +118,19 @@ export default function ActivitiesPage() {
       />
 
       <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="bg-gradient-to-br from-orange-100 to-amber-50">
+        <Card className="bg-gradient-to-br from-accent/70 to-white">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Library items</p>
-          <p className="mt-4 text-4xl font-extrabold text-orange-900">{stats.total}</p>
+          <p className="mt-4 text-4xl font-extrabold text-text">{stats.total}</p>
           <p className="mt-2 text-sm text-slate-600">Reusable activities available in the shared library.</p>
         </Card>
-        <Card className="bg-gradient-to-br from-sky-100 to-white">
+        <Card className="bg-gradient-to-br from-secondary/60 to-white">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Quiz activities</p>
-          <p className="mt-4 text-4xl font-extrabold text-sky-900">{stats.quiz}</p>
+          <p className="mt-4 text-4xl font-extrabold text-text">{stats.quiz}</p>
           <p className="mt-2 text-sm text-slate-600">Activities that use the quiz submission flow.</p>
         </Card>
-        <Card className="bg-gradient-to-br from-emerald-100 to-white">
+        <Card className="bg-gradient-to-br from-primary/15 to-white">
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Upload required</p>
-          <p className="mt-4 text-4xl font-extrabold text-emerald-900">{stats.uploads}</p>
+          <p className="mt-4 text-4xl font-extrabold text-text">{stats.uploads}</p>
           <p className="mt-2 text-sm text-slate-600">Activities that expect one or more student submissions.</p>
         </Card>
       </div>
