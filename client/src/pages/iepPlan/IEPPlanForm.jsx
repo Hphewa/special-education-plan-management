@@ -124,55 +124,73 @@ export default function IEPPlanForm({
 
   return (
     <form className="mt-5 space-y-6" onSubmit={onSubmit}>
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Plan title">
-          <Input value={form.planTitle} onChange={(e) => updateField("planTitle", e.target.value)} required />
-        </Field>
-        <Field label="Student">
-          <Select value={form.studentId} onChange={(e) => updateField("studentId", e.target.value)} required disabled={loadingStudents}>
-            <option value="">Select student</option>
-            {students.map((student) => (
-              <option key={student._id} value={student._id}>
-                {student.fullName}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Academic year" hint="Backend format: 2025/2026">
-          <Input
-            value={form.academicYear}
-            onChange={(e) => updateField("academicYear", e.target.value)}
-            placeholder="2025/2026"
-            required
-          />
-        </Field>
-        <Field label="Plan status">
-          <Select value={form.planStatus} onChange={(e) => updateField("planStatus", e.target.value)}>
-            {statusOptions.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Start date">
-          <Input type="date" value={form.startDate} onChange={(e) => updateField("startDate", e.target.value)} required />
-        </Field>
-        <Field label="End date">
-          <Input type="date" value={form.endDate} onChange={(e) => updateField("endDate", e.target.value)} required />
-        </Field>
+      <div className="rounded-[28px] bg-white/72 p-5 md:p-6">
+        <div className="mb-5">
+          <h3 className="section-title text-xl font-bold text-slate-900">Plan overview</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            Start with the student, academic year, and plan dates before adding support details below.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Plan title">
+            <Input value={form.planTitle} onChange={(e) => updateField("planTitle", e.target.value)} required />
+          </Field>
+          <Field label="Student">
+            <Select value={form.studentId} onChange={(e) => updateField("studentId", e.target.value)} required disabled={loadingStudents}>
+              <option value="">Select student</option>
+              {students.map((student) => (
+                <option key={student._id} value={student._id}>
+                  {student.fullName}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Academic year" hint="Backend format: 2025/2026">
+            <Input
+              value={form.academicYear}
+              onChange={(e) => updateField("academicYear", e.target.value)}
+              placeholder="2025/2026"
+              required
+            />
+          </Field>
+          <Field label="Plan status">
+            <Select value={form.planStatus} onChange={(e) => updateField("planStatus", e.target.value)}>
+              {statusOptions.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Start date">
+            <Input type="date" value={form.startDate} onChange={(e) => updateField("startDate", e.target.value)} required />
+          </Field>
+          <Field label="End date">
+            <Input type="date" value={form.endDate} onChange={(e) => updateField("endDate", e.target.value)} required />
+          </Field>
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
-        <Field label="Strengths" hint="Comma separated">
-          <Textarea rows={3} value={form.strengths} onChange={(e) => updateField("strengths", e.target.value)} />
-        </Field>
-        <Field label="Challenges" hint="Comma separated">
-          <Textarea rows={3} value={form.challenges} onChange={(e) => updateField("challenges", e.target.value)} />
-        </Field>
+      <div className="rounded-[28px] bg-white/72 p-5 md:p-6">
+        <div className="mb-5">
+          <h3 className="section-title text-xl font-bold text-slate-900">Learner profile notes</h3>
+          <p className="mt-2 text-sm text-slate-600">
+            Use simple comma-separated notes to keep strengths and current challenges easy to scan.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <Field label="Strengths" hint="Comma separated">
+            <Textarea rows={3} value={form.strengths} onChange={(e) => updateField("strengths", e.target.value)} />
+          </Field>
+          <Field label="Challenges" hint="Comma separated">
+            <Textarea rows={3} value={form.challenges} onChange={(e) => updateField("challenges", e.target.value)} />
+          </Field>
+        </div>
       </div>
 
-      <div className="space-y-4">
+      <div className="rounded-[28px] bg-white/72 p-5 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="section-title text-xl font-bold">Priority areas</h3>
@@ -211,7 +229,7 @@ export default function IEPPlanForm({
         ))}
       </div>
 
-      <div className="space-y-4">
+      <div className="rounded-[28px] bg-white/72 p-5 md:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="section-title text-xl font-bold">Goals</h3>

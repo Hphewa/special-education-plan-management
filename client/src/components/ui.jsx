@@ -1,39 +1,67 @@
 import { cls } from "../lib/utils.js";
 
 export function Card({ className, children }) {
-  return <div className={cls("glass rounded-[28px] p-6", className)}>{children}</div>;
+  return <div className={cls("soft-card rounded-[30px] p-5 md:p-6", className)}>{children}</div>;
 }
 
-export function PageIntro({ eyebrow, title, subtitle, actions }) {
+export function SectionHeader({ eyebrow, title, subtitle, actions, className }) {
   return (
-    <div className="mb-8 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+    <div
+      className={cls(
+        "flex flex-col gap-4 md:flex-row md:items-end md:justify-between",
+        className
+      )}
+    >
       <div className="max-w-3xl">
         {eyebrow ? (
-          <p className="mb-2 text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand)]">
+          <p className="mb-2 text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--accent-deep)]">
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="section-title text-3xl font-bold text-slate-900 md:text-5xl">{title}</h1>
-        {subtitle ? <p className="mt-3 text-sm text-slate-600 md:text-base">{subtitle}</p> : null}
+        <h2 className="section-title text-2xl font-bold text-slate-900 md:text-3xl">{title}</h2>
+        {subtitle ? <p className="mt-2 text-sm leading-6 text-slate-600">{subtitle}</p> : null}
       </div>
       {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
     </div>
   );
 }
 
-export function StatCard({ label, value, hint, tone = "brand" }) {
+export function PageIntro({ eyebrow, title, subtitle, actions }) {
+  return (
+    <div className="soft-hero relative overflow-hidden rounded-[34px] px-6 py-7 shadow-[var(--shadow-soft)] md:px-8 md:py-9">
+      <div className="absolute -right-8 top-0 h-36 w-36 rounded-full bg-[color:var(--accent)]/60 blur-3xl" />
+      <div className="absolute bottom-0 left-10 h-24 w-24 rounded-full bg-[color:var(--highlight)]/70 blur-2xl" />
+      <div className="relative flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+        <div className="max-w-3xl">
+          {eyebrow ? (
+            <p className="mb-2 text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--accent-deep)]">
+              {eyebrow}
+            </p>
+          ) : null}
+          <h1 className="section-title text-3xl font-bold leading-tight text-slate-900 md:text-5xl">
+            {title}
+          </h1>
+          {subtitle ? <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-600 md:text-base">{subtitle}</p> : null}
+        </div>
+        {actions ? <div className="flex flex-wrap gap-3">{actions}</div> : null}
+      </div>
+    </div>
+  );
+}
+
+export function StatCard({ label, value, hint, tone = "sage" }) {
   const toneClass = {
-    brand: "from-orange-100 to-amber-50 text-orange-900",
-    accent: "from-emerald-100 to-teal-50 text-emerald-900",
-    rose: "from-rose-100 to-orange-50 text-rose-900",
-    slate: "from-slate-100 to-white text-slate-900",
+    sage: "from-[#CDE5D9] via-[#EAF4EE] to-white",
+    blush: "from-[#F7DDE8] via-[#FFF2F6] to-white",
+    sky: "from-[#C6E2E7] via-[#EEF8FA] to-white",
+    cream: "from-[#F2EBCC] via-[#FCF9EE] to-white",
   }[tone];
 
   return (
     <Card className={cls("bg-gradient-to-br", toneClass)}>
       <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">{label}</p>
-      <p className="mt-4 text-4xl font-extrabold">{value}</p>
-      <p className="mt-2 text-sm text-slate-600">{hint}</p>
+      <p className="mt-4 text-4xl font-extrabold text-slate-900">{value}</p>
+      <p className="mt-2 text-sm leading-6 text-slate-600">{hint}</p>
     </Card>
   );
 }
@@ -47,11 +75,16 @@ export function Button({
   ...props
 }) {
   const variants = {
-    primary: "bg-[color:var(--brand)] text-white hover:bg-[color:var(--brand-deep)]",
-    secondary: "bg-white/70 text-slate-900 hover:bg-white",
-    ghost: "bg-transparent text-slate-700 hover:bg-white/60",
-    accent: "bg-[color:var(--accent)] text-white hover:opacity-90",
-    danger: "bg-[color:var(--rose)] text-white hover:opacity-90",
+    primary:
+      "border border-transparent bg-[color:var(--brand)] text-slate-900 hover:bg-[color:var(--brand-deep)]",
+    secondary:
+      "border border-[color:var(--line-strong)] bg-white/85 text-slate-900 hover:bg-white",
+    ghost:
+      "border border-transparent bg-transparent text-slate-700 hover:bg-white/80 hover:text-slate-900",
+    accent:
+      "border border-transparent bg-[color:var(--accent)] text-slate-900 hover:bg-[color:var(--accent-deep-soft)]",
+    danger:
+      "border border-transparent bg-[color:var(--danger-soft)] text-[color:var(--danger-text)] hover:bg-[#e8c3cc]",
   };
 
   return (
@@ -59,7 +92,8 @@ export function Button({
       type={type}
       disabled={disabled}
       className={cls(
-        "rounded-2xl px-4 py-3 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-50",
+        "shadow-[0_8px_20px_rgba(102,95,76,0.08)]",
         variants[variant],
         className
       )}
@@ -75,77 +109,84 @@ export function Field({ label, hint, children }) {
     <label className="block">
       <span className="mb-2 block text-sm font-semibold text-slate-800">{label}</span>
       {children}
-      {hint ? <span className="mt-2 block text-xs text-slate-500">{hint}</span> : null}
+      {hint ? <span className="mt-2 block text-xs leading-5 text-slate-500">{hint}</span> : null}
     </label>
   );
 }
 
+const sharedFieldClass =
+  "w-full rounded-[22px] border border-[color:var(--line-strong)] bg-white/88 px-4 py-3 text-sm text-slate-900 shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] outline-none transition focus:border-[color:var(--focus)] focus:ring-4 focus:ring-[color:var(--focus-ring)]";
+
 export function Input(props) {
-  return (
-    <input
-      {...props}
-      className={cls(
-        "w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-orange-300 focus:ring-4 focus:ring-orange-100",
-        props.className
-      )}
-    />
-  );
+  return <input {...props} className={cls(sharedFieldClass, props.className)} />;
 }
 
 export function Select(props) {
-  return (
-    <select
-      {...props}
-      className={cls(
-        "w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-orange-300 focus:ring-4 focus:ring-orange-100",
-        props.className
-      )}
-    />
-  );
+  return <select {...props} className={cls(sharedFieldClass, props.className)} />;
 }
 
 export function Textarea(props) {
+  return <textarea {...props} className={cls(sharedFieldClass, "resize-y", props.className)} />;
+}
+
+export function Badge({ children, tone = "slate", className }) {
+  const toneClass = {
+    slate: "bg-slate-100 text-slate-700",
+    green: "bg-[#dff1e8] text-[#24624b]",
+    orange: "bg-[#ffe7d2] text-[#8a5c21]",
+    rose: "bg-[#f7d9e4] text-[#8d4962]",
+    blue: "bg-[#dbeef2] text-[#2d6471]",
+  }[tone];
+
   return (
-    <textarea
-      {...props}
+    <span
       className={cls(
-        "w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-orange-300 focus:ring-4 focus:ring-orange-100",
-        props.className
+        "inline-flex items-center rounded-full px-3 py-1 text-xs font-bold tracking-[0.02em]",
+        toneClass,
+        className
       )}
-    />
+    >
+      {children}
+    </span>
   );
 }
 
-export function Badge({ children, tone = "slate" }) {
-  const toneClass = {
-    slate: "bg-slate-100 text-slate-700",
-    green: "bg-emerald-100 text-emerald-700",
-    orange: "bg-orange-100 text-orange-700",
-    rose: "bg-rose-100 text-rose-700",
-    blue: "bg-sky-100 text-sky-700",
-  }[tone];
-
-  return <span className={cls("rounded-full px-3 py-1 text-xs font-bold", toneClass)}>{children}</span>;
-}
-
-export function EmptyState({ title, text }) {
+export function EmptyState({ title, text, actions }) {
   return (
-    <Card className="border-dashed text-center">
-      <p className="section-title text-xl font-bold text-slate-900">{title}</p>
-      <p className="mt-2 text-sm text-slate-600">{text}</p>
+    <Card className="border-dashed border-[color:var(--line-strong)] bg-white/65 text-center">
+      <div className="mx-auto max-w-xl">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[color:var(--accent)]/70 text-lg font-bold text-slate-800">
+          i
+        </div>
+        <p className="section-title mt-4 text-xl font-bold text-slate-900">{title}</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
+        {actions ? <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div> : null}
+      </div>
     </Card>
   );
 }
 
 export function Notice({ tone = "info", children }) {
   const toneClass = {
-    info: "border-sky-200 bg-sky-50 text-sky-800",
-    success: "border-emerald-200 bg-emerald-50 text-emerald-800",
-    error: "border-rose-200 bg-rose-50 text-rose-800",
+    info: "border-[#c6e2e7] bg-[#eef8fa] text-[#2f6470]",
+    success: "border-[#cde5d9] bg-[#edf7f1] text-[#24533f]",
+    error: "border-[#efcdd4] bg-[#fff1f4] text-[#8a4258]",
   }[tone];
-  return <div className={cls("rounded-2xl border px-4 py-3 text-sm", toneClass)}>{children}</div>;
+
+  return (
+    <div className={cls("rounded-[22px] border px-4 py-3 text-sm leading-6 shadow-[0_8px_18px_rgba(102,95,76,0.05)]", toneClass)}>
+      {children}
+    </div>
+  );
 }
 
 export function LoadingBlock({ text = "Loading..." }) {
-  return <Card className="animate-pulse text-center text-sm text-slate-500">{text}</Card>;
+  return (
+    <Card className="bg-white/70">
+      <div className="flex items-center gap-3 text-sm text-slate-600">
+        <span className="inline-flex h-3 w-3 animate-pulse rounded-full bg-[color:var(--highlight-strong)]" />
+        <span>{text}</span>
+      </div>
+    </Card>
+  );
 }

@@ -110,44 +110,42 @@ export default function IEPPlanCreatePage() {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(250,223,188,0.55),_transparent_42%),linear-gradient(180deg,_#fcfaf5_0%,_#f7f0e5_100%)] px-4 py-6 md:px-8 md:py-10">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <PageIntro
-          eyebrow="Teacher"
-          title="Create IEP plan"
-          subtitle="Create the IEP, then link reusable activities to each goal in the same flow."
-          actions={
+    <div className="space-y-6">
+      <PageIntro
+        eyebrow="Teacher"
+        title="Create IEP plan"
+        subtitle="Create the IEP, then link reusable activities to each goal in the same flow."
+        actions={
+          <Link to="/iep-plans">
+            <Button variant="secondary">Back to plans</Button>
+          </Link>
+        }
+      />
+
+      <Card className="p-6 md:p-8">
+        {loading ? <Notice>Loading assigned students and activities...</Notice> : null}
+        {notice ? <Notice tone="success">{notice}</Notice> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+
+        <IEPPlanForm
+          form={form}
+          setForm={setForm}
+          students={students}
+          activities={activities}
+          submitting={submitting}
+          loadingStudents={loading}
+          loadingActivities={loading}
+          submitLabel="Create plan"
+          onSubmit={handleSubmit}
+          statusOptions={["DRAFT", "ACTIVE"]}
+          enableActivityAssignments
+          onCancel={
             <Link to="/iep-plans">
-              <Button variant="secondary">Back to plans</Button>
+              <Button variant="secondary">Cancel</Button>
             </Link>
           }
         />
-
-        <Card className="p-6 md:p-8">
-          {loading ? <Notice>Loading assigned students and activities...</Notice> : null}
-          {notice ? <Notice tone="success">{notice}</Notice> : null}
-          {error ? <Notice tone="error">{error}</Notice> : null}
-
-          <IEPPlanForm
-            form={form}
-            setForm={setForm}
-            students={students}
-            activities={activities}
-            submitting={submitting}
-            loadingStudents={loading}
-            loadingActivities={loading}
-            submitLabel="Create plan"
-            onSubmit={handleSubmit}
-            statusOptions={["DRAFT", "ACTIVE"]}
-            enableActivityAssignments
-            onCancel={
-              <Link to="/iep-plans">
-                <Button variant="secondary">Cancel</Button>
-              </Link>
-            }
-          />
-        </Card>
-      </div>
+      </Card>
     </div>
   );
 }

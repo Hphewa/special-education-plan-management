@@ -1,7 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import AppShell from "./components/AppShell.jsx";
 import { useAuth } from "./context/useAuth.jsx";
-import { Card } from "./components/ui.jsx";
+import { LoadingBlock } from "./components/ui.jsx";
+import HomePage from "./pages/HomePage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
@@ -21,80 +22,40 @@ import PaymentsPage from "./pages/iepStudent/PaymentsPage.jsx";
 
 function RequireAuth({ children }) {
   const { isAuthenticated, booting } = useAuth();
-  if (booting) return <div className="p-8"><Card>Loading session...</Card></div>;
+
+  if (booting) {
+    return (
+      <div className="p-4 md:p-6">
+        <LoadingBlock text="Loading your workspace..." />
+      </div>
+    );
+  }
+
   return isAuthenticated ? children : <Navigate to="/login" replace />;
 }
 
 function RequireRole({ roles, children }) {
   const { user } = useAuth();
-  if (!roles.includes(user?.role)) return <Navigate to="/" replace />;
+  if (!roles.includes(user?.role)) return <Navigate to="/dashboard" replace />;
   return children;
+}
+
+function HomeEntry() {
+  const { isAuthenticated } = useAuth();
+  return isAuthenticated ? <Navigate to="/dashboard" replace /> : <HomePage />;
+}
+
+function AuthAwareRedirect() {
+  const { isAuthenticated } = useAuth();
+  return <Navigate to={isAuthenticated ? "/dashboard" : "/"} replace />;
 }
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<HomeEntry />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/activities/new"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER"]}>
-              <ActivityCreatePage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/activities/:id"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER", "ADMIN"]}>
-              <ActivityDetailPage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/activities/:id/edit"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER"]}>
-              <ActivityEditPage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/iep-plans/create"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER"]}>
-              <IEPPlanCreatePage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/iep-plans/:id"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
-              <IEPPlanDetailPage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/iep-plans/:id/edit"
-        element={
-          <RequireAuth>
-            <RequireRole roles={["TEACHER"]}>
-              <IEPPlanEditPage />
-            </RequireRole>
-          </RequireAuth>
-        }
-      />
+
       <Route
         path="/"
         element={
@@ -103,7 +64,7 @@ export default function App() {
           </RequireAuth>
         }
       >
-        <Route index element={<DashboardPage />} />
+        <Route path="dashboard" element={<DashboardPage />} />
         <Route
           path="users"
           element={
@@ -122,10 +83,58 @@ export default function App() {
           }
         />
         <Route
+          path="iep-plans/create"
+          element={
+            <RequireRole roles={["TEACHER"]}>
+              <IEPPlanCreatePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="iep-plans/:id"
+          element={
+            <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
+              <IEPPlanDetailPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="iep-plans/:id/edit"
+          element={
+            <RequireRole roles={["TEACHER"]}>
+              <IEPPlanEditPage />
+            </RequireRole>
+          }
+        />
+        <Route
           path="activities"
           element={
             <RequireRole roles={["TEACHER", "ADMIN"]}>
               <ActivitiesPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="activities/new"
+          element={
+            <RequireRole roles={["TEACHER"]}>
+              <ActivityCreatePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="activities/:id"
+          element={
+            <RequireRole roles={["TEACHER", "ADMIN"]}>
+              <ActivityDetailPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="activities/:id/edit"
+          element={
+            <RequireRole roles={["TEACHER"]}>
+              <ActivityEditPage />
             </RequireRole>
           }
         />
@@ -141,7 +150,8 @@ export default function App() {
           }
         />
       </Route>
-      <Route path="*" element={<Navigate to="/" replace />} />
+
+      <Route path="*" element={<AuthAwareRedirect />} />
     </Routes>
   );
 }

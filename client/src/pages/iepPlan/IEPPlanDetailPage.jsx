@@ -100,23 +100,11 @@ export default function IEPPlanDetailPage() {
   }
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(250,223,188,0.55),_transparent_42%),linear-gradient(180deg,_#fcfaf5_0%,_#f7f0e5_100%)] px-4 py-6 md:px-8 md:py-10">
-        <div className="mx-auto max-w-5xl">
-          <Notice>Loading plan...</Notice>
-        </div>
-      </div>
-    );
+    return <Notice>Loading plan...</Notice>;
   }
 
   if (error && !plan) {
-    return (
-      <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(250,223,188,0.55),_transparent_42%),linear-gradient(180deg,_#fcfaf5_0%,_#f7f0e5_100%)] px-4 py-6 md:px-8 md:py-10">
-        <div className="mx-auto max-w-5xl">
-          <EmptyState title="Plan unavailable" text={error} />
-        </div>
-      </div>
-    );
+    return <EmptyState title="Plan unavailable" text={error} />;
   }
 
   const isClosed = plan?.planStatus === "CLOSED";
@@ -161,8 +149,7 @@ export default function IEPPlanDetailPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_rgba(250,223,188,0.55),_transparent_42%),linear-gradient(180deg,_#fcfaf5_0%,_#f7f0e5_100%)] px-4 py-6 md:px-8 md:py-10">
-      <div className="mx-auto max-w-5xl space-y-6">
+    <div className="space-y-6">
         <PageIntro
           eyebrow={isParent ? "Parent" : "Teacher"}
           title={plan.planTitle}
@@ -373,7 +360,6 @@ export default function IEPPlanDetailPage() {
             </div>
           </Card>
         ) : null}
-      </div>
     </div>
   );
 }

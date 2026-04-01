@@ -1,5 +1,4 @@
-import { useCallback,useMemo, useEffect, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import { useAuth } from "../../context/useAuth.jsx";
 import {
@@ -11,7 +10,9 @@ import {
   Input,
   Notice,
   PageIntro,
+  SectionHeader,
   Select,
+  StatCard,
   Textarea,
 } from "../../components/ui.jsx";
 import { cls, formatDateTime, safeMessage } from "../../lib/utils.js";
@@ -42,26 +43,26 @@ const REMINDER_OPTIONS = [
 ];
 
 const platformHints = {
-  GOOGLE_MEET: "Use a link like https://meet.google.com/abc-defg-hij",
-  ZOOM: "Use a link like https://zoom.us/j/1234567890",
-  TEAMS: "Use a teams.microsoft.com meeting link",
+  GOOGLE_MEET: "Paste a Google Meet link such as https://meet.google.com/abc-defg-hij",
+  ZOOM: "Paste a Zoom link such as https://zoom.us/j/1234567890",
+  TEAMS: "Paste a Microsoft Teams meeting link",
 };
 
 const platformLaunchers = {
   GOOGLE_MEET: {
     label: "Open Google Meet",
     url: "https://meet.google.com/new",
-    help: "Open Google Meet, create the meeting there, then paste the generated link below.",
+    help: "Create the meeting in Google Meet, then paste the generated link here.",
   },
   ZOOM: {
     label: "Open Zoom",
     url: "https://app.zoom.us/wc/home",
-    help: "Open Zoom, sign in if needed, create the meeting there, then paste the generated link below.",
+    help: "Create the meeting in Zoom, then paste the generated link here.",
   },
   TEAMS: {
     label: "Open Teams",
     url: "https://teams.microsoft.com/",
-    help: "Open Microsoft Teams, create the meeting there, then paste the generated link below.",
+    help: "Create the meeting in Microsoft Teams, then paste the generated link here.",
   },
 };
 
@@ -85,7 +86,6 @@ function toDateTimeLocal(value) {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-
   const offsetMs = date.getTimezoneOffset() * 60 * 1000;
   return new Date(date.getTime() - offsetMs).toISOString().slice(0, 16);
 }
@@ -118,8 +118,7 @@ function getReminderLabel(reminderOption) {
 
 function openPlatformWorkspace(platform) {
   const launcher = platformLaunchers[platform];
-  if (!launcher) return;
-  window.open(launcher.url, "_blank", "noopener,noreferrer");
+  if (launcher) window.open(launcher.url, "_blank", "noopener,noreferrer");
 }
 
 function getMeetingCreatorId(meeting) {
@@ -151,13 +150,7 @@ function extractReviewPlanIds(reviewLinks, studentId) {
 
 function meetingMatchesQuery(meeting, query) {
   if (!query) return true;
-  const text = [
-    meeting.title,
-    meeting.meetingType,
-    meeting.platform,
-    meeting.listStatus,
-    getStudentNames(meeting),
-  ]
+  const text = [meeting.title, meeting.meetingType, meeting.platform, meeting.listStatus, getStudentNames(meeting)]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -181,23 +174,29 @@ function buildPayload(form, role, lockedStudentIds = []) {
   if (form.meetingType === "REVIEW") {
     payload.reviewLinks = form.reviewLinks
       .filter((item) => item.studentId)
-      .map((item) => ({
-        studentId: item.studentId,
-        iepPlanIds: item.iepPlanIds,
-      }));
+      .map((item) => ({ studentId: item.studentId, iepPlanIds: item.iepPlanIds }));
   }
 
   return payload;
 }
 
-function MeetingSummaryCard({ label, value, tone = "slate" }) {
+function StudentPickerCard({ student, selected, onClick }) {
   return (
-    <div className="rounded-[24px] border border-white/60 bg-white/70 p-4">
-      <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{label}</p>
-      <div className="mt-3">
-        <Badge tone={tone}>{value}</Badge>
-      </div>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      className={cls(
+        "rounded-[22px] border p-4 text-left transition",
+        selected
+          ? "border-[color:var(--accent-deep)] bg-[#fff4f8]"
+          : "border-[color:var(--line-strong)] bg-white/78 hover:bg-white"
+      )}
+    >
+      <p className="font-semibold text-slate-900">{student.fullName}</p>
+      <p className="mt-1 text-sm text-slate-600">
+        {student.studentCode || "Student"}{student.studentClass ? ` | ${student.studentClass}` : ""}
+      </p>
+    </button>
   );
 }
 
@@ -207,7 +206,6 @@ export default function MeetingsPage() {
   const isTeacher = user.role === "TEACHER";
   const isParent = user.role === "PARENT";
   const canCreate = isAdmin || isTeacher;
-
   const [meetings, setMeetings] = useState([]);
   const [students, setStudents] = useState([]);
   const [reviewOptions, setReviewOptions] = useState({});
@@ -251,16 +249,14 @@ export default function MeetingsPage() {
     selectedMeeting &&
     String(getMeetingCreatorId(selectedMeeting)) === String(user?._id);
 
-  const canAddRecording =
-    canManageSelectedMeeting &&
-    selectedMeeting?.listStatus === "COMPLETED";
+  const canAddRecording = canManageSelectedMeeting && selectedMeeting?.listStatus === "COMPLETED";
 
-  async function loadMeetings() {
+  const loadMeetings = useCallback(async () => {
     const response = isParent ? await api.get("/meetings/my/parent") : await api.get("/meetings");
     const items = isParent ? response.data.meetings || [] : response.data || [];
     setMeetings(items);
     return items;
-  }
+  }, [isParent]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -269,25 +265,21 @@ export default function MeetingsPage() {
       const studentPromise = canCreate
         ? api.get(isAdmin ? "/students" : "/students/my/teacher")
         : Promise.resolve({ data: [] });
-
       const [meetingItems, studentRes] = await Promise.all([meetingPromise, studentPromise]);
       setStudents(studentRes.data || []);
       setError("");
 
-      if (selectedMeetingId) {
-        const exists = meetingItems.some((item) => item._id === selectedMeetingId);
-        if (!exists) {
-          setSelectedMeetingId("");
-          setSelectedMeeting(null);
-          setEditingId("");
-        }
+      if (selectedMeetingId && !meetingItems.some((item) => item._id === selectedMeetingId)) {
+        setSelectedMeetingId("");
+        setSelectedMeeting(null);
+        setEditingId("");
       }
     } catch (err) {
       setError(safeMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [canCreate, user.role]);
+  }, [canCreate, isAdmin, loadMeetings, selectedMeetingId]);
 
   useEffect(() => {
     setMeetingForm(buildInitialForm(user.role));
@@ -297,7 +289,7 @@ export default function MeetingsPage() {
     setEditingId("");
     setReviewOptions({});
     load();
-  }, [load]);
+  }, [load, user.role]);
 
   useEffect(() => {
     if (!selectedMeetingId) {
@@ -310,12 +302,10 @@ export default function MeetingsPage() {
     api
       .get(`/meetings/${selectedMeetingId}`)
       .then((response) => {
-        if (!active) return;
-        setSelectedMeeting(response.data);
+        if (active) setSelectedMeeting(response.data);
       })
       .catch((err) => {
-        if (!active) return;
-        setError(safeMessage(err));
+        if (active) setError(safeMessage(err));
       })
       .finally(() => {
         if (active) setDetailLoading(false);
@@ -334,15 +324,12 @@ export default function MeetingsPage() {
     api
       .get(`/iep-plans/review-options?studentIds=${selectedStudentId}`)
       .then((response) => {
-        if (!active) return;
-        setReviewOptions((current) => ({
-          ...current,
-          ...(response.data.items || {}),
-        }));
+        if (active) {
+          setReviewOptions((current) => ({ ...current, ...(response.data.items || {}) }));
+        }
       })
       .catch((err) => {
-        if (!active) return;
-        setError(safeMessage(err));
+        if (active) setError(safeMessage(err));
       })
       .finally(() => {
         if (active) setReviewLoading(false);
@@ -375,22 +362,13 @@ export default function MeetingsPage() {
         ...current,
         students: nextStudentId ? [nextStudentId] : [],
         reviewLinks: nextStudentId
-          ? [
-              {
-                studentId: nextStudentId,
-                iepPlanIds: extractReviewPlanIds(current.reviewLinks, nextStudentId),
-              },
-            ]
+          ? [{ studentId: nextStudentId, iepPlanIds: extractReviewPlanIds(current.reviewLinks, nextStudentId) }]
           : [],
       }));
       return;
     }
 
-    setMeetingForm((current) => ({
-      ...current,
-      students: selectedIds,
-      reviewLinks: [],
-    }));
+    setMeetingForm((current) => ({ ...current, students: selectedIds, reviewLinks: [] }));
   }
 
   function handleReviewPlanSelection(planIds) {
@@ -403,7 +381,6 @@ export default function MeetingsPage() {
 
   function startEditingMeeting() {
     if (!selectedMeeting || !canManageSelectedMeeting) return;
-
     const lockedStudents = Array.isArray(selectedMeeting.students)
       ? selectedMeeting.students.map((student) => String(student._id || student))
       : [];
@@ -423,9 +400,7 @@ export default function MeetingsPage() {
         selectedMeeting.meetingType === "REVIEW"
           ? (selectedMeeting.reviewLinks || []).map((link) => ({
               studentId: String(link.studentId?._id || link.studentId),
-              iepPlanIds: Array.isArray(link.iepPlanIds)
-                ? link.iepPlanIds.map((plan) => String(plan._id || plan))
-                : [],
+              iepPlanIds: Array.isArray(link.iepPlanIds) ? link.iepPlanIds.map((plan) => String(plan._id || plan)) : [],
             }))
           : [],
     });
@@ -434,10 +409,7 @@ export default function MeetingsPage() {
       api
         .get(`/iep-plans/review-options?studentIds=${lockedStudents[0]}`)
         .then((response) => {
-          setReviewOptions((current) => ({
-            ...current,
-            ...(response.data.items || {}),
-          }));
+          setReviewOptions((current) => ({ ...current, ...(response.data.items || {}) }));
         })
         .catch((err) => {
           setError(safeMessage(err));
@@ -465,8 +437,7 @@ export default function MeetingsPage() {
         if (selectedPlans.length === 0) throw new Error("Select at least one IEP plan for the review meeting.");
       }
 
-      const lockedStudentIds = editingId ? meetingForm.students : [];
-      const payload = buildPayload(meetingForm, user.role, lockedStudentIds);
+      const payload = buildPayload(meetingForm, user.role, editingId ? meetingForm.students : []);
 
       if (editingId) {
         await api.put(`/meetings/${editingId}`, payload);
@@ -538,99 +509,196 @@ export default function MeetingsPage() {
     }
   }
 
+  const upcomingCount = meetings.filter((meeting) => meeting.listStatus === "UPCOMING").length;
+  const completedCount = meetings.filter((meeting) => meeting.listStatus === "COMPLETED").length;
+
   return (
     <div className="space-y-6">
       <PageIntro
         eyebrow={user.role}
-        title="Meetings"
+        title="Meetings and follow-up"
         subtitle={
           isParent
-            ? "View your child-related meetings, schedule details, calendar links, and recordings in one place."
-            : "Create role-safe meetings, align review sessions with IEP plan dates, sync calendar invitations, and manage completed-session recordings."
+            ? "See your child-related meetings, schedule details, review links, and available recordings in one place."
+            : "Create meetings, keep schedules readable, and manage follow-up details without changing the current backend rules."
         }
       />
 
       <div className="grid gap-4 md:grid-cols-3">
-        <MeetingSummaryCard label="Total meetings" value={meetings.length} tone="blue" />
-        <MeetingSummaryCard
-          label="Upcoming"
-          value={meetings.filter((meeting) => meeting.listStatus === "UPCOMING").length}
-          tone="green"
-        />
-        <MeetingSummaryCard
-          label="Completed"
-          value={meetings.filter((meeting) => meeting.listStatus === "COMPLETED").length}
-          tone="slate"
-        />
+        <StatCard label="Total meetings" value={meetings.length} hint="All meetings visible to your role." tone="sage" />
+        <StatCard label="Upcoming" value={upcomingCount} hint="Sessions still ahead on the schedule." tone="sky" />
+        <StatCard label="Completed" value={completedCount} hint="Finished meetings with possible recordings." tone="cream" />
       </div>
 
       {success ? <Notice tone="success">{success}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
-      <div className={canCreate ? "grid gap-6 xl:grid-cols-[1fr_1.1fr]" : "space-y-6"}>
+      <div className={canCreate ? "grid gap-6 xl:grid-cols-[0.96fr_1.04fr]" : "space-y-6"}>
         {canCreate ? (
-          <Card className="bg-gradient-to-br from-white/90 via-orange-50/70 to-amber-50/80">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.24em] text-[color:var(--brand)]">
-                  {editingId ? "Edit workflow" : "Create workflow"}
-                </p>
-                <h2 className="section-title mt-2 text-2xl font-bold">
-                  {editingId ? "Update meeting" : "Create meeting"}
-                </h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  {isAdmin
-                    ? "Admin meetings always target all students and linked parents."
-                    : meetingForm.meetingType === "REVIEW"
-                      ? "Review meetings are teacher-only and the backend aligns the meeting date to the selected IEP goal review date."
-                      : "Teacher meetings can target one or more assigned students."}
-                </p>
-              </div>
-              {editingId ? (
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    resetForm();
-                    setSuccess("");
-                  }}
-                >
-                  Cancel edit
-                </Button>
-              ) : null}
-            </div>
+          <Card className="bg-white/82">
+            <SectionHeader
+              eyebrow={editingId ? "Edit flow" : "Create flow"}
+              title={editingId ? "Update meeting" : "Schedule a meeting"}
+              subtitle={
+                isAdmin
+                  ? "Admin meetings target all students and linked parents through the existing backend behavior."
+                  : meetingForm.meetingType === "REVIEW"
+                    ? "Review meetings use one assigned student and one or more linked IEP plans."
+                    : "Choose one or more assigned students for the meeting."
+              }
+              actions={editingId ? <Button variant="secondary" onClick={resetForm}>Cancel edit</Button> : null}
+            />
 
-            <form className="mt-6 space-y-4" onSubmit={handleSubmit}>
-              <Field label="Meeting title">
-                <Input
-                  value={meetingForm.title}
-                  onChange={(event) =>
-                    setMeetingForm((current) => ({ ...current, title: event.target.value }))
-                  }
-                  required
-                />
-              </Field>
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Meeting type">
-                  <Select
-                    value={meetingForm.meetingType}
-                    onChange={(event) => handleMeetingTypeChange(event.target.value)}
-                    disabled={Boolean(editingId)}
-                  >
-                    {meetingTypeOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </Select>
+            <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
+              <div className="grid gap-4">
+                <Field label="Meeting title">
+                  <Input
+                    value={meetingForm.title}
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, title: event.target.value }))}
+                    placeholder="Example: Term review meeting"
+                    required
+                  />
                 </Field>
 
-                <Field label="Platform" hint={platformHints[meetingForm.platform]}>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <Field label="Meeting type">
+                    <Select value={meetingForm.meetingType} onChange={(event) => handleMeetingTypeChange(event.target.value)}>
+                      {meetingTypeOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+
+                  <Field label="Reminder">
+                    <Select
+                      value={meetingForm.reminderOption}
+                      onChange={(event) =>
+                        setMeetingForm((current) => ({ ...current, reminderOption: event.target.value }))
+                      }
+                    >
+                      {REMINDER_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                </div>
+              </div>
+
+              {isAdmin ? (
+                <div className="rounded-[24px] bg-[#f7f4ed] p-5 text-sm leading-6 text-slate-700">
+                  This meeting will be created for all students and the linked parent audience supported by your backend.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <Field
+                    label={meetingForm.meetingType === "REVIEW" ? "Select one student" : "Select students"}
+                    hint={
+                      meetingForm.meetingType === "REVIEW"
+                        ? "Review meetings use one student so related IEP plans can be linked."
+                        : "Choose every assigned student who should be included."
+                    }
+                  >
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {students.map((student) => {
+                        const selected = meetingForm.students.includes(String(student._id));
+                        return (
+                          <StudentPickerCard
+                            key={student._id}
+                            student={student}
+                            selected={selected}
+                            onClick={() =>
+                              handleStudentSelection(
+                                meetingForm.meetingType === "REVIEW"
+                                  ? [String(student._id)]
+                                  : selected
+                                    ? meetingForm.students.filter((id) => id !== String(student._id))
+                                    : [...meetingForm.students, String(student._id)]
+                              )
+                            }
+                          />
+                        );
+                      })}
+                    </div>
+                  </Field>
+
+                  {meetingForm.meetingType === "REVIEW" ? (
+                    <div className="rounded-[24px] bg-[#f5fbfa] p-5">
+                      <p className="text-sm font-semibold text-slate-800">Linked IEP plans</p>
+                      <p className="mt-1 text-sm text-slate-600">
+                        Select the plan or plans that should be part of this review meeting.
+                      </p>
+                      {reviewLoading ? (
+                        <p className="mt-4 text-sm text-slate-500">Loading review-linked plans...</p>
+                      ) : !selectedStudentId ? (
+                        <p className="mt-4 text-sm text-slate-500">Choose a student to load review options.</p>
+                      ) : reviewPlanOptions.length === 0 ? (
+                        <p className="mt-4 text-sm text-slate-500">No review-ready IEP plans were found for this student.</p>
+                      ) : (
+                        <div className="mt-4 grid gap-3">
+                          {reviewPlanOptions.map((plan) => {
+                            const checked = meetingForm.reviewLinks[0]?.iepPlanIds?.includes(String(plan._id)) || false;
+                            return (
+                              <label
+                                key={plan._id}
+                                className="flex items-start gap-3 rounded-[22px] border border-[color:var(--line-strong)] bg-white/80 px-4 py-4"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={(event) =>
+                                    handleReviewPlanSelection(
+                                      event.target.checked
+                                        ? [...(meetingForm.reviewLinks[0]?.iepPlanIds || []), String(plan._id)]
+                                        : (meetingForm.reviewLinks[0]?.iepPlanIds || []).filter((id) => id !== String(plan._id))
+                                    )
+                                  }
+                                  className="mt-1"
+                                />
+                                <span>
+                                  <span className="block font-semibold text-slate-900">{plan.planTitle}</span>
+                                  <span className="mt-1 block text-sm text-slate-600">
+                                    {plan.academicYear} {plan.planStatus ? `| ${plan.planStatus}` : ""}
+                                  </span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Start date and time">
+                  <Input
+                    type="datetime-local"
+                    value={meetingForm.startAt}
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, startAt: event.target.value }))}
+                    required
+                  />
+                </Field>
+
+                <Field label="End date and time">
+                  <Input
+                    type="datetime-local"
+                    value={meetingForm.endAt}
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, endAt: event.target.value }))}
+                    required
+                  />
+                </Field>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Meeting platform">
                   <Select
                     value={meetingForm.platform}
-                    onChange={(event) =>
-                      setMeetingForm((current) => ({ ...current, platform: event.target.value }))
-                    }
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, platform: event.target.value }))}
                   >
                     {PLATFORM_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -639,173 +707,54 @@ export default function MeetingsPage() {
                     ))}
                   </Select>
                 </Field>
-              </div>
 
-              {isAdmin ? (
-                <Field label="Student scope" hint="This is fixed by backend validation for admin-created meetings.">
-                  <Input value="ALL students" disabled />
-                </Field>
-              ) : (
-                <Field
-                  label={meetingForm.meetingType === "REVIEW" ? "Student" : "Assigned students"}
-                  hint={
-                    meetingForm.meetingType === "REVIEW"
-                      ? "Review meetings are limited to one assigned student."
-                      : "Select one or more assigned students."
-                  }
-                >
-                  <Select
-                    multiple={meetingForm.meetingType !== "REVIEW"}
-                    className={cls(meetingForm.meetingType !== "REVIEW" && "min-h-36")}
-                    value={meetingForm.students}
-                    onChange={(event) =>
-                      handleStudentSelection(
-                        Array.from(event.target.selectedOptions).map((option) => option.value)
-                      )
-                    }
-                    disabled={Boolean(editingId)}
-                  >
-                    {students.map((student) => (
-                      <option key={student._id} value={student._id}>
-                        {student.fullName} ({student.studentCode})
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              )}
-
-              {isTeacher && meetingForm.meetingType === "REVIEW" ? (
-                <Field
-                  label="Linked IEP plans"
-                  hint="The backend validates the plans and shifts the meeting date to the matched goal review date."
-                >
-                  <Select
-                    multiple
-                    className="min-h-36"
-                    value={meetingForm.reviewLinks[0]?.iepPlanIds || []}
-                    onChange={(event) =>
-                      handleReviewPlanSelection(
-                        Array.from(event.target.selectedOptions).map((option) => option.value)
-                      )
-                    }
-                    disabled={!selectedStudentId || reviewLoading}
-                  >
-                    {reviewPlanOptions.map((plan) => (
-                      <option key={plan._id} value={plan._id}>
-                        {plan.planTitle} | {plan.academicYear} | {plan.planStatus}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
-              ) : null}
-
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field
-                  label={meetingForm.meetingType === "REVIEW" ? "Preferred start time" : "Start at"}
-                  hint={
-                    meetingForm.meetingType === "REVIEW"
-                      ? "Date will be overridden by the linked review date, but this time is preserved."
-                      : undefined
-                  }
-                >
+                <Field label="Meeting link" hint={platformHints[meetingForm.platform]}>
                   <Input
-                    type="datetime-local"
-                    value={meetingForm.startAt}
-                    onChange={(event) =>
-                      setMeetingForm((current) => ({ ...current, startAt: event.target.value }))
-                    }
-                    required
-                  />
-                </Field>
-
-                <Field
-                  label={meetingForm.meetingType === "REVIEW" ? "Preferred end time" : "End at"}
-                  hint={
-                    meetingForm.meetingType === "REVIEW"
-                      ? "Duration is preserved after the review date alignment."
-                      : undefined
-                  }
-                >
-                  <Input
-                    type="datetime-local"
-                    value={meetingForm.endAt}
-                    onChange={(event) =>
-                      setMeetingForm((current) => ({ ...current, endAt: event.target.value }))
-                    }
-                    required
+                    value={meetingForm.meetingLink}
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, meetingLink: event.target.value }))}
+                    placeholder="https://..."
                   />
                 </Field>
               </div>
 
-              <Field label="Meeting link" hint={platformHints[meetingForm.platform]}>
-                <div className="space-y-3">
-                  <div className="flex flex-col gap-3 md:flex-row">
-                    <Input
-                      value={meetingForm.meetingLink}
-                      onChange={(event) =>
-                        setMeetingForm((current) => ({ ...current, meetingLink: event.target.value }))
-                      }
-                      placeholder="https://..."
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="md:w-auto md:shrink-0"
-                      onClick={() => openPlatformWorkspace(meetingForm.platform)}
-                    >
-                      {platformLaunchers[meetingForm.platform]?.label || "Open platform"}
-                    </Button>
-                  </div>
-                  <Notice tone="info">
+              <div className="rounded-[24px] bg-[#f8f6ef] p-5">
+                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                  <p className="text-sm leading-6 text-slate-700">
                     {platformLaunchers[meetingForm.platform]?.help ||
-                      "Open the selected platform, create the meeting there, then paste the link here."}
-                  </Notice>
+                      "Create the meeting in your chosen platform, then paste the link above."}
+                  </p>
+                  <Button variant="secondary" onClick={() => openPlatformWorkspace(meetingForm.platform)}>
+                    {platformLaunchers[meetingForm.platform]?.label || "Open platform"}
+                  </Button>
                 </div>
-              </Field>
+              </div>
 
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label="Objectives">
                   <Textarea
-                    rows={3}
+                    rows={4}
                     value={meetingForm.objectives}
-                    onChange={(event) =>
-                      setMeetingForm((current) => ({ ...current, objectives: event.target.value }))
-                    }
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, objectives: event.target.value }))}
+                    placeholder="What should this meeting help clarify or achieve?"
                   />
                 </Field>
 
                 <Field label="Agenda notes">
                   <Textarea
-                    rows={3}
+                    rows={4}
                     value={meetingForm.agendaNotes}
-                    onChange={(event) =>
-                      setMeetingForm((current) => ({ ...current, agendaNotes: event.target.value }))
-                    }
+                    onChange={(event) => setMeetingForm((current) => ({ ...current, agendaNotes: event.target.value }))}
+                    placeholder="Add key topics, reminders, or follow-up notes."
                   />
                 </Field>
               </div>
 
-              <Field label="Reminder">
-                <Select
-                  value={meetingForm.reminderOption}
-                  onChange={(event) =>
-                    setMeetingForm((current) => ({ ...current, reminderOption: event.target.value }))
-                  }
-                >
-                  {REMINDER_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
-
               <div className="flex flex-wrap gap-3">
                 <Button type="submit" disabled={submitting}>
-                  {submitting ? (editingId ? "Updating..." : "Creating...") : editingId ? "Update meeting" : "Create meeting"}
+                  {submitting ? (editingId ? "Updating..." : "Scheduling...") : editingId ? "Update meeting" : "Schedule meeting"}
                 </Button>
                 {!editingId ? (
-                  <Button type="button" variant="ghost" onClick={resetForm}>
+                  <Button variant="ghost" onClick={resetForm}>
                     Clear form
                   </Button>
                 ) : null}
@@ -816,29 +765,28 @@ export default function MeetingsPage() {
 
         <div className="space-y-6">
           <Card>
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
-                <h2 className="section-title text-2xl font-bold">Meeting library</h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  {isParent
-                    ? "Only meetings linked to your child are visible."
-                    : "Admins see all meetings. Teachers see created meetings and assigned-student meetings."}
-                </p>
-              </div>
-              <Button variant="secondary" onClick={load} disabled={loading}>
-                {loading ? "Refreshing..." : "Refresh"}
-              </Button>
-            </div>
+            <SectionHeader
+              title="Meeting list"
+              subtitle={
+                isParent
+                  ? "Only meetings connected to your child are shown here."
+                  : "Filter meetings by status, type, or search terms."
+              }
+              actions={
+                <Button variant="secondary" onClick={load} disabled={loading}>
+                  {loading ? "Refreshing..." : "Refresh"}
+                </Button>
+              }
+            />
 
-            <div className="mt-5 grid gap-4 md:grid-cols-[1fr_180px_220px]">
+            <div className="mt-6 grid gap-4 md:grid-cols-[1fr_190px_220px]">
               <Field label="Search">
                 <Input
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Search by title, type, platform, or student"
+                  placeholder="Search by title, student, platform, or type"
                 />
               </Field>
-
               <Field label="Status">
                 <Select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
                   <option value="ALL">All statuses</option>
@@ -846,7 +794,6 @@ export default function MeetingsPage() {
                   <option value="COMPLETED">Completed</option>
                 </Select>
               </Field>
-
               <Field label="Meeting type">
                 <Select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
                   <option value="ALL">All meeting types</option>
@@ -861,14 +808,11 @@ export default function MeetingsPage() {
               </Field>
             </div>
 
-            <div className="mt-5 space-y-4">
+            <div className="mt-6 space-y-4">
               {loading ? (
                 <p className="text-sm text-slate-500">Loading meetings...</p>
               ) : filteredMeetings.length === 0 ? (
-                <EmptyState
-                  title="No meetings found"
-                  text="Try changing the filters or create a new meeting to start the schedule."
-                />
+                <EmptyState title="No meetings found" text="Try adjusting the filters or schedule a new meeting to begin." />
               ) : (
                 filteredMeetings.map((meeting) => {
                   const isSelected = selectedMeetingId === meeting._id;
@@ -879,10 +823,10 @@ export default function MeetingsPage() {
                       type="button"
                       onClick={() => setSelectedMeetingId(meeting._id)}
                       className={cls(
-                        "w-full rounded-[24px] border p-5 text-left transition",
+                        "w-full rounded-[26px] border p-5 text-left transition",
                         isSelected
-                          ? "border-orange-300 bg-orange-50/80 shadow-[0_16px_40px_rgba(249,115,22,0.12)]"
-                          : "border-white/60 bg-white/75 hover:border-orange-200 hover:bg-white"
+                          ? "border-[color:var(--accent-deep)] bg-[#fff4f8] shadow-[0_14px_30px_rgba(201,106,141,0.12)]"
+                          : "border-[color:var(--line-strong)] bg-white/78 hover:bg-white"
                       )}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -891,15 +835,12 @@ export default function MeetingsPage() {
                           <p className="mt-1 text-sm text-slate-600">{getMeetingTypeLabel(meeting.meetingType)}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                          <Badge tone={meeting.listStatus === "UPCOMING" ? "green" : "slate"}>
-                            {meeting.listStatus}
-                          </Badge>
+                          <Badge tone={meeting.listStatus === "UPCOMING" ? "green" : "slate"}>{meeting.listStatus}</Badge>
                           <Badge tone="blue">{getPlatformLabel(meeting.platform)}</Badge>
                           {createdBySelf ? <Badge tone="orange">Creator</Badge> : null}
                         </div>
                       </div>
-
-                      <div className="mt-4 grid gap-3 text-sm text-slate-600 md:grid-cols-2">
+                      <div className="mt-4 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
                         <p>{formatDateTime(meeting.startAt)}</p>
                         <p>{getStudentNames(meeting)}</p>
                       </div>
@@ -909,98 +850,92 @@ export default function MeetingsPage() {
               )}
             </div>
           </Card>
-
-          <Card className="bg-gradient-to-br from-white/85 via-slate-50/80 to-orange-50/60">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h2 className="section-title text-2xl font-bold">Meeting details</h2>
-                <p className="mt-2 text-sm text-slate-600">
-                  Open one meeting to view calendar sync, review links, attendees, and recording access.
-                </p>
-              </div>
-
-              {canManageSelectedMeeting ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button variant="secondary" onClick={startEditingMeeting}>
-                    Edit
-                  </Button>
-                  <Button variant="danger" onClick={handleDeleteMeeting} disabled={deleting}>
-                    {deleting ? "Deleting..." : "Delete"}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
+          <Card className="bg-white/82">
+            <SectionHeader
+              title="Meeting details"
+              subtitle="Select a meeting to review the schedule, participants, links, and recording details."
+              actions={
+                canManageSelectedMeeting ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" onClick={startEditingMeeting}>Edit</Button>
+                    <Button variant="danger" onClick={handleDeleteMeeting} disabled={deleting}>
+                      {deleting ? "Deleting..." : "Delete"}
+                    </Button>
+                  </div>
+                ) : null
+              }
+            />
 
             {detailLoading ? (
-              <p className="mt-5 text-sm text-slate-500">Loading meeting details...</p>
+              <p className="mt-6 text-sm text-slate-500">Loading meeting details...</p>
             ) : !selectedMeeting ? (
-              <div className="mt-5">
+              <div className="mt-6">
                 <EmptyState
                   title="Select a meeting"
-                  text="Choose a meeting from the list to view full details and available actions."
+                  text="Choose an item from the meeting list to see the full schedule and available actions."
                 />
               </div>
             ) : (
               <div className="mt-6 space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-4 rounded-[24px] bg-white/80 p-5">
-                  <div>
-                    <p className="text-xl font-bold text-slate-900">{selectedMeeting.title}</p>
-                    <p className="mt-1 text-sm text-slate-600">
-                      {getMeetingTypeLabel(selectedMeeting.meetingType)} | {getPlatformLabel(selectedMeeting.platform)}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge tone={selectedMeeting.listStatus === "UPCOMING" ? "green" : "slate"}>
-                      {selectedMeeting.listStatus}
-                    </Badge>
-                    {selectedMeeting.googleEventLink ? <Badge tone="blue">Calendar synced</Badge> : null}
-                    {selectedMeeting.recordingUrl ? <Badge tone="orange">Recording ready</Badge> : null}
+                <div className="rounded-[26px] bg-[#f8f6ef] p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="section-title text-2xl font-bold text-slate-900">{selectedMeeting.title}</p>
+                      <p className="mt-2 text-sm text-slate-600">
+                        {getMeetingTypeLabel(selectedMeeting.meetingType)} | {getPlatformLabel(selectedMeeting.platform)}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <Badge tone={selectedMeeting.listStatus === "UPCOMING" ? "green" : "slate"}>{selectedMeeting.listStatus}</Badge>
+                      {selectedMeeting.googleEventLink ? <Badge tone="blue">Calendar synced</Badge> : null}
+                      {selectedMeeting.recordingUrl ? <Badge tone="orange">Recording ready</Badge> : null}
+                    </div>
                   </div>
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2">
-                  <div className="rounded-[24px] bg-white/75 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Schedule</p>
+                  <div className="rounded-[24px] bg-white/78 p-5">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Schedule</p>
                     <p className="mt-3 text-sm text-slate-700">Start: {formatDateTime(selectedMeeting.startAt)}</p>
                     <p className="mt-2 text-sm text-slate-700">End: {formatDateTime(selectedMeeting.endAt)}</p>
                     <p className="mt-2 text-sm text-slate-700">Reminder: {getReminderLabel(selectedMeeting.reminderOption)}</p>
                   </div>
-
-                  <div className="rounded-[24px] bg-white/75 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Participants</p>
+                  <div className="rounded-[24px] bg-white/78 p-5">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Participants</p>
                     <p className="mt-3 text-sm text-slate-700">Students: {getStudentNames(selectedMeeting)}</p>
                     <p className="mt-2 text-sm text-slate-700">Parents: {getParentNames(selectedMeeting)}</p>
                     <p className="mt-2 text-sm text-slate-700">
-                      Creator:{" "}
-                      {selectedMeeting.createdBy?.fullName || selectedMeeting.createdBy?.email || "Unknown user"}
+                      Creator: {selectedMeeting.createdBy?.fullName || selectedMeeting.createdBy?.email || "Unknown user"}
                     </p>
                   </div>
                 </div>
 
-                {selectedMeeting.objectives || selectedMeeting.agendaNotes ? (
+                {(selectedMeeting.objectives || selectedMeeting.agendaNotes) ? (
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="rounded-[24px] bg-white/75 p-5">
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Objectives</p>
-                      <p className="mt-3 text-sm text-slate-700">{selectedMeeting.objectives || "No objectives added."}</p>
+                    <div className="rounded-[24px] bg-white/78 p-5">
+                      <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Objectives</p>
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">
+                        {selectedMeeting.objectives || "No objectives added."}
+                      </p>
                     </div>
-                    <div className="rounded-[24px] bg-white/75 p-5">
-                      <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Agenda</p>
-                      <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700">
+                    <div className="rounded-[24px] bg-white/78 p-5">
+                      <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Agenda notes</p>
+                      <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">
                         {selectedMeeting.agendaNotes || "No agenda notes added."}
                       </p>
                     </div>
                   </div>
                 ) : null}
 
-                <div className="rounded-[24px] bg-white/75 p-5">
-                  <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Links</p>
-                  <div className="mt-3 flex flex-wrap gap-3">
+                <div className="rounded-[24px] bg-white/78 p-5">
+                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
+                  <div className="mt-4 flex flex-wrap gap-3">
                     {selectedMeeting.meetingLink ? (
                       <a
                         href={selectedMeeting.meetingLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                        className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
                       >
                         Open meeting link
                       </a>
@@ -1012,7 +947,7 @@ export default function MeetingsPage() {
                         href={selectedMeeting.googleEventLink}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-2xl bg-white px-4 py-3 text-sm font-semibold text-slate-900"
+                        className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
                       >
                         Open calendar event
                       </a>
@@ -1022,7 +957,7 @@ export default function MeetingsPage() {
                         href={selectedMeeting.recordingUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="rounded-2xl bg-[color:var(--brand)] px-4 py-3 text-sm font-semibold text-white"
+                        className="inline-flex items-center justify-center rounded-full bg-[color:var(--brand)] px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
                       >
                         Watch recording
                       </a>
@@ -1031,17 +966,15 @@ export default function MeetingsPage() {
                 </div>
 
                 {selectedMeeting.meetingType === "REVIEW" ? (
-                  <div className="rounded-[24px] bg-white/75 p-5">
-                    <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Review links</p>
+                  <div className="rounded-[24px] bg-white/78 p-5">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Linked review plans</p>
                     <div className="mt-4 space-y-3">
                       {(selectedMeeting.reviewLinks || []).length === 0 ? (
-                        <p className="text-sm text-slate-500">No review links were attached.</p>
+                        <p className="text-sm text-slate-500">No review-linked plans were attached to this meeting.</p>
                       ) : (
                         selectedMeeting.reviewLinks.map((link) => (
                           <div key={String(link.studentId?._id || link.studentId)} className="rounded-[20px] bg-white p-4">
-                            <p className="font-semibold text-slate-900">
-                              {link.studentId?.fullName || "Selected student"}
-                            </p>
+                            <p className="font-semibold text-slate-900">{link.studentId?.fullName || "Selected student"}</p>
                             <div className="mt-3 flex flex-wrap gap-2">
                               {(link.iepPlanIds || []).length === 0 ? (
                                 <Badge tone="slate">No linked plans</Badge>
@@ -1061,71 +994,44 @@ export default function MeetingsPage() {
                 ) : null}
 
                 {(selectedMeeting.recordingUrl || canAddRecording) ? (
-                  <div className="rounded-[24px] bg-white/75 p-5">
-                    <div className="flex flex-wrap items-start justify-between gap-4">
-                      <div>
-                        <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Recording</p>
-                        <p className="mt-2 text-sm text-slate-600">
-                          Completed meetings can store a YouTube recording link for parent-safe viewing.
-                        </p>
-                      </div>
-                    </div>
-
+                  <div className="rounded-[24px] bg-white/78 p-5">
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Recording</p>
+                    <p className="mt-2 text-sm leading-6 text-slate-600">
+                      Completed meetings can store a parent-safe recording link and summary notes.
+                    </p>
                     {selectedMeeting.recordingUrl ? (
                       <div className="mt-4 rounded-[20px] bg-white p-4">
-                        <p className="font-semibold text-slate-900">
-                          {selectedMeeting.recordingTitle || "Session recording"}
-                        </p>
-                        <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">
+                        <p className="font-semibold text-slate-900">{selectedMeeting.recordingTitle || "Session recording"}</p>
+                        <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600">
                           {selectedMeeting.recordingNotes || "No recording notes added."}
                         </p>
-                        <p className="mt-3 text-xs text-slate-500">
-                          Added at {formatDateTime(selectedMeeting.recordingAddedAt)}
-                        </p>
+                        <p className="mt-3 text-xs text-slate-500">Added at {formatDateTime(selectedMeeting.recordingAddedAt)}</p>
                       </div>
                     ) : null}
 
                     {canAddRecording ? (
-                      <form className="mt-4 space-y-4" onSubmit={handleRecordingSubmit}>
-                        <Field label="YouTube recording link">
+                      <form className="mt-5 space-y-4" onSubmit={handleRecordingSubmit}>
+                        <Field label="Recording link">
                           <Input
                             value={recordingForm.recordingUrl}
-                            onChange={(event) =>
-                              setRecordingForm((current) => ({
-                                ...current,
-                                recordingUrl: event.target.value,
-                              }))
-                            }
+                            onChange={(event) => setRecordingForm((current) => ({ ...current, recordingUrl: event.target.value }))}
                             placeholder="https://youtube.com/..."
                             required
                           />
                         </Field>
-
                         <Field label="Recording title">
                           <Input
                             value={recordingForm.recordingTitle}
-                            onChange={(event) =>
-                              setRecordingForm((current) => ({
-                                ...current,
-                                recordingTitle: event.target.value,
-                              }))
-                            }
+                            onChange={(event) => setRecordingForm((current) => ({ ...current, recordingTitle: event.target.value }))}
                           />
                         </Field>
-
-                        <Field label="Notes">
+                        <Field label="Recording notes">
                           <Textarea
                             rows={3}
                             value={recordingForm.recordingNotes}
-                            onChange={(event) =>
-                              setRecordingForm((current) => ({
-                                ...current,
-                                recordingNotes: event.target.value,
-                              }))
-                            }
+                            onChange={(event) => setRecordingForm((current) => ({ ...current, recordingNotes: event.target.value }))}
                           />
                         </Field>
-
                         <Button type="submit" disabled={recordingSubmitting}>
                           {recordingSubmitting
                             ? selectedMeeting.recordingUrl
