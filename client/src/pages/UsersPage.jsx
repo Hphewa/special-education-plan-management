@@ -1,18 +1,28 @@
-import { useEffect, useState } from "react";
-import api from "../lib/api.js";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
+import ConfirmDialog from "../components/ConfirmDialog.jsx";
+import PasswordField from "../components/PasswordField.jsx";
+import UserFilters from "../components/users/UserFilters.jsx";
+import UserForm from "../components/users/UserForm.jsx";
+import UserTable from "../components/users/UserTable.jsx";
 import {
   Button,
   Card,
   EmptyState,
-  Field,
-  Input,
+  LoadingBlock,
   Notice,
   PageIntro,
-  Select,
 } from "../components/ui.jsx";
+import api from "../lib/api.js";
+import {
+  normalizeUserRecord,
+  validateChangePasswordForm,
+  validateCreateUserForm,
+  validateUpdateUserForm,
+} from "../lib/accountValidation.js";
 import { safeMessage } from "../lib/utils.js";
 
-const initialForm = {
+const initialCreateForm = {
   fullName: "",
   email: "",
   phone: "",
@@ -20,131 +30,409 @@ const initialForm = {
   role: "TEACHER",
 };
 
+const initialFilters = {
+  q: "",
+  role: "ALL",
+  isActive: "ALL",
+  page: 1,
+  limit: 10,
+};
+
 export default function UsersPage() {
-  const [users, setUsers] = useState([]);
-  const [query, setQuery] = useState("");
-  const [form, setForm] = useState(initialForm);
+  const location = useLocation();
+  const [data, setData] = useState({
+    items: [],
+    page: 1,
+    limit: 10,
+    total: 0,
+    totalPages: 1,
+  });
+  const [filters, setFilters] = useState(initialFilters);
   const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(location.state?.notice || "");
   const [error, setError] = useState("");
 
-  async function loadUsers() {
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createForm, setCreateForm] = useState(initialCreateForm);
+  const [createErrors, setCreateErrors] = useState({});
+  const [createError, setCreateError] = useState("");
+  const [creating, setCreating] = useState(false);
+
+  const [editingUser, setEditingUser] = useState(null);
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    role: "TEACHER",
+    phone: "",
+    isActive: true,
+  });
+  const [editErrors, setEditErrors] = useState({});
+  const [editError, setEditError] = useState("");
+  const [editing, setEditing] = useState(false);
+
+  const [resetUser, setResetUser] = useState(null);
+  const [resetForm, setResetForm] = useState({
+    currentPassword: "",
+    newPassword: "",
+    confirmPassword: "",
+  });
+  const [resetErrors, setResetErrors] = useState({});
+  const [resetError, setResetError] = useState("");
+  const [resetting, setResetting] = useState(false);
+
+  const [deleteUser, setDeleteUser] = useState(null);
+  const [deleting, setDeleting] = useState(false);
+
+  const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await api.get("/users?limit=100");
-      setUsers(response.data.items || []);
+      const response = await api.get("/users", {
+        params: {
+          q: filters.q || undefined,
+          role: filters.role === "ALL" ? undefined : filters.role,
+          isActive: filters.isActive === "ALL" ? undefined : filters.isActive,
+          page: filters.page,
+          limit: filters.limit,
+        },
+      });
+
+      setData({
+        items: (response.data.items || []).map(normalizeUserRecord),
+        page: response.data.page || filters.page,
+        limit: response.data.limit || filters.limit,
+        total: response.data.total || 0,
+        totalPages: response.data.totalPages || 1,
+      });
       setError("");
     } catch (err) {
       setError(safeMessage(err));
     } finally {
       setLoading(false);
     }
-  }
+  }, [filters]);
 
   useEffect(() => {
     loadUsers();
-  }, []);
+  }, [loadUsers]);
 
-  async function handleSubmit(event) {
+  function updateFilter(field, value) {
+    setFilters((current) => ({
+      ...current,
+      [field]: value,
+      page: field === "page" ? value : 1,
+    }));
+  }
+
+  function openEdit(user) {
+    const nextUser = normalizeUserRecord(user);
+    setEditingUser(nextUser);
+    setEditForm({
+      fullName: nextUser.fullName || "",
+      role: nextUser.role || "TEACHER",
+      phone: nextUser.phone || "",
+      isActive: Boolean(nextUser.isActive),
+    });
+    setEditErrors({});
+    setEditError("");
+  }
+
+  async function handleCreateSubmit(event) {
     event.preventDefault();
-    setSubmitting(true);
-    setError("");
-    setNotice("");
+    const validationErrors = validateCreateUserForm(createForm);
+    setCreateErrors(validationErrors);
+    setCreateError("");
+    if (Object.keys(validationErrors).length > 0) return;
+
+    setCreating(true);
     try {
-      await api.post("/users", form);
-      setNotice("User created and credentials email sent.");
-      setForm(initialForm);
+      const response = await api.post("/users", {
+        fullName: createForm.fullName.trim(),
+        email: createForm.email.trim(),
+        phone: createForm.phone.trim(),
+        password: createForm.password,
+        role: createForm.role,
+      });
+      const createdUser = normalizeUserRecord(response.data);
+      setNotice(
+        `User created and credentials email sent. Generated username: ${createdUser.username || "Pending from backend"}.`
+      );
+      setCreateForm(initialCreateForm);
+      setCreateOpen(false);
       await loadUsers();
     } catch (err) {
-      setError(safeMessage(err));
+      setCreateError(safeMessage(err));
     } finally {
-      setSubmitting(false);
+      setCreating(false);
     }
   }
 
-  const filtered = users.filter((user) => {
-    const text = `${user.fullName} ${user.email} ${user.role}`.toLowerCase();
-    return text.includes(query.toLowerCase());
-  });
+  async function handleEditSubmit(event) {
+    event.preventDefault();
+    const validationErrors = validateUpdateUserForm(editForm);
+    setEditErrors(validationErrors);
+    setEditError("");
+    if (Object.keys(validationErrors).length > 0 || !editingUser) return;
+
+    setEditing(true);
+    try {
+      await api.put(`/users/${editingUser._id}`, {
+        fullName: editForm.fullName.trim(),
+        role: editForm.role,
+        phone: editForm.phone.trim(),
+        isActive: editForm.isActive,
+      });
+      setNotice("User details updated.");
+      setEditingUser(null);
+      await loadUsers();
+    } catch (err) {
+      setEditError(safeMessage(err));
+    } finally {
+      setEditing(false);
+    }
+  }
+
+  async function handleResetPassword() {
+    const validationErrors = validateChangePasswordForm(resetForm);
+    const nextErrors = {
+      newPassword: validationErrors.newPassword || "",
+      confirmPassword: validationErrors.confirmPassword || "",
+    };
+    setResetErrors(nextErrors);
+    setResetError("");
+    if (nextErrors.newPassword || nextErrors.confirmPassword || !resetUser) return;
+
+    setResetting(true);
+    try {
+      const response = await api.put(`/users/${resetUser._id}/reset-password`, {
+        newPassword: resetForm.newPassword,
+      });
+      setNotice(response.data.message || "Password updated.");
+      setResetUser(null);
+      setResetForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+    } catch (err) {
+      setResetError(safeMessage(err));
+    } finally {
+      setResetting(false);
+    }
+  }
+
+  async function handleDeleteUser() {
+    if (!deleteUser) return;
+    setDeleting(true);
+    try {
+      const response = await api.delete(`/users/${deleteUser._id}`);
+      setNotice(response.data.message || "User deleted.");
+      setDeleteUser(null);
+      if (data.items.length === 1 && filters.page > 1) {
+        setFilters((current) => ({ ...current, page: current.page - 1 }));
+      } else {
+        await loadUsers();
+      }
+    } catch (err) {
+      setError(safeMessage(err));
+      setDeleteUser(null);
+    } finally {
+      setDeleting(false);
+    }
+  }
 
   return (
-    <div className="space-y-6">
+    <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
       <PageIntro
         eyebrow="Admin"
         title="User management"
-        subtitle="Create teacher, parent, and admin accounts directly from the frontend."
+        subtitle="Create, review, and maintain BrightPath user accounts using the existing admin-only backend APIs."
+        actions={
+          <Button onClick={() => setCreateOpen(true)}>
+            Create user
+          </Button>
+        }
       />
-      <div className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-        <Card>
-          <h2 className="section-title text-2xl font-bold">Create account</h2>
-          <form className="mt-5 space-y-4" onSubmit={handleSubmit}>
-            <Field label="Full name">
-              <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} required />
-            </Field>
-            <Field label="Email">
-              <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
-            </Field>
-            <Field label="Phone">
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </Field>
-            <Field label="Temporary password">
-              <Input type="password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} required />
-            </Field>
-            <Field label="Role">
-              <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                <option value="TEACHER">Teacher</option>
-                <option value="PARENT">Parent</option>
-                <option value="ADMIN">Admin</option>
-              </Select>
-            </Field>
-            {notice ? <Notice tone="success">{notice}</Notice> : null}
-            {error ? <Notice tone="error">{error}</Notice> : null}
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Creating..." : "Create user"}
-            </Button>
-          </form>
+
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="bg-[linear-gradient(135deg,rgba(108,138,228,0.15),rgba(255,255,255,0.98))]">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Total users</p>
+          <p className="mt-4 text-4xl font-extrabold text-slate-900">{data.total}</p>
+          <p className="mt-2 text-sm text-slate-600">Accounts matching the current filters.</p>
         </Card>
-        <Card>
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <Card className="bg-white/82">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Current page</p>
+          <p className="mt-4 text-4xl font-extrabold text-slate-900">{data.page}</p>
+          <p className="mt-2 text-sm text-slate-600">Browsing through paginated backend results.</p>
+        </Card>
+        <Card className="bg-white/82">
+          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-500">Page size</p>
+          <p className="mt-4 text-4xl font-extrabold text-slate-900">{data.limit}</p>
+          <p className="mt-2 text-sm text-slate-600">Users requested per API response.</p>
+        </Card>
+      </div>
+
+      <Card className="border border-[color:var(--line)] bg-white/82">
+        <UserFilters filters={filters} onChange={updateFilter} />
+      </Card>
+
+      {notice ? <Notice tone="success">{notice}</Notice> : null}
+      {error ? <Notice tone="error">{error}</Notice> : null}
+
+      {loading ? (
+        <LoadingBlock text="Loading users..." />
+      ) : data.items.length === 0 ? (
+        <EmptyState
+          title="No users found"
+          text="Try adjusting the search, role, or status filters, or create a new account."
+          actions={<Button onClick={() => setCreateOpen(true)}>Create user</Button>}
+        />
+      ) : (
+        <Card className="border border-[color:var(--line)] bg-white/76">
+          <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between">
             <div>
-              <h2 className="section-title text-2xl font-bold">Directory</h2>
-              <p className="mt-1 text-sm text-slate-600">Search through all current platform users.</p>
+              <p className="text-xl font-semibold text-slate-900">Directory</p>
+              <p className="text-sm text-slate-600">Responsive desktop table and mobile cards backed by `/api/users`.</p>
             </div>
-            <Input
-              placeholder="Search by name, email, role"
-              className="md:max-w-xs"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
+            <p className="text-sm text-slate-500">
+              Showing page {data.page} of {data.totalPages}
+            </p>
+          </div>
+
+          <div className="mt-5">
+            <UserTable
+              items={data.items}
+              onEdit={openEdit}
+              onResetPassword={(user) => {
+                setResetUser(user);
+                setResetForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+                setResetErrors({});
+                setResetError("");
+              }}
+              onDelete={(user) => setDeleteUser(user)}
             />
           </div>
 
-          <div className="mt-5 space-y-4">
-            {loading ? (
-              <p className="text-sm text-slate-500">Loading users...</p>
-            ) : filtered.length === 0 ? (
-              <EmptyState title="No users found" text="Try a different search or create the first account." />
-            ) : (
-              filtered.map((user) => (
-                <div key={user._id} className="rounded-[24px] bg-white/75 p-5">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <p className="text-lg font-bold">{user.fullName}</p>
-                      <p className="text-sm text-slate-600">{user.email}</p>
-                    </div>
-                    <div className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                      {user.role}
-                    </div>
-                  </div>
-                  <p className="mt-3 text-sm text-slate-500">
-                    Username: {user.username || "-"} | Phone: {user.phone || "-"}
-                  </p>
-                </div>
-              ))
-            )}
-          </div>
+          {data.totalPages > 1 ? (
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm text-slate-600">
+                Total results: {data.total}
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  variant="secondary"
+                  onClick={() => updateFilter("page", filters.page - 1)}
+                  disabled={filters.page <= 1}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => updateFilter("page", filters.page + 1)}
+                  disabled={filters.page >= data.totalPages}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          ) : null}
         </Card>
-      </div>
+      )}
+
+      <ConfirmDialog
+        open={createOpen}
+        title="Create user"
+        onCancel={() => {
+          setCreateOpen(false);
+          setCreateErrors({});
+          setCreateError("");
+        }}
+        hideActions
+      >
+        <UserForm
+          mode="create"
+          form={createForm}
+          errors={createErrors}
+          formError={createError}
+          submitting={creating}
+          submitLabel="Create user"
+          onChange={(field, value) => setCreateForm((current) => ({ ...current, [field]: value }))}
+          onSubmit={handleCreateSubmit}
+          onCancel={() => {
+            setCreateOpen(false);
+            setCreateErrors({});
+            setCreateError("");
+          }}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(editingUser)}
+        title="Edit user"
+        onCancel={() => {
+          setEditingUser(null);
+          setEditErrors({});
+          setEditError("");
+        }}
+        hideActions
+      >
+        <UserForm
+          mode="edit"
+          form={editForm}
+          errors={editErrors}
+          formError={editError}
+          submitting={editing}
+          submitLabel="Save changes"
+          onChange={(field, value) => setEditForm((current) => ({ ...current, [field]: value }))}
+          onSubmit={handleEditSubmit}
+          onCancel={() => {
+            setEditingUser(null);
+            setEditErrors({});
+            setEditError("");
+          }}
+        />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(resetUser)}
+        title={`Reset password for ${resetUser?.fullName || "this user"}?`}
+        message="This calls the existing admin reset-password endpoint and lets the backend handle hashing and email delivery."
+        confirmLabel="Reset password"
+        onConfirm={handleResetPassword}
+        onCancel={() => {
+          setResetUser(null);
+          setResetForm({ currentPassword: "", newPassword: "", confirmPassword: "" });
+          setResetErrors({});
+          setResetError("");
+        }}
+        busy={resetting}
+      >
+        <div className="space-y-4">
+          <PasswordField
+            label="New password"
+            value={resetForm.newPassword}
+            onChange={(event) => setResetForm((current) => ({ ...current, newPassword: event.target.value }))}
+            error={resetErrors.newPassword}
+            hint="Use 8+ characters with an uppercase letter, number, and special character."
+            autoComplete="new-password"
+            required
+          />
+          <PasswordField
+            label="Confirm new password"
+            value={resetForm.confirmPassword}
+            onChange={(event) => setResetForm((current) => ({ ...current, confirmPassword: event.target.value }))}
+            error={resetErrors.confirmPassword}
+            autoComplete="new-password"
+            required
+          />
+          {resetError ? <Notice tone="error">{resetError}</Notice> : null}
+        </div>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={Boolean(deleteUser)}
+        title={`Delete ${deleteUser?.fullName || "this user"}?`}
+        message="The backend may block this action if the account is an admin or linked to a student record."
+        confirmLabel="Delete user"
+        confirmVariant="danger"
+        onConfirm={handleDeleteUser}
+        onCancel={() => setDeleteUser(null)}
+        busy={deleting}
+      />
     </div>
   );
 }

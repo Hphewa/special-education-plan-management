@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../lib/api.js";
 import { AuthContext } from "./authContext.js";
 
@@ -19,6 +19,14 @@ export function AuthProvider({ children }) {
     return raw ? normalizeUser(JSON.parse(raw)) : null;
   });
   const [booting, setBooting] = useState(Boolean(token));
+
+  const refreshUser = useCallback(async () => {
+    const response = await api.get("/auth/me");
+    const normalizedUser = normalizeUser(response.data.user);
+    setUser(normalizedUser);
+    localStorage.setItem("sep-user", JSON.stringify(normalizedUser));
+    return normalizedUser;
+  }, []);
 
   useEffect(() => {
     if (!token) return;
@@ -54,6 +62,7 @@ export function AuthProvider({ children }) {
       user,
       booting,
       isAuthenticated: Boolean(token && user),
+      refreshUser,
       async login(email, password) {
         const response = await api.post("/auth/login", { email, password });
         const normalizedUser = normalizeUser(response.data.user);
@@ -71,7 +80,7 @@ export function AuthProvider({ children }) {
         setUser(null);
       },
     }),
-    [booting, token, user]
+    [booting, refreshUser, token, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

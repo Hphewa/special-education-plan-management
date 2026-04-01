@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import Footer from "./Footer.jsx";
 import BrandLogo from "./BrandLogo.jsx";
 import { useAuth } from "../context/useAuth.jsx";
@@ -119,6 +119,11 @@ export default function AppShell() {
                 <div className="rounded-[22px] bg-white/72 px-4 py-3 text-sm text-slate-600">
                   Current section: <span className="font-semibold text-slate-900">{page.section}</span>
                 </div>
+                <Link to="/change-password">
+                  <Button variant="secondary" className="w-full">
+                    Change password
+                  </Button>
+                </Link>
                 <Button className="w-full" onClick={logout}>
                   Logout
                 </Button>
@@ -151,6 +156,12 @@ export default function AppShell() {
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  <Link to="/profile">
+                    <Button variant="secondary">Profile</Button>
+                  </Link>
+                  <Link to="/change-password">
+                    <Button variant="ghost">Change password</Button>
+                  </Link>
                   <Badge tone="green">{user?.role}</Badge>
                   <Badge tone="blue">{user?.fullName}</Badge>
                 </div>

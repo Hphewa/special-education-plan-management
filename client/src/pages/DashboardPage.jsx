@@ -133,6 +133,16 @@ function AdminTopNavbar({ user, query, onQueryChange, onClearQuery, logout }) {
                   <Badge tone="blue">Admin</Badge>
                 </div>
                 <div className="mt-4 grid gap-2">
+                  <Link to="/profile">
+                    <Button variant="secondary" className="w-full justify-center">
+                      My profile
+                    </Button>
+                  </Link>
+                  <Link to="/change-password">
+                    <Button variant="secondary" className="w-full justify-center">
+                      Change password
+                    </Button>
+                  </Link>
                   <Link to="/users">
                     <Button variant="secondary" className="w-full justify-center">
                       Manage users
@@ -297,6 +307,16 @@ function ParentTopNavbar({ user, query, onQueryChange, onClearQuery, logout }) {
                   <Badge tone="blue">Parent</Badge>
                 </div>
                 <div className="mt-4 grid gap-2">
+                  <Link to="/profile">
+                    <Button variant="secondary" className="w-full justify-center">
+                      My profile
+                    </Button>
+                  </Link>
+                  <Link to="/change-password">
+                    <Button variant="secondary" className="w-full justify-center">
+                      Change password
+                    </Button>
+                  </Link>
                   <Link to="/students">
                     <Button variant="secondary" className="w-full justify-center">
                       View children
@@ -461,6 +481,16 @@ function TeacherDashboardNavbar({ user, query, onQueryChange, onClearQuery, logo
                   <Badge tone="blue">Teacher</Badge>
                 </div>
                 <div className="mt-4 grid gap-2">
+                  <Link to="/profile">
+                    <Button variant="secondary" className="w-full justify-center">
+                      My profile
+                    </Button>
+                  </Link>
+                  <Link to="/change-password">
+                    <Button variant="secondary" className="w-full justify-center">
+                      Change password
+                    </Button>
+                  </Link>
                   <Link to="/students">
                     <Button variant="secondary" className="w-full justify-center">
                       View students

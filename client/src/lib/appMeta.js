@@ -10,6 +10,7 @@ export const APP_NAV_BY_ROLE = {
     { to: "/students", label: "Students", hint: "Learner records" },
     { to: "/iep-plans", label: "IEP Plans", hint: "Plan library" },
     { to: "/meetings", label: "Meetings", hint: "Schedules and follow-up" },
+    { to: "/profile", label: "Profile", hint: "Account details" },
   ],
   TEACHER: [
     { to: "/dashboard", label: "Dashboard", hint: "Daily overview" },
@@ -18,6 +19,7 @@ export const APP_NAV_BY_ROLE = {
     { to: "/activities", label: "Activities", hint: "Reusable learning tasks" },
     { to: "/assignments", label: "Assignments", hint: "Student work" },
     { to: "/meetings", label: "Meetings", hint: "Reviews and consultations" },
+    { to: "/profile", label: "Profile", hint: "Account details" },
   ],
   PARENT: [
     { to: "/dashboard", label: "Dashboard", hint: "Family overview" },
@@ -26,6 +28,7 @@ export const APP_NAV_BY_ROLE = {
     { to: "/assignments", label: "Assignments", hint: "Homework and updates" },
     { to: "/meetings", label: "Meetings", hint: "Upcoming sessions" },
     { to: "/payments", label: "Payments", hint: "Fees and receipts" },
+    { to: "/profile", label: "Profile", hint: "Account details" },
   ],
 };
 
@@ -94,6 +97,12 @@ export function getPageDetails(pathname) {
       section: "Users",
       title: "User Management",
       description: "Create and review teacher, parent, and admin accounts.",
+    },
+    {
+      match: /^\/users\/[^/]+$/,
+      section: "Users",
+      title: "User Details",
+      description: "Review one account and manage its admin-supported actions.",
     },
     {
       match: /^\/students$/,
@@ -172,6 +181,18 @@ export function getPageDetails(pathname) {
       section: "Payments",
       title: "Payments",
       description: "Handle child payment actions and review current payment status.",
+    },
+    {
+      match: /^\/profile$/,
+      section: "Profile",
+      title: "My Profile",
+      description: "Review your account details and security settings.",
+    },
+    {
+      match: /^\/change-password$/,
+      section: "Profile",
+      title: "Change Password",
+      description: "Update your password using the existing secure backend flow.",
     },
   ];
 

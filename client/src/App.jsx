@@ -4,8 +4,13 @@ import { useAuth } from "./context/useAuth.jsx";
 import { LoadingBlock } from "./components/ui.jsx";
 import HomePage from "./pages/HomePage.jsx";
 import LoginPage from "./pages/LoginPage.jsx";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage.jsx";
+import ResetPasswordPage from "./pages/ResetPasswordPage.jsx";
 import DashboardPage from "./pages/DashboardPage.jsx";
 import UsersPage from "./pages/UsersPage.jsx";
+import UserDetailsPage from "./pages/UserDetailsPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
+import ChangePasswordPage from "./pages/ChangePasswordPage.jsx";
 import StudentsPage from "./pages/iepPlan/StudentsPage.jsx";
 import IEPPlansPage from "./pages/iepPlan/IEPPlansPage.jsx";
 import IEPPlanCreatePage from "./pages/iepPlan/IEPPlanCreatePage.jsx";
@@ -55,6 +60,8 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomeEntry />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       <Route
         path="/"
@@ -65,11 +72,21 @@ export default function App() {
         }
       >
         <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="profile" element={<ProfilePage />} />
+        <Route path="change-password" element={<ChangePasswordPage />} />
         <Route
           path="users"
           element={
             <RequireRole roles={["ADMIN"]}>
               <UsersPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="users/:id"
+          element={
+            <RequireRole roles={["ADMIN"]}>
+              <UserDetailsPage />
             </RequireRole>
           }
         />
