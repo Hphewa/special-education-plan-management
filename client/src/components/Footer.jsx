@@ -26,7 +26,7 @@ export default function Footer({ compact = false }) {
             <div>
               <p className="section-title text-2xl font-bold text-[color:var(--text)]">{SYSTEM_NAME}</p>
               <p className="text-xs uppercase tracking-[0.22em] text-[color:var(--brand-deep)]">
-                Special education planning
+                Helping Every Child Shine
               </p>
             </div>
           </div>

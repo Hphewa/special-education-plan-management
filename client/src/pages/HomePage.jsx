@@ -3,26 +3,12 @@ import Footer from "../components/Footer.jsx";
 import BrandLogo from "../components/BrandLogo.jsx";
 import { useAuth } from "../context/useAuth.jsx";
 import { SYSTEM_NAME, SYSTEM_TAGLINE } from "../lib/appMeta.js";
+import homePageImage from "../images/homePage.jpg";
 
 const aboutPoints = [
   "BrightPath helps schools organize special education planning in one clear place.",
   "Teachers, administrators, and parents can stay aligned with better visibility into plans, meetings, and student support.",
   "The platform is designed to make everyday coordination easier, more professional, and less stressful.",
-];
-
-const audienceCards = [
-  {
-    title: "For schools",
-    text: "Keep records, planning, and communication organised across your support team.",
-  },
-  {
-    title: "For teachers",
-    text: "Manage IEP plans, activities, and meetings with a workflow that is easier to follow.",
-  },
-  {
-    title: "For families",
-    text: "Stay informed about your child's support journey with a clearer and more welcoming experience.",
-  },
 ];
 
 function HomeHeader({ isAuthenticated }) {
@@ -34,7 +20,7 @@ function HomeHeader({ isAuthenticated }) {
           <div>
             <p className="section-title text-xl font-bold text-[color:var(--text)]">{SYSTEM_NAME}</p>
             <p className="text-xs uppercase tracking-[0.22em] text-[color:var(--muted)]">
-              Special education planning
+              Helping Every Child Shine
             </p>
           </div>
         </Link>
@@ -42,8 +28,7 @@ function HomeHeader({ isAuthenticated }) {
         <nav className="hidden items-center gap-7 text-sm font-medium text-[color:var(--muted)] md:flex">
           <a href="#home">Home</a>
           <a href="#about">About Us</a>
-          <a href="#contact">Contact</a>
-          <Link to="/login">Login</Link>
+          <a href="#contact">Contact us</a>
         </nav>
 
         <Link
@@ -67,10 +52,20 @@ export default function HomePage() {
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-4 py-6 md:px-6 md:py-8">
         <section
           id="home"
-          className="overflow-hidden rounded-[40px] border border-[color:var(--line-strong)] bg-[linear-gradient(135deg,#FFFFFF_0%,#F4F7FF_55%,#EEF2FF_100%)] px-6 py-8 shadow-[0_24px_64px_rgba(108,138,228,0.14)] md:px-10 md:py-12"
+          className="relative overflow-hidden rounded-[40px] border border-[color:var(--line-strong)] px-6 py-8 shadow-[0_24px_64px_rgba(108,138,228,0.14)] md:px-10 md:py-12"
         >
-          <div className="grid items-center gap-10 lg:grid-cols-[0.92fr_1.08fr]">
-            <div>
+          <div
+            className="absolute inset-0 bg-cover bg-center opacity-38"
+            style={{ backgroundImage: `url(${homePageImage})` }}
+            aria-hidden="true"
+          />
+          <div
+            className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.74),rgba(244,247,255,0.72),rgba(238,242,255,0.8))]"
+            aria-hidden="true"
+          />
+
+          <div className="relative flex justify-center">
+            <div className="max-w-2xl">
               <span className="inline-flex rounded-full bg-[color:var(--accent-deep-soft)] px-4 py-2 text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand-deep)]">
                 Welcome to BrightPath
               </span>
@@ -81,40 +76,6 @@ export default function HomePage() {
                 {SYSTEM_TAGLINE} BrightPath gives schools and families a more professional way to manage planning,
                 meetings, and support information in one connected platform.
               </p>
-
-              <div className="mt-8 flex flex-wrap gap-4">
-                <Link
-                  to={isAuthenticated ? "/dashboard" : "/login"}
-                  className="inline-flex rounded-full bg-[color:var(--brand)] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(108,138,228,0.28)] transition hover:bg-[color:var(--brand-deep)]"
-                >
-                  {isAuthenticated ? "Go to Dashboard" : "Sign In"}
-                </Link>
-                <a
-                  href="#about"
-                  className="inline-flex rounded-full bg-[color:var(--accent-deep-soft)] px-6 py-3.5 text-sm font-semibold text-[color:var(--brand-deep)] transition hover:bg-[color:var(--accent)]"
-                >
-                  Learn More
-                </a>
-              </div>
-
-              <div className="mt-10 grid gap-4 sm:grid-cols-3">
-                {audienceCards.map((item) => (
-                  <div key={item.title} className="rounded-[24px] border border-[color:var(--line-strong)] bg-white/92 p-4">
-                    <p className="section-title text-lg font-bold text-[color:var(--text)]">{item.title}</p>
-                    <p className="mt-1 text-sm leading-6 text-[color:var(--muted)]">{item.text}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <div className="overflow-hidden rounded-[36px] border border-white bg-white shadow-[0_26px_60px_rgba(108,138,228,0.16)]">
-                <img
-                  src="/brightpath-hero-scene.svg"
-                  alt="Teacher supporting a child during a classroom activity"
-                  className="h-full w-full object-cover"
-                />
-              </div>
             </div>
           </div>
         </section>
@@ -123,7 +84,7 @@ export default function HomePage() {
           id="about"
           className="grid gap-5 lg:grid-cols-[0.92fr_1.08fr]"
         >
-          <div className="rounded-[34px] border border-[color:var(--line-strong)] bg-[color:var(--card)] p-6 shadow-[0_18px_42px_rgba(108,138,228,0.1)] md:p-8">
+          <div className="rounded-[34px] border border-[color:var(--line-strong)] bg-white/80 p-6 shadow-[0_18px_42px_rgba(108,138,228,0.1)] backdrop-blur-sm md:p-8">
             <p className="text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand-deep)]">About us</p>
             <h2 className="section-title mt-4 text-3xl font-bold text-[color:var(--text)]">
               BrightPath supports schools with clearer, more human-centered planning.
@@ -138,7 +99,7 @@ export default function HomePage() {
             {aboutPoints.map((point, index) => (
               <div
                 key={point}
-                className="rounded-[30px] border border-[color:var(--line-strong)] bg-[color:var(--card)] p-6 shadow-[0_18px_42px_rgba(108,138,228,0.1)]"
+                className="rounded-[30px] border border-[color:var(--line-strong)] bg-white/80 p-6 shadow-[0_18px_42px_rgba(108,138,228,0.1)] backdrop-blur-sm"
               >
                 <div className="flex items-start gap-4">
                   <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[color:var(--accent-deep-soft)] text-base font-bold text-[color:var(--brand-deep)]">
@@ -153,9 +114,9 @@ export default function HomePage() {
 
         <section
           id="contact"
-          className="rounded-[34px] border border-[color:var(--line-strong)] bg-[color:var(--card)] px-6 py-7 shadow-[0_18px_42px_rgba(108,138,228,0.1)] md:px-8"
+          className="rounded-[34px] border border-[color:var(--line-strong)] bg-white/80 px-6 py-7 shadow-[0_18px_42px_rgba(108,138,228,0.1)] backdrop-blur-sm md:px-8"
         >
-          <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+          <div className="flex flex-col gap-4">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand-deep)]">Contact us</p>
               <h2 className="section-title mt-4 text-3xl font-bold text-[color:var(--text)]">
@@ -166,13 +127,6 @@ export default function HomePage() {
                 manage special education planning and communication.
               </p>
             </div>
-
-            <Link
-              to={isAuthenticated ? "/dashboard" : "/login"}
-              className="inline-flex rounded-full bg-[color:var(--brand)] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_14px_30px_rgba(108,138,228,0.28)] transition hover:bg-[color:var(--brand-deep)]"
-            >
-              {isAuthenticated ? "Open Portal" : "Sign In"}
-            </Link>
           </div>
         </section>
 

@@ -4,7 +4,7 @@ import Footer from "./Footer.jsx";
 import { Button } from "./ui.jsx";
 import { SYSTEM_NAME } from "../lib/appMeta.js";
 
-export default function AuthPageFrame({ eyebrow, title, subtitle, children, aside }) {
+export default function AuthPageFrame({ eyebrow, title, subtitle, children, aside, heroBackgroundImage = null }) {
   return (
     <div className="app-grid min-h-screen px-4 py-5 md:px-6 md:py-6">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
@@ -28,6 +28,19 @@ export default function AuthPageFrame({ eyebrow, title, subtitle, children, asid
 
         <div className="grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
           <section className="relative overflow-hidden rounded-[38px] border border-white/70 bg-white/72 px-7 py-8 shadow-[var(--shadow-soft)] md:px-10 md:py-12">
+            {heroBackgroundImage ? (
+              <>
+                <div
+                  className="absolute inset-0 bg-cover bg-center opacity-34"
+                  style={{ backgroundImage: `url(${heroBackgroundImage})` }}
+                  aria-hidden="true"
+                />
+                <div
+                  className="absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.84),rgba(244,247,255,0.76),rgba(255,255,255,0.8))]"
+                  aria-hidden="true"
+                />
+              </>
+            ) : null}
             <div className="absolute -left-8 top-10 h-40 w-40 rounded-full bg-[color:var(--accent)]/60 blur-3xl" />
             <div className="absolute bottom-0 right-10 h-36 w-36 rounded-full bg-[color:var(--highlight)]/55 blur-3xl" />
 

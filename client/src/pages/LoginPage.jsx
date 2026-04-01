@@ -6,6 +6,7 @@ import { useAuth } from "../context/useAuth.jsx";
 import { Button, Card, Input, Notice } from "../components/ui.jsx";
 import { validateLoginForm } from "../lib/accountValidation.js";
 import { safeMessage } from "../lib/utils.js";
+import loginBackgroundImage from "../images/login.jpg";
 
 const loginHighlights = [
   "Keep the same secure backend login flow.",
@@ -44,6 +45,7 @@ export default function LoginPage() {
       eyebrow="Welcome back"
       title="Sign in to continue supporting students with clarity."
       subtitle="Use your existing BrightPath account to access the correct role-based workspace."
+      heroBackgroundImage={loginBackgroundImage}
       aside={loginHighlights.map((item) => (
         <div key={item} className="rounded-[24px] bg-white/76 px-4 py-4 text-sm leading-6 text-slate-700">
           {item}
