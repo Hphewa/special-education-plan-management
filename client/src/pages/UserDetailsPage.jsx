@@ -151,7 +151,7 @@ export default function UserDetailsPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+      <div>
         <LoadingBlock text="Loading user details..." />
       </div>
     );
@@ -159,14 +159,14 @@ export default function UserDetailsPage() {
 
   if (!normalizedUser) {
     return (
-      <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+      <div>
         <EmptyState title="User not found" text={error || "The requested user could not be loaded."} />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+    <div className="space-y-6">
       <PageIntro
         eyebrow="Admin"
         title="User details"

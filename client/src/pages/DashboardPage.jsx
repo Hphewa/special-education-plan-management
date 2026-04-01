@@ -11,8 +11,6 @@ import {
   SectionHeader,
 } from "../components/ui.jsx";
 import { cls, formatDateTime, safeMessage } from "../lib/utils.js";
-import BrandLogo from "../components/BrandLogo.jsx";
-import { SYSTEM_NAME } from "../lib/appMeta.js";
 
 function StudentMiniCard({ student }) {
   return (
@@ -50,15 +48,6 @@ function MeetingMiniCard({ meeting }) {
   );
 }
 
-function getInitials(user, fallback = "User") {
-  return (user?.fullName || fallback)
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
-}
-
 function matchesDashboardSearch(values, query) {
   if (!query) return true;
   return values
@@ -68,106 +57,35 @@ function matchesDashboardSearch(values, query) {
     .includes(query);
 }
 
-function AdminTopNavbar({ user, query, onQueryChange, onClearQuery, logout }) {
-  const initials = getInitials(user, "Admin");
-
+function DashboardSearchPanel({ title = "Quick search", subtitle, query, onQueryChange, onClearQuery, placeholder }) {
   return (
-    <div className="sticky top-3 z-20">
-      <div className="rounded-[28px] border border-[color:var(--line)] bg-white/90 px-4 py-3 shadow-[0_12px_30px_rgba(108,138,228,0.08)] backdrop-blur-xl sm:px-5">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo compact />
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[color:var(--accent-deep)]">
-                {SYSTEM_NAME}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-[color:var(--muted)]">
-                <span className="font-semibold text-[color:var(--text)]">Dashboard</span>
-                <span className="hidden sm:inline">/</span>
-                <span className="truncate">Admin workspace</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="xl:flex-1 xl:px-4 2xl:px-8">
-            <div className="mx-auto flex w-full max-w-2xl items-center gap-3 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)]">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">Search</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder="Search students or meetings"
-                className="w-full bg-transparent text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)]"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={onClearQuery}
-                  className="text-xs font-semibold text-[color:var(--brand)] transition hover:text-[color:var(--brand-deep)]"
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 xl:justify-end">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--highlight)] text-sm font-bold text-[color:var(--brand-deep)]">
-                {initials}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="truncate text-xs text-[color:var(--muted)]">{user?.email}</p>
-              </div>
-            </div>
-
-            <details className="relative">
-              <summary className="list-none cursor-pointer rounded-full border border-[color:var(--line-strong)] bg-white px-4 py-2 text-sm font-semibold text-[color:var(--text)] shadow-[0_8px_20px_rgba(108,138,228,0.08)] transition hover:border-[color:var(--brand)]">
-                Profile
-              </summary>
-              <div className="absolute right-0 top-[calc(100%+0.75rem)] z-30 w-72 max-w-[calc(100vw-3rem)] rounded-[24px] border border-[color:var(--line-strong)] bg-white p-4 shadow-[0_20px_40px_rgba(108,138,228,0.14)]">
-                <p className="text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="mt-1 text-xs text-[color:var(--muted)]">{user?.email}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone="blue">Admin</Badge>
-                </div>
-                <div className="mt-4 grid gap-2">
-                  <Link to="/profile">
-                    <Button variant="secondary" className="w-full justify-center">
-                      My profile
-                    </Button>
-                  </Link>
-                  <Link to="/change-password">
-                    <Button variant="secondary" className="w-full justify-center">
-                      Change password
-                    </Button>
-                  </Link>
-                  <Link to="/users">
-                    <Button variant="secondary" className="w-full justify-center">
-                      Manage users
-                    </Button>
-                  </Link>
-                  <Link to="/students">
-                    <Button variant="secondary" className="w-full justify-center">
-                      Open students
-                    </Button>
-                  </Link>
-                  <Link to="/meetings">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View meetings
-                    </Button>
-                  </Link>
-                  <Button className="w-full justify-center" onClick={logout}>
-                    Logout
-                  </Button>
-                </div>
-              </div>
-            </details>
-          </div>
+    <Card className="border border-[color:var(--line)] bg-white/78">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <p className="text-lg font-semibold text-[color:var(--text)]">{title}</p>
+          {subtitle ? <p className="mt-1 text-sm text-[color:var(--muted)]">{subtitle}</p> : null}
+        </div>
+        <div className="flex w-full items-center gap-3 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)] md:max-w-xl">
+          <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">Search</span>
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+            placeholder={placeholder}
+            className="w-full bg-transparent text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)]"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={onClearQuery}
+              className="text-xs font-semibold text-[color:var(--brand)] transition hover:text-[color:var(--brand-deep)]"
+            >
+              Clear
+            </button>
+          ) : null}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -242,109 +160,6 @@ function AdminQuickActionCard({ to, title, description, featured = false }) {
   );
 }
 
-function ParentTopNavbar({ user, query, onQueryChange, onClearQuery, logout }) {
-  const initials = getInitials(user, "Parent");
-
-  return (
-    <div className="sticky top-3 z-20">
-      <div className="rounded-[28px] border border-[color:var(--line)] bg-white/92 px-4 py-3 shadow-[0_12px_30px_rgba(108,138,228,0.07)] backdrop-blur-xl sm:px-5">
-        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo compact />
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[color:var(--accent-deep)]">
-                {SYSTEM_NAME}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-[color:var(--muted)]">
-                <span className="font-semibold text-[color:var(--text)]">Dashboard</span>
-                <span className="hidden sm:inline">/</span>
-                <span className="truncate">Parent workspace</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="xl:flex-1 xl:px-4 2xl:px-8">
-            <div className="mx-auto flex w-full max-w-2xl items-center gap-3 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.82)]">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">Search</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder="Search your child or a meeting"
-                className="w-full bg-transparent text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)]"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={onClearQuery}
-                  className="text-xs font-semibold text-[color:var(--brand)] transition hover:text-[color:var(--brand-deep)]"
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-3 xl:justify-end">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--highlight)] text-sm font-bold text-[color:var(--brand-deep)]">
-                {initials}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="truncate text-xs text-[color:var(--muted)]">{user?.email}</p>
-              </div>
-            </div>
-
-            <details className="relative">
-              <summary className="list-none cursor-pointer rounded-full border border-[color:var(--line-strong)] bg-white px-4 py-2 text-sm font-semibold text-[color:var(--text)] shadow-[0_8px_20px_rgba(108,138,228,0.08)] transition hover:border-[color:var(--brand)]">
-                Profile
-              </summary>
-              <div className="absolute right-0 top-[calc(100%+0.75rem)] z-30 w-72 max-w-[calc(100vw-3rem)] rounded-[24px] border border-[color:var(--line-strong)] bg-white p-4 shadow-[0_20px_40px_rgba(108,138,228,0.14)]">
-                <p className="text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="mt-1 text-xs text-[color:var(--muted)]">{user?.email}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone="blue">Parent</Badge>
-                </div>
-                <div className="mt-4 grid gap-2">
-                  <Link to="/profile">
-                    <Button variant="secondary" className="w-full justify-center">
-                      My profile
-                    </Button>
-                  </Link>
-                  <Link to="/change-password">
-                    <Button variant="secondary" className="w-full justify-center">
-                      Change password
-                    </Button>
-                  </Link>
-                  <Link to="/students">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View children
-                    </Button>
-                  </Link>
-                  <Link to="/assignments">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View assignments
-                    </Button>
-                  </Link>
-                  <Link to="/meetings">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View meetings
-                    </Button>
-                  </Link>
-                  <Button className="w-full justify-center" onClick={logout}>
-                    Logout
-                  </Button>
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function ParentDashboardHeader() {
   return (
     <div className="rounded-[30px] border border-[color:var(--line)] bg-white/84 px-5 py-6 shadow-[0_14px_34px_rgba(108,138,228,0.06)] sm:px-6">
@@ -413,104 +228,6 @@ function ParentQuickActionCard({ to, title, description, featured = false }) {
         Open
       </span>
     </Link>
-  );
-}
-
-function TeacherDashboardNavbar({ user, query, onQueryChange, onClearQuery, logout }) {
-  const initials = getInitials(user, "Teacher");
-
-  return (
-    <div className="sticky top-0 z-20">
-      <div className="rounded-[24px] border border-[color:var(--line)] bg-white/88 px-4 py-3 shadow-[0_10px_24px_rgba(108,138,228,0.08)] backdrop-blur-xl md:px-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 items-center gap-3">
-            <BrandLogo compact />
-            <div className="min-w-0">
-              <p className="text-[11px] font-bold uppercase tracking-[0.24em] text-[color:var(--accent-deep)]">
-                {SYSTEM_NAME}
-              </p>
-              <div className="flex flex-wrap items-center gap-2 text-sm text-[color:var(--muted)]">
-                <span className="font-semibold text-[color:var(--text)]">Dashboard</span>
-                <span className="hidden sm:inline">/</span>
-                <span className="truncate">Teacher workspace</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="order-3 lg:order-2 lg:flex-1 lg:px-6">
-            <div className="mx-auto flex w-full max-w-lg items-center gap-3 rounded-full border border-[color:var(--line)] bg-[color:var(--surface-strong)] px-4 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
-              <span className="text-xs font-semibold uppercase tracking-[0.16em] text-[color:var(--muted)]">Search</span>
-              <input
-                type="search"
-                value={query}
-                onChange={(event) => onQueryChange(event.target.value)}
-                placeholder="Find a student or meeting"
-                className="w-full bg-transparent text-sm text-[color:var(--text)] outline-none placeholder:text-[color:var(--muted)]"
-              />
-              {query ? (
-                <button
-                  type="button"
-                  onClick={onClearQuery}
-                  className="text-xs font-semibold text-[color:var(--brand)] transition hover:text-[color:var(--brand-deep)]"
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="order-2 flex items-center justify-between gap-3 lg:order-3 lg:justify-end">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[color:var(--highlight)] text-sm font-bold text-[color:var(--brand-deep)]">
-                {initials}
-              </div>
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="truncate text-xs text-[color:var(--muted)]">{user?.email}</p>
-              </div>
-            </div>
-
-            <details className="relative">
-              <summary className="list-none cursor-pointer rounded-full border border-[color:var(--line-strong)] bg-white px-4 py-2 text-sm font-semibold text-[color:var(--text)] shadow-[0_8px_20px_rgba(108,138,228,0.08)] transition hover:border-[color:var(--brand)]">
-                Profile
-              </summary>
-              <div className="absolute right-0 top-[calc(100%+0.75rem)] z-30 w-64 rounded-[24px] border border-[color:var(--line-strong)] bg-white p-4 shadow-[0_20px_40px_rgba(108,138,228,0.14)]">
-                <p className="text-sm font-semibold text-[color:var(--text)]">{user?.fullName}</p>
-                <p className="mt-1 text-xs text-[color:var(--muted)]">{user?.email}</p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone="blue">Teacher</Badge>
-                </div>
-                <div className="mt-4 grid gap-2">
-                  <Link to="/profile">
-                    <Button variant="secondary" className="w-full justify-center">
-                      My profile
-                    </Button>
-                  </Link>
-                  <Link to="/change-password">
-                    <Button variant="secondary" className="w-full justify-center">
-                      Change password
-                    </Button>
-                  </Link>
-                  <Link to="/students">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View students
-                    </Button>
-                  </Link>
-                  <Link to="/meetings">
-                    <Button variant="secondary" className="w-full justify-center">
-                      View meetings
-                    </Button>
-                  </Link>
-                  <Button className="w-full justify-center" onClick={logout}>
-                    Logout
-                  </Button>
-                </div>
-              </div>
-            </details>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -639,10 +356,9 @@ function TeacherActionCard({ to, label, description, variant = "neutral" }) {
 }
 
 export default function DashboardPage() {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const [state, setState] = useState({ loading: true, error: "", data: null });
   const [adminQuery, setAdminQuery] = useState("");
-  const [teacherQuery, setTeacherQuery] = useState("");
   const [parentQuery, setParentQuery] = useState("");
 
   useEffect(() => {
@@ -811,16 +527,16 @@ export default function DashboardPage() {
     const activePlanValue = "--";
 
     return (
-      <div className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
-        <AdminTopNavbar
-          user={user}
+      <div className="space-y-8">
+        <AdminDashboardHeader />
+
+        <DashboardSearchPanel
+          subtitle="Filter the dashboard preview cards by student or meeting keywords."
           query={adminQuery}
           onQueryChange={setAdminQuery}
           onClearQuery={() => setAdminQuery("")}
-          logout={logout}
+          placeholder="Search students or meetings"
         />
-
-        <AdminDashboardHeader />
 
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="md:col-span-2 xl:col-span-2">
@@ -934,15 +650,7 @@ export default function DashboardPage() {
     const upcomingMeetings = meetings.filter((item) => item.listStatus === "UPCOMING");
 
     return (
-      <div className="mx-auto w-full max-w-7xl space-y-7 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
-        <TeacherDashboardNavbar
-          user={user}
-          query={teacherQuery}
-          onQueryChange={setTeacherQuery}
-          onClearQuery={() => setTeacherQuery("")}
-          logout={logout}
-        />
-
+      <div className="space-y-7">
         <TeacherDashboardHero />
 
         <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-4">
@@ -981,16 +689,16 @@ export default function DashboardPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-8 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
-      <ParentTopNavbar
-        user={user}
+    <div className="space-y-8">
+      <ParentDashboardHeader />
+
+      <DashboardSearchPanel
+        subtitle="Filter the family preview cards by child or meeting keywords."
         query={parentQuery}
         onQueryChange={setParentQuery}
         onClearQuery={() => setParentQuery("")}
-        logout={logout}
+        placeholder="Search your child or a meeting"
       />
-
-      <ParentDashboardHeader />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <ParentStatCard label="Children" value={parentStudents.length} description="Linked profiles" featured />

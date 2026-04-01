@@ -46,14 +46,14 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+      <div>
         <LoadingBlock text="Loading your profile..." />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6 lg:px-8 xl:px-10">
+    <div className="space-y-6">
       <PageIntro
         eyebrow="Your account"
         title="Profile"
