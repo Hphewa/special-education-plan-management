@@ -24,5 +24,10 @@ export function parseTags(input) {
 }
 
 export function safeMessage(error, fallback = "Something went wrong.") {
-  return error?.response?.data?.message || error?.message || fallback;
+  return (
+    error?.response?.data?.message ||
+    error?.response?.data?.error ||
+    error?.message ||
+    fallback
+  );
 }

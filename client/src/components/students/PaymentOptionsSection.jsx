@@ -1,6 +1,13 @@
 import { useMemo, useState } from "react";
 import api from "../../lib/api.js";
 import {
+  clearRememberedStripeReturnStudent,
+  extractCheckoutResponsePayload,
+  getStripePublishableKey,
+  isStripePublishableKey,
+  rememberStripeReturnStudent,
+} from "../../lib/paymentFlow.js";
+import {
   formatSriLankanCurrency,
   getEnrolmentLabel,
   getEnrolmentTone,
@@ -10,7 +17,6 @@ import {
   getPaymentStatusTone,
   toBackendAssetUrl,
 } from "../../lib/studentProfile.js";
-import { rememberStripeReturnStudent, clearRememberedStripeReturnStudent } from "../../lib/paymentFlow.js";
 import { cls, formatDateTime, safeMessage } from "../../lib/utils.js";
 import { Badge, Card, Notice } from "../ui.jsx";
 import PaymentSlipUploadForm from "./PaymentSlipUploadForm.jsx";
@@ -108,7 +114,7 @@ export default function PaymentOptionsSection({
   }
 
   async function handleStripeCheckout() {
-    if (!student?._id) return;
+    if (!student?._id || stripeBusy) return;
 
     setStripeBusy(true);
     setError("");
@@ -120,12 +126,39 @@ export default function PaymentOptionsSection({
         studentId: student._id,
       });
 
-      const checkoutUrl = response.data?.url;
-      if (!checkoutUrl) {
-        throw new Error("Stripe checkout URL was not returned by the server.");
+      const { checkoutUrl, sessionId } = extractCheckoutResponsePayload(response);
+
+      if (checkoutUrl) {
+        window.location.href = checkoutUrl;
+        return;
       }
 
-      window.location.assign(checkoutUrl);
+      if (sessionId) {
+        const stripeFactory = window.Stripe;
+        const publishableKey = getStripePublishableKey();
+
+        if (typeof stripeFactory !== "function") {
+          throw new Error("Unable to start online payment. Stripe Checkout is not available in this frontend.");
+        }
+
+        if (!isStripePublishableKey(publishableKey)) {
+          throw new Error("Unable to start online payment. Stripe publishable key is missing or invalid.");
+        }
+
+        const stripe = stripeFactory(publishableKey);
+        if (!stripe?.redirectToCheckout) {
+          throw new Error("Unable to start online payment. Stripe Checkout is not available in this frontend.");
+        }
+
+        const result = await stripe.redirectToCheckout({ sessionId });
+        if (result?.error) {
+          throw new Error(result.error.message || "Unable to start online payment. Invalid checkout response.");
+        }
+
+        return;
+      }
+
+      throw new Error("Unable to start online payment. Invalid checkout response.");
     } catch (err) {
       clearRememberedStripeReturnStudent();
       setError(safeMessage(err));
