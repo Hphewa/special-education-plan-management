@@ -12,17 +12,16 @@ export default function StudentFilters({
   onReset,
 }) {
   return (
-    <div className="grid gap-4 rounded-[26px] border border-[color:var(--line)] bg-white/74 p-4 md:grid-cols-[minmax(0,1.3fr)_minmax(180px,0.7fr)_minmax(180px,0.7fr)_auto] md:items-end">
-      <Field
-        label="Search students"
-        hint="Search by student code, name, class, category, teacher, or parent."
-      >
-        <Input
-          value={query}
-          onChange={(event) => onChange("query", event.target.value)}
-          placeholder="Search students"
-        />
-      </Field>
+    <div className="grid gap-4 rounded-[26px] border border-[color:var(--line)] bg-white/74 p-4 lg:grid-cols-[minmax(0,1.45fr)_minmax(240px,1fr)_minmax(240px,1fr)_auto] lg:items-end">
+      <div className="min-w-0">
+        <Field label="Search students">
+          <Input
+            value={query}
+            onChange={(event) => onChange("query", event.target.value)}
+            placeholder="Search students"
+          />
+        </Field>
+      </div>
 
       <Field label="Enrolment">
         <Select
@@ -50,7 +49,7 @@ export default function StudentFilters({
         </Select>
       </Field>
 
-      <div className="flex justify-start md:justify-end">
+      <div className="flex justify-start lg:justify-end">
         <Button variant="secondary" onClick={onReset}>
           Clear filters
         </Button>

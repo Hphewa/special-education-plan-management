@@ -121,10 +121,6 @@ export default function AppTopNavbar({ user, page, navItems, logout }) {
                 {menuOpen ? "Close" : "Menu"}
               </button>
 
-              <div className="hidden lg:block">
-                {user?.role === "PARENT" ? <Badge tone="green">{user?.role}</Badge> : null}
-              </div>
-
               <details className="relative">
                 <summary className="list-none cursor-pointer rounded-full border border-[color:var(--line-strong)] bg-white/88 px-3 py-2 shadow-[0_8px_20px_rgba(108,138,228,0.08)] transition hover:border-[color:var(--brand)]">
                   <div className="flex items-center gap-3">

@@ -110,7 +110,11 @@ export default function PaymentsPage() {
             {loading ? (
               <p className="text-sm text-slate-500">Loading payment data...</p>
             ) : students.length === 0 ? (
-              <EmptyState title="No linked students" text="Payment actions become available when your child account is linked to a student profile." />
+              <EmptyState
+                title="No linked students"
+                text="Payment actions become available when your child account is linked to a student profile."
+                showIcon={false}
+              />
             ) : (
               students.map((student) => (
                 <div key={student._id} className="rounded-[24px] bg-white/75 p-5">

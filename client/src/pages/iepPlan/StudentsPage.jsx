@@ -298,15 +298,6 @@ export default function StudentsPage() {
         actions={
           isAdmin ? (
             <Button onClick={openCreateModal}>Create student profile</Button>
-          ) : isParent ? (
-            <div className="flex flex-wrap gap-3">
-              <Link to="/payments">
-                <Button>Open payments</Button>
-              </Link>
-              <Link to="/meetings">
-                <Button variant="secondary">View meetings</Button>
-              </Link>
-            </div>
           ) : null
         }
       />
@@ -344,7 +335,7 @@ export default function StudentsPage() {
               ? "Student profiles will appear here once they are available for your role."
               : "No students match the current filters."
           }
-          showIcon={!isTeacher}
+          showIcon={isAdmin}
           actions={
             isAdmin ? <Button onClick={openCreateModal}>Create student profile</Button> : undefined
           }
