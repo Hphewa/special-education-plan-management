@@ -122,7 +122,7 @@ export default function AppTopNavbar({ user, page, navItems, logout }) {
               </button>
 
               <div className="hidden lg:block">
-                <Badge tone="green">{user?.role}</Badge>
+                {user?.role !== "ADMIN" ? <Badge tone="green">{user?.role}</Badge> : null}
               </div>
 
               <details className="relative">

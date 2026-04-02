@@ -102,16 +102,6 @@ function AdminDashboardHeader() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <Link to="/users" className="w-full sm:w-auto">
-            <Button className="w-full sm:w-auto">Create User</Button>
-          </Link>
-          <Link to="/students" className="w-full sm:w-auto">
-            <Button variant="secondary" className="w-full sm:w-auto">
-              Add Student
-            </Button>
-          </Link>
-        </div>
       </div>
     </div>
   );
@@ -530,14 +520,6 @@ export default function DashboardPage() {
       <div className="space-y-8">
         <AdminDashboardHeader />
 
-        <DashboardSearchPanel
-          subtitle="Filter the dashboard preview cards by student or meeting keywords."
-          query={adminQuery}
-          onQueryChange={setAdminQuery}
-          onClearQuery={() => setAdminQuery("")}
-          placeholder="Search students or meetings"
-        />
-
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="md:col-span-2 xl:col-span-2">
             <AdminStatCard label="Users" value={adminUsers.length} description="Total registered" featured />
@@ -546,19 +528,6 @@ export default function DashboardPage() {
           <AdminStatCard label="Active IEPs" value={activePlanValue} description="Currently running" />
           <AdminStatCard label="Upcoming Meetings" value={adminUpcomingMeetings.length} description="Scheduled sessions" />
         </div>
-
-        <section className="space-y-4">
-          <div className="flex flex-col gap-1">
-            <p className="text-xl font-semibold text-[color:var(--text)]">Primary actions</p>
-            <p className="text-sm text-[color:var(--muted)]">Open the most common admin workflows from one place.</p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AdminQuickActionCard to="/users" title="Manage Users" description="Create accounts and adjust role access." featured />
-            <AdminQuickActionCard to="/students" title="Open Students" description="Review learner records and profile details." />
-            <AdminQuickActionCard to="/iep-plans" title="Review IEP Plans" description="Check plan progress and current statuses." />
-            <AdminQuickActionCard to="/meetings" title="View Meetings" description="Track scheduled sessions and follow-up items." />
-          </div>
-        </section>
 
         <div className="grid gap-6 xl:grid-cols-[0.82fr_1.18fr]">
           <Card className="border border-[color:var(--line)] bg-white/76">
