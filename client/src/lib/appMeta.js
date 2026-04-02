@@ -135,6 +135,12 @@ export function getPageDetails(pathname) {
       description: "Update plan details while keeping the current backend validation flow.",
     },
     {
+      match: /^\/iep-plans\/[^/]+\/progress$/,
+      section: "IEP Plans",
+      title: "IEP Progress",
+      description: "Review progress analytics, trends, and report exports for one plan.",
+    },
+    {
       match: /^\/iep-plans\/[^/]+$/,
       section: "IEP Plans",
       title: "IEP Plan Details",

@@ -11,12 +11,14 @@ export const createPriorityArea = () => ({
 });
 
 export const createActivityAssignment = () => ({
+  assignmentId: "",
   activityId: "",
   dueDate: "",
   activityMode: "HOMEWORK",
 });
 
 export const createGoal = () => ({
+  goalId: "",
   goalTitle: "",
   goalDescription: "",
   goalCategory: "Reading",
@@ -53,7 +55,7 @@ export function formatDateInput(value) {
   return date.toISOString().slice(0, 10);
 }
 
-export function formFromPlan(plan) {
+export function formFromPlan(plan, linkedActivitiesByGoal = {}) {
   return {
     planTitle: plan?.planTitle || "",
     studentId: plan?.studentId || "",
@@ -73,6 +75,7 @@ export function formFromPlan(plan) {
     goals:
       plan?.goals?.length > 0
         ? plan.goals.map((goal) => ({
+            goalId: goal._id || "",
             goalTitle: goal.goalTitle || "",
             goalDescription: goal.goalDescription || "",
             goalCategory: goal.goalCategory || "Reading",
@@ -81,7 +84,7 @@ export function formFromPlan(plan) {
             measurementUnit: goal.measurementUnit || "Score",
             measurementMethod: goal.measurementMethod || "Observation",
             reviewDate: formatDateInput(goal.reviewDate),
-            linkedActivities: [],
+            linkedActivities: linkedActivitiesByGoal[goal._id] || [],
           }))
         : [createGoal()],
   };
@@ -129,6 +132,7 @@ export function buildPlanPayload(form) {
           goal.reviewDate
       )
       .map((goal) => ({
+        ...(goal.goalId ? { _id: goal.goalId } : {}),
         goalTitle: goal.goalTitle.trim(),
         goalDescription: goal.goalDescription.trim(),
         goalCategory: goal.goalCategory,
@@ -239,12 +243,13 @@ export function buildGoalActivityAssignments(form, createdPlan) {
   const createdGoals = createdPlan?.goals || [];
 
   return getValidGoalEntries(form).flatMap(({ goal }, createdGoalIndex) => {
-    const createdGoalId = createdGoals[createdGoalIndex]?._id;
+    const createdGoalId = goal.goalId || createdGoals[createdGoalIndex]?._id;
     if (!createdGoalId) return [];
 
     return (goal.linkedActivities || [])
       .filter((assignment) => assignment.activityId && assignment.dueDate)
       .map((assignment) => ({
+        assignmentId: assignment.assignmentId || "",
         iepId: createdPlan._id,
         studentId: createdPlan.studentId || form.studentId,
         goalId: createdGoalId,

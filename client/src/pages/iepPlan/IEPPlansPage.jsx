@@ -268,6 +268,9 @@ export default function IEPPlansPage() {
                   <Link to={`/iep-plans/${plan._id}`}>
                     <Button variant="secondary">View</Button>
                   </Link>
+                  <Link to={`/iep-plans/${plan._id}/progress`}>
+                    <Button>View progress</Button>
+                  </Link>
                   {canManagePlans && plan.planStatus === "DRAFT" ? (
                     <Button
                       variant="accent"
@@ -276,20 +279,6 @@ export default function IEPPlansPage() {
                     >
                       {workingId === plan._id ? "Activating draft..." : "Activate draft"}
                     </Button>
-                  ) : null}
-                  {canManagePlans ? (
-                    <>
-                      <Link to={`/iep-plans/${plan._id}/edit`}>
-                        <Button disabled={plan.planStatus === "CLOSED"}>Edit</Button>
-                      </Link>
-                      <Button
-                        variant="danger"
-                        onClick={() => handleDelete(plan._id)}
-                        disabled={workingId === plan._id}
-                      >
-                        {workingId === plan._id ? "Deleting..." : "Delete"}
-                      </Button>
-                    </>
                   ) : null}
                 </div>
               </div>

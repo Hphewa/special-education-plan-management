@@ -17,6 +17,7 @@ import IEPPlansPage from "./pages/iepPlan/IEPPlansPage.jsx";
 import IEPPlanCreatePage from "./pages/iepPlan/IEPPlanCreatePage.jsx";
 import IEPPlanDetailPage from "./pages/iepPlan/IEPPlanDetailPage.jsx";
 import IEPPlanEditPage from "./pages/iepPlan/IEPPlanEditPage.jsx";
+import IEPPlanProgressPage from "./pages/iepPlan/IEPPlanProgressPage.jsx";
 import ActivitiesPage from "./pages/iepActivity/ActivitiesPage.jsx";
 import ActivityCreatePage from "./pages/iepActivity/ActivityCreatePage.jsx";
 import ActivityDetailPage from "./pages/iepActivity/ActivityDetailPage.jsx";
@@ -114,6 +115,14 @@ export default function App() {
           element={
             <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
               <IEPPlanDetailPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="iep-plans/:id/progress"
+          element={
+            <RequireRole roles={["TEACHER", "ADMIN", "PARENT"]}>
+              <IEPPlanProgressPage />
             </RequireRole>
           }
         />

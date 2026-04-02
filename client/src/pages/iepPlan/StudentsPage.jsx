@@ -398,6 +398,7 @@ export default function StudentsPage() {
       <ConfirmDialog
         open={createOpen}
         title="Create student profile"
+        dialogClassName="max-w-5xl"
         onCancel={() => {
           setCreateOpen(false);
           setCreateErrors({});
@@ -429,6 +430,7 @@ export default function StudentsPage() {
       <ConfirmDialog
         open={editOpen}
         title="Edit student profile"
+        dialogClassName="max-w-5xl"
         onCancel={() => {
           setEditOpen(false);
           setSelectedStudent(null);

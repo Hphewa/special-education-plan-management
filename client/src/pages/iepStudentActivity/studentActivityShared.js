@@ -104,8 +104,8 @@ export async function fetchAdminAssignments(params = {}) {
   return response.data.data;
 }
 
-export async function fetchStudentActivity(id) {
-  const response = await api.get(`/student-activities/${id}`);
+export async function fetchStudentActivity(id, params = {}) {
+  const response = await api.get(`/student-activities/${id}`, { params });
   return response.data.data;
 }
 

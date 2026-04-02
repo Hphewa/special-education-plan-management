@@ -7,10 +7,10 @@ import {
   Card,
   EmptyState,
   Field,
-  Input,
   LoadingBlock,
   Notice,
   PageIntro,
+  Select,
   Textarea,
 } from "../../components/ui.jsx";
 import { formatDate, formatDateTime, safeMessage } from "../../lib/utils.js";
@@ -37,11 +37,14 @@ import {
 export default function StudentActivityDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
+  const isParent = user?.role === "PARENT";
   const [item, setItem] = useState(null);
+  const [canonicalItem, setCanonicalItem] = useState(null);
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [language, setLanguage] = useState("en");
   const [feedback, setFeedback] = useState("");
   const [quizAnswers, setQuizAnswers] = useState([]);
   const [submissionNotes, setSubmissionNotes] = useState({});
@@ -50,14 +53,31 @@ export default function StudentActivityDetailPage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await fetchStudentActivity(id);
+      let response;
+      let baseResponse;
+
+      if (isParent && language !== "en") {
+        const [canonicalResponse, localizedResponse] = await Promise.all([
+          fetchStudentActivity(id),
+          fetchStudentActivity(id, { lang: language }),
+        ]);
+        baseResponse = canonicalResponse;
+        response = localizedResponse;
+      } else {
+        response = await fetchStudentActivity(id);
+        baseResponse = response;
+      }
+
+      setCanonicalItem(baseResponse);
       setItem(response);
-      setFeedback(response.teacherFeedback?.comment || "");
+      setFeedback(baseResponse.teacherFeedback?.comment || "");
       setQuizAnswers(new Array(response.activityId?.quiz?.questions?.length || 0).fill(null));
       setSubmissionNotes(
-        Object.fromEntries((response.submissions || []).map((submission) => [submission.requirementLabel, submission.note || ""]))
+        Object.fromEntries(
+          (baseResponse.submissions || []).map((submission) => [submission.requirementLabel, submission.note || ""])
+        )
       );
-      const requirements = getUploadRequirements(response.activityId);
+      const requirements = getUploadRequirements(baseResponse.activityId);
       setUploadRows(
         requirements.length <= 1
           ? [{ requirementLabel: requirements[0]?.label || "", note: "", file: null }]
@@ -73,18 +93,21 @@ export default function StudentActivityDetailPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, isParent, language]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  const actionItem = canonicalItem || item;
   const activity = item?.activityId;
-  const uploadRequirements = useMemo(() => getUploadRequirements(activity), [activity]);
-  const canUseTickDone = item ? canTickDone({ item, role: user.role }) : false;
-  const canUpload = item ? canSubmitWork({ item, role: user.role }) : false;
-  const canQuiz = item ? canSubmitQuiz({ item, role: user.role }) : false;
-  const canReview = item ? canTeacherReview(item, user.role) : false;
+  const actionActivity = actionItem?.activityId;
+  const uploadRequirements = useMemo(() => getUploadRequirements(actionActivity), [actionActivity]);
+  const displayUploadRequirements = activity?.requirements || [];
+  const canUseTickDone = actionItem ? canTickDone({ item: actionItem, role: user.role }) : false;
+  const canUpload = actionItem ? canSubmitWork({ item: actionItem, role: user.role }) : false;
+  const canQuiz = actionItem ? canSubmitQuiz({ item: actionItem, role: user.role }) : false;
+  const canReview = actionItem ? canTeacherReview(actionItem, user.role) : false;
 
   function updateUploadRow(index, name, value) {
     setUploadRows((current) =>
@@ -241,9 +264,20 @@ export default function StudentActivityDetailPage() {
         title={activity?.title || "Assigned activity"}
         subtitle="Follow the backend rules for the exact completion path, whether this is homework, school work, uploads, or a quiz."
         actions={
-          <Link to="/assignments">
-            <Button variant="secondary">Back to assignments</Button>
-          </Link>
+          <>
+            <Link to="/assignments">
+              <Button variant="secondary">Back to assignments</Button>
+            </Link>
+            {isParent ? (
+              <div className="min-w-[170px]">
+                <Select value={language} onChange={(event) => setLanguage(event.target.value)}>
+                  <option value="en">English</option>
+                  <option value="si">Sinhala</option>
+                  <option value="ta">Tamil</option>
+                </Select>
+              </div>
+            ) : null}
+          </>
         }
       />
 
@@ -256,14 +290,14 @@ export default function StudentActivityDetailPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-sm text-slate-500">
-                  Due {formatDate(item.dueDate)} | Student {item.studentId?.fullName || "-"}
+                  Due {formatDate(actionItem?.dueDate)} | Student {actionItem?.studentId?.fullName || "-"}
                 </p>
                 <h2 className="section-title mt-2 text-2xl font-bold text-slate-900">Activity information</h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={getActivityTypeTone(activity?.type)}>{titleize(activity?.type)}</Badge>
-                <Badge tone="blue">{titleize(item.activityMode)}</Badge>
-                <Badge tone={getStatusTone(item.status)}>{titleize(item.status)}</Badge>
+                <Badge tone="blue">{titleize(actionItem?.activityMode)}</Badge>
+                <Badge tone={getStatusTone(actionItem?.status)}>{titleize(actionItem?.status)}</Badge>
               </div>
             </div>
 
@@ -282,8 +316,8 @@ export default function StudentActivityDetailPage() {
           <Card>
             <h2 className="section-title text-2xl font-bold text-slate-900">Requirements and resources</h2>
             <div className="mt-5 space-y-4">
-              {activity?.requirements?.length ? (
-                activity.requirements.map((requirement, index) => (
+              {displayUploadRequirements.length ? (
+                displayUploadRequirements.map((requirement, index) => (
                   <div key={`${requirement.label}-${index}`} className="rounded-[24px] bg-white/75 p-5">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold text-slate-900">{requirement.label}</p>
@@ -360,10 +394,10 @@ export default function StudentActivityDetailPage() {
           <Card>
             <h2 className="section-title text-2xl font-bold text-slate-900">Assignment status</h2>
             <div className="mt-5 space-y-3 text-sm text-slate-600">
-              <p>Status: <span className="font-semibold text-slate-900">{titleize(item.status)}</span></p>
-              <p>Mode: <span className="font-semibold text-slate-900">{titleize(item.activityMode)}</span></p>
-              <p>Quiz attempt: <span className="font-semibold text-slate-900">{item.quizAttempt?.attemptedAt ? "Submitted" : "Not yet"}</span></p>
-              <p>Submissions: <span className="font-semibold text-slate-900">{item.submissions?.length || 0}</span></p>
+              <p>Status: <span className="font-semibold text-slate-900">{titleize(actionItem?.status)}</span></p>
+              <p>Mode: <span className="font-semibold text-slate-900">{titleize(actionItem?.activityMode)}</span></p>
+              <p>Quiz attempt: <span className="font-semibold text-slate-900">{actionItem?.quizAttempt?.attemptedAt ? "Submitted" : "Not yet"}</span></p>
+              <p>Submissions: <span className="font-semibold text-slate-900">{actionItem?.submissions?.length || 0}</span></p>
             </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
@@ -434,11 +468,11 @@ export default function StudentActivityDetailPage() {
             </Card>
           ) : null}
 
-          {(item.submissions?.length || 0) > 0 ? (
+          {(actionItem?.submissions?.length || 0) > 0 ? (
             <Card>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="section-title text-xl font-bold text-slate-900">Submissions</h2>
-                {(user.role === "TEACHER" || user.role === "PARENT") && item.status !== "COMPLETED" ? (
+                {(user.role === "TEACHER" || user.role === "PARENT") && actionItem.status !== "COMPLETED" ? (
                   <Button variant="danger" onClick={handleDeleteAll} disabled={working === "delete-all"}>
                     {working === "delete-all" ? "Deleting..." : "Delete all"}
                   </Button>
@@ -446,7 +480,7 @@ export default function StudentActivityDetailPage() {
               </div>
 
               <div className="mt-5 space-y-4">
-                {item.submissions.map((submission) => (
+                {actionItem.submissions.map((submission) => (
                   <div key={submission.requirementLabel} className="rounded-[24px] bg-white/75 p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -461,7 +495,7 @@ export default function StudentActivityDetailPage() {
                           Open file
                         </a>
                       </div>
-                      {(user.role === "TEACHER" || user.role === "PARENT") && item.status !== "COMPLETED" ? (
+                      {(user.role === "TEACHER" || user.role === "PARENT") && actionItem.status !== "COMPLETED" ? (
                         <Button
                           variant="danger"
                           onClick={() => handleDeleteSubmission(submission.requirementLabel)}
@@ -472,7 +506,7 @@ export default function StudentActivityDetailPage() {
                       ) : null}
                     </div>
 
-                    {(user.role === "TEACHER" || user.role === "PARENT") && item.status !== "COMPLETED" ? (
+                    {(user.role === "TEACHER" || user.role === "PARENT") && actionItem.status !== "COMPLETED" ? (
                       <div className="mt-4 space-y-3">
                         <Textarea
                           rows={3}
@@ -511,20 +545,22 @@ export default function StudentActivityDetailPage() {
                 </Button>
               </div>
             </Card>
-          ) : item.teacherFeedback?.comment ? (
+          ) : actionItem?.teacherFeedback?.comment ? (
             <Card>
               <h2 className="section-title text-xl font-bold text-slate-900">Teacher feedback</h2>
-              <p className="mt-4 text-sm text-slate-600">{item.teacherFeedback.comment}</p>
+              <p className="mt-4 text-sm text-slate-600">{actionItem.teacherFeedback.comment}</p>
             </Card>
           ) : null}
 
-          {item.quizAttempt?.attemptedAt ? (
+          {actionItem?.quizAttempt?.attemptedAt ? (
             <Card>
               <h2 className="section-title text-xl font-bold text-slate-900">Quiz result</h2>
               <p className="mt-4 text-sm text-slate-600">
-                Score: <span className="font-semibold text-slate-900">{item.quizAttempt.score}</span>
+                Score: <span className="font-semibold text-slate-900">{actionItem.quizAttempt.score}</span>
               </p>
-              <p className="mt-2 text-sm text-slate-600">Submitted {formatDateTime(item.quizAttempt.attemptedAt)}</p>
+              <p className="mt-2 text-sm text-slate-600">
+                Submitted {formatDateTime(actionItem.quizAttempt.attemptedAt)}
+              </p>
             </Card>
           ) : null}
         </div>
