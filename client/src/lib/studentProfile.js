@@ -93,7 +93,7 @@ const PAYMENT_STATUS_LABELS = {
 const PAYMENT_METHOD_LABELS = {
   NONE: "Not selected",
   SLIP: "Bank slip",
-  STRIPE: "Stripe card",
+  STRIPE: "Online payment",
 };
 
 export function emptyStudentForm() {
