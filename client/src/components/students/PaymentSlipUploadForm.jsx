@@ -3,16 +3,18 @@ import { Button, Field, Input, Notice } from "../ui.jsx";
 
 export default function PaymentSlipUploadForm({
   onSubmit,
-  onStripeCheckout,
   submitting = false,
-  stripeBusy = false,
   error = "",
   notice = "",
   currentSlipUrl = "",
   currentSlipName = "",
+  disabled = false,
 }) {
   const [file, setFile] = useState(null);
-  const canSubmit = useMemo(() => Boolean(file) && !submitting, [file, submitting]);
+  const canSubmit = useMemo(
+    () => Boolean(file) && !submitting && !disabled,
+    [disabled, file, submitting]
+  );
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -25,19 +27,20 @@ export default function PaymentSlipUploadForm({
   }
 
   return (
-    <form className="space-y-4 rounded-[26px] border border-[color:var(--line)] bg-white/78 p-5" onSubmit={handleSubmit}>
+    <form className="space-y-4" onSubmit={handleSubmit}>
       <div>
-        <p className="text-lg font-bold text-slate-900">Parent payment actions</p>
+        <p className="text-lg font-bold text-slate-900">Upload Bank Slip</p>
         <p className="mt-1 text-sm leading-6 text-slate-600">
-          Upload a payment slip for admin review or continue to Stripe checkout.
+          Upload your payment receipt for admin approval using the existing slip flow.
         </p>
       </div>
 
-      <Field label="Upload payment slip" hint="Accepted formats depend on the backend upload settings.">
+      <Field label="Choose receipt file" hint="Accepted formats depend on the current backend upload settings.">
         <Input
           type="file"
           accept=".pdf,image/*"
           onChange={(event) => setFile(event.target.files?.[0] || null)}
+          disabled={disabled || submitting}
         />
       </Field>
 
@@ -58,14 +61,9 @@ export default function PaymentSlipUploadForm({
         </a>
       ) : null}
 
-      <div className="flex flex-wrap gap-3">
-        <Button type="submit" disabled={!canSubmit}>
-          {submitting ? "Uploading..." : "Upload slip"}
-        </Button>
-        <Button type="button" variant="accent" disabled={stripeBusy} onClick={onStripeCheckout}>
-          {stripeBusy ? "Redirecting..." : "Pay with Stripe"}
-        </Button>
-      </div>
+      <Button type="submit" disabled={!canSubmit} className="w-full sm:w-auto">
+        {submitting ? "Uploading..." : "Upload Slip"}
+      </Button>
 
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}

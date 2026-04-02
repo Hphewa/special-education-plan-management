@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 import NotifyParentModal from "../../components/students/NotifyParentModal.jsx";
+import PaymentOptionsSection from "../../components/students/PaymentOptionsSection.jsx";
 import PaymentApprovalActions from "../../components/students/PaymentApprovalActions.jsx";
-import PaymentSlipUploadForm from "../../components/students/PaymentSlipUploadForm.jsx";
 import StudentForm from "../../components/students/StudentForm.jsx";
 import StudentStatusBadges from "../../components/students/StudentStatusBadges.jsx";
 import { useAuth } from "../../context/useAuth.jsx";
@@ -20,6 +20,10 @@ import api from "../../lib/api.js";
 import {
   buildStudentUpdatePayload,
   categoryLabel,
+  formatSriLankanCurrency,
+  getEnrolmentLabel,
+  getPaymentMethodLabel,
+  getPaymentStatusLabel,
   normalizeStudentRecord,
   studentToForm,
   toBackendAssetUrl,
@@ -116,10 +120,7 @@ export default function StudentDetailsPage() {
   const [notifySubmitting, setNotifySubmitting] = useState(false);
   const [notifyError, setNotifyError] = useState("");
 
-  const [slipSubmitting, setSlipSubmitting] = useState(false);
-  const [stripeBusy, setStripeBusy] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState("");
-  const [paymentError, setPaymentError] = useState("");
   const [approvalBusy, setApprovalBusy] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const [approveOpen, setApproveOpen] = useState(false);
@@ -228,44 +229,10 @@ export default function StudentDetailsPage() {
     }
   }
 
-  async function handleSlipUpload(file) {
-    setSlipSubmitting(true);
-    setPaymentError("");
-    setPaymentMessage("");
-    try {
-      const body = new FormData();
-      body.append("slip", file);
-      const response = await api.post(`/payments/students/${id}/slip`, body, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
-      await refreshStudent(response.data?.message || "Slip uploaded.");
-      setPaymentMessage(response.data?.message || "Slip uploaded.");
-      return true;
-    } catch (err) {
-      setPaymentError(safeMessage(err));
-      return false;
-    } finally {
-      setSlipSubmitting(false);
-    }
-  }
-
-  async function handleStripeCheckout() {
-    setStripeBusy(true);
-    setPaymentError("");
-    try {
-      const response = await api.post("/payments/stripe/checkout-session", {
-        studentId: id,
-      });
-      window.location.href = response.data.url;
-    } catch (err) {
-      setPaymentError(safeMessage(err));
-      setStripeBusy(false);
-    }
-  }
-
   async function handleApproval(action) {
     setApprovalBusy(true);
     setApprovalError("");
+    setPaymentMessage("");
     try {
       const endpoint = action === "approve" ? "approve" : "reject";
       const response = await api.put(`/payments/students/${id}/${endpoint}`);
@@ -356,9 +323,9 @@ export default function StudentDetailsPage() {
               paymentStatus={normalizedStudent.paymentStatus}
               paymentMethod={normalizedStudent.paymentMethod}
             />
-            {normalizedStudent.termFeeAmount ? (
+            {normalizedStudent.termFeeAmount === 0 || normalizedStudent.termFeeAmount ? (
               <Badge tone="blue">
-                Term fee: LKR {Number(normalizedStudent.termFeeAmount).toLocaleString()}
+                Term fee: {formatSriLankanCurrency(normalizedStudent.termFeeAmount)}
               </Badge>
             ) : null}
           </div>
@@ -465,54 +432,55 @@ export default function StudentDetailsPage() {
         </div>
 
         <div className="space-y-6">
-          <SectionCard title="Enrolment and payment status">
-            <div className="grid gap-4">
-              <DetailItem label="Enrolment status" value={normalizedStudent.enrolmentStatus} />
-              <DetailItem label="Payment status" value={normalizedStudent.paymentStatus} />
-              <DetailItem label="Payment method" value={normalizedStudent.paymentMethod} />
-              <DetailItem
-                label="Term fee amount"
-                value={
-                  normalizedStudent.termFeeAmount
-                    ? `LKR ${Number(normalizedStudent.termFeeAmount).toLocaleString()}`
-                    : "Not set"
-                }
-              />
-              <DetailItem
-                label="Latest payment slip"
-                value={
-                  normalizedStudent.paymentSlip?.url
-                    ? `${normalizedStudent.paymentSlip.name || "Payment slip"} uploaded ${formatDateTime(
-                        normalizedStudent.paymentSlip.uploadedAt
-                      )}`
-                    : "No payment slip uploaded."
-                }
-              />
-              {normalizedStudent.paymentSlip?.url ? (
-                <a
-                  href={normalizedStudent.paymentSlip.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex text-sm font-semibold text-[color:var(--accent-deep)] underline-offset-4 hover:underline"
-                >
-                  Open payment slip
-                </a>
-              ) : null}
-            </div>
-          </SectionCard>
-
           {isParent ? (
-            <PaymentSlipUploadForm
-              onSubmit={handleSlipUpload}
-              onStripeCheckout={handleStripeCheckout}
-              submitting={slipSubmitting}
-              stripeBusy={stripeBusy}
-              error={paymentError}
-              notice={paymentMessage}
-              currentSlipUrl={normalizedStudent.paymentSlip?.url || ""}
-              currentSlipName={normalizedStudent.paymentSlip?.name || ""}
+            <PaymentOptionsSection
+              student={normalizedStudent}
+              onRefresh={() => refreshStudent()}
             />
-          ) : null}
+          ) : (
+            <SectionCard title="Enrolment and payment status">
+              <div className="grid gap-4">
+                <DetailItem
+                  label="Enrolment status"
+                  value={`${getEnrolmentLabel(normalizedStudent.enrolmentStatus)} (${normalizedStudent.enrolmentStatus})`}
+                />
+                <DetailItem
+                  label="Payment status"
+                  value={`${getPaymentStatusLabel(normalizedStudent.paymentStatus)} (${normalizedStudent.paymentStatus})`}
+                />
+                <DetailItem
+                  label="Payment method"
+                  value={`${getPaymentMethodLabel(normalizedStudent.paymentMethod)} (${normalizedStudent.paymentMethod})`}
+                />
+                <DetailItem
+                  label="Term fee amount"
+                  value={formatSriLankanCurrency(normalizedStudent.termFeeAmount)}
+                />
+                <DetailItem
+                  label="Latest payment slip"
+                  value={
+                    normalizedStudent.paymentSlip?.url
+                      ? `${normalizedStudent.paymentSlip.name || "Payment slip"} uploaded ${formatDateTime(
+                          normalizedStudent.paymentSlip.uploadedAt
+                        )}`
+                      : "No payment slip uploaded."
+                  }
+                />
+                {normalizedStudent.paymentSlip?.url ? (
+                  <a
+                    href={normalizedStudent.paymentSlip.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex text-sm font-semibold text-[color:var(--accent-deep)] underline-offset-4 hover:underline"
+                  >
+                    Open payment slip
+                  </a>
+                ) : null}
+              </div>
+            </SectionCard>
+          )}
+
+          {paymentMessage ? <Notice tone="success">{paymentMessage}</Notice> : null}
 
           {isAdmin ? (
             <PaymentApprovalActions
