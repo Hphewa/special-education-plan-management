@@ -108,6 +108,8 @@ const computeListStatus = (meeting) => {
   return new Date(meeting.endAt) <= now ? "COMPLETED" : "UPCOMING";
 };
 
+const hasMeetingStarted = (meeting) => new Date(meeting.startAt) <= new Date();
+
 const getStudentAssignedTeacherId = (student) =>
   student?.assignedTeacher?._id ||
   student?.assignedTeacher ||
@@ -738,9 +740,9 @@ export const updateMeeting = async (req, res, next) => {
       throw new Error("You can update only your own meetings");
     }
 
-    if (computeListStatus(meeting) === "COMPLETED") {
+    if (hasMeetingStarted(meeting)) {
       res.status(400);
-      throw new Error("Completed meetings cannot be edited");
+      throw new Error("Meetings cannot be edited after the start time");
     }
 
     const newMeetingType = req.body.meetingType ?? meeting.meetingType;

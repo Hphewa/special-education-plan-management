@@ -142,6 +142,13 @@ function getParentNames(meeting) {
     .join(", ");
 }
 
+function hasMeetingStarted(meeting) {
+  if (!meeting?.startAt) return false;
+  const start = new Date(meeting.startAt);
+  if (Number.isNaN(start.getTime())) return false;
+  return new Date() >= start;
+}
+
 function extractReviewPlanIds(reviewLinks, studentId) {
   const link = (reviewLinks || []).find((item) => String(item.studentId) === String(studentId));
   return Array.isArray(link?.iepPlanIds)
@@ -259,7 +266,15 @@ export default function MeetingsPage() {
     String(getMeetingCreatorId(selectedMeeting)) === String(user?._id);
 
   const canAddRecording = canManageSelectedMeeting && selectedMeeting?.listStatus === "COMPLETED";
-  const canEditSelectedMeeting = canManageSelectedMeeting && selectedMeeting?.listStatus !== "COMPLETED";
+  const canEditSelectedMeeting = canManageSelectedMeeting && !hasMeetingStarted(selectedMeeting);
+  const isMeetingLinkOpenable = (() => {
+    if (!selectedMeeting?.meetingLink) return false;
+    const now = new Date();
+    const start = new Date(selectedMeeting.startAt);
+    const end = new Date(selectedMeeting.endAt);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
+    return now >= start && now < end;
+  })();
 
   const loadMeetings = useCallback(async () => {
     const response = isParent ? await api.get("/meetings/my/parent") : await api.get("/meetings");
@@ -966,7 +981,7 @@ export default function MeetingsPage() {
                 filteredMeetings.map((meeting) => {
                   const isSelected = selectedMeetingId === meeting._id;
                   const canManageMeeting = !isParent && String(getMeetingCreatorId(meeting)) === String(user?._id);
-                  const canEditMeeting = canManageMeeting && meeting.listStatus !== "COMPLETED";
+                  const canEditMeeting = canManageMeeting && !hasMeetingStarted(meeting);
                   return (
                     <div
                       key={meeting._id}
@@ -1099,26 +1114,26 @@ export default function MeetingsPage() {
                 ) : null}
 
                 <div className="rounded-[24px] bg-white/78 p-5">
-                  <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
-                  <div className="mt-4 flex flex-wrap gap-3">
-                    {selectedMeeting.meetingLink ? (
-                      selectedMeeting.listStatus === "COMPLETED" ? (
-                        <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-400 shadow-[0_10px_22px_rgba(111,110,92,0.04)]">
-                          Open meeting link
-                        </span>
+                    <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      {selectedMeeting.meetingLink ? (
+                        isMeetingLinkOpenable ? (
+                          <a
+                            href={selectedMeeting.meetingLink}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
+                          >
+                            Open meeting link
+                          </a>
+                        ) : (
+                          <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-400 shadow-[0_10px_22px_rgba(111,110,92,0.04)]">
+                            Open meeting link
+                          </span>
+                        )
                       ) : (
-                        <a
-                          href={selectedMeeting.meetingLink}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
-                        >
-                          Open meeting link
-                        </a>
-                      )
-                    ) : (
-                      <span className="text-sm text-slate-500">No meeting link attached.</span>
-                    )}
+                        <span className="text-sm text-slate-500">No meeting link attached.</span>
+                      )}
                     {selectedMeeting.googleEventLink ? (
                       <a
                         href={selectedMeeting.googleEventLink}
