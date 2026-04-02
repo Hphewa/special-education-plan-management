@@ -7,8 +7,7 @@ import Student from "../models/studentModel.js";
 import { getCloudinary } from "../config/cloudinary.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
-import { applyActivityProgressToGoal } from "../utils/goalProgressUpdater.js";
-import { applyIEPProgress } from "../services/iepProgressService.js";
+import { applyIEPProgress, revertIEPProgress } from "../services/iepProgressService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
@@ -477,6 +476,8 @@ export const tickDone = async (req, res, next) => {
 
     // ✅ progress apply (once)
 if (!item.progressApplied) {
+  const progressNote =
+    item.activityMode === "SCHOOL" ? "Teacher marked school activity done" : "Parent ticked done";
   const result = await applyIEPProgress({
     iepId: item.iepId,
     goalId: item.goalId,
@@ -484,7 +485,7 @@ if (!item.progressApplied) {
     source: "TICK_DONE",
     activityId: item.activityId?._id || item.activityId,
     studentActivityId: item._id,
-    note: "Parent ticked done",
+    note: progressNote,
   });
 
   if (result.ok) {
@@ -961,18 +962,15 @@ export const deleteStudentActivityPermanent = async (req, res, next) => {
       await safeDestroyCloudinary(pid, mt);
     }
 
-    // OPTIONAL: rollback goal progress if already applied
+    // rollback goal progress and remove matching history evidence
     if (item.progressApplied) {
-      const activity = item.activityId;
-      let delta = -1;
-
-      if (activity?.type === "QUIZ") {
-        const score = item.quizAttempt?.score || 0;
-        delta = -Math.abs(score);
-      }
-
       try {
-        await applyActivityProgressToGoal({ iepId: item.iepId, goalId: item.goalId, delta });
+        await revertIEPProgress({
+          iepId: item.iepId,
+          goalId: item.goalId,
+          studentActivityId: item._id,
+          activityId: item.activityId?._id || item.activityId,
+        });
       } catch {
         // ignore rollback failure
       }
