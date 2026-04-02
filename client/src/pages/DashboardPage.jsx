@@ -234,14 +234,6 @@ function TeacherDashboardHero() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Link to="/iep-plans/create">
-            <Button>Create IEP Plan</Button>
-          </Link>
-          <Link to="/activities/new">
-            <Button variant="secondary">Create Activity</Button>
-          </Link>
-        </div>
       </div>
     </div>
   );
@@ -629,29 +621,6 @@ export default function DashboardPage() {
           <TeacherStatCard label="Upcoming Meetings" value={upcomingMeetings.length} description="Scheduled sessions" />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <TeacherActionCard
-            to="/students"
-            label="View Students"
-            description="Browse assigned learner records."
-          />
-          <TeacherActionCard
-            to="/iep-plans"
-            label="Open IEP Plans"
-            description="Review goals and active support plans."
-          />
-          <TeacherActionCard
-            to="/meetings"
-            label="Open Meetings"
-            description="Check scheduled reviews and consultations."
-          />
-          <TeacherActionCard
-            to="/assignments"
-            label="Review Assignments"
-            description="Open student work and follow-up tasks."
-            variant="accent"
-          />
-        </div>
       </div>
     );
   }

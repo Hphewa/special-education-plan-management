@@ -151,13 +151,15 @@ export function Badge({ children, tone = "slate", className }) {
   );
 }
 
-export function EmptyState({ title, text, actions }) {
+export function EmptyState({ title, text, actions, showIcon = true }) {
   return (
     <Card className="border-dashed border-[color:var(--line-strong)] bg-white/65 text-center">
       <div className="mx-auto max-w-xl">
-        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[color:var(--accent)]/70 text-lg font-bold text-slate-800">
-          i
-        </div>
+        {showIcon ? (
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-[color:var(--accent)]/70 text-lg font-bold text-slate-800">
+            i
+          </div>
+        ) : null}
         <p className="section-title mt-4 text-xl font-bold text-slate-900">{title}</p>
         <p className="mt-2 text-sm leading-6 text-slate-600">{text}</p>
         {actions ? <div className="mt-5 flex flex-wrap justify-center gap-3">{actions}</div> : null}

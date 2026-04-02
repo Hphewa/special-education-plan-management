@@ -307,11 +307,7 @@ export default function StudentsPage() {
                 <Button variant="secondary">View meetings</Button>
               </Link>
             </div>
-          ) : (
-            <Link to="/meetings">
-              <Button variant="secondary">View meetings</Button>
-            </Link>
-          )
+          ) : null
         }
       />
 
@@ -348,6 +344,7 @@ export default function StudentsPage() {
               ? "Student profiles will appear here once they are available for your role."
               : "No students match the current filters."
           }
+          showIcon={!isTeacher}
           actions={
             isAdmin ? <Button onClick={openCreateModal}>Create student profile</Button> : undefined
           }

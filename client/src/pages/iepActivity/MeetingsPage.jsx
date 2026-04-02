@@ -873,6 +873,7 @@ export default function MeetingsPage() {
                 <EmptyState
                   title="Select a meeting"
                   text="Choose an item from the meeting list to see the full schedule and available actions."
+                  showIcon={false}
                 />
               </div>
             ) : (
