@@ -179,8 +179,14 @@ export function getPageDetails(pathname) {
     {
       match: /^\/meetings$/,
       section: "Meetings",
-      title: "Meetings",
-      description: "Schedule, review, and follow up on school, teacher, and parent meetings.",
+      title: "Meeting List",
+      description: "Review, filter, and manage school, teacher, and parent meetings.",
+    },
+    {
+      match: /^\/meetings\/new$/,
+      section: "Meetings",
+      title: "Schedule Meeting",
+      description: "Create a new meeting using the current meeting rules for your role.",
     },
     {
       match: /^\/payments$/,

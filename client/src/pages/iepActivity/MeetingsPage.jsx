@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../../lib/api.js";
 import { useAuth } from "../../context/useAuth.jsx";
 import {
@@ -202,10 +203,16 @@ function StudentPickerCard({ student, selected, onClick }) {
 
 export default function MeetingsPage() {
   const { user } = useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const isAdmin = user.role === "ADMIN";
   const isTeacher = user.role === "TEACHER";
   const isParent = user.role === "PARENT";
   const canCreate = isAdmin || isTeacher;
+  const isSchedulePage = location.pathname === "/meetings/new";
+  const isListPage = location.pathname === "/meetings";
+  const editMeetingIdFromUrl = searchParams.get("edit") || "";
   const [meetings, setMeetings] = useState([]);
   const [students, setStudents] = useState([]);
   const [reviewOptions, setReviewOptions] = useState({});
@@ -233,6 +240,7 @@ export default function MeetingsPage() {
   const meetingTypeOptions = getMeetingTypeOptions(user.role);
   const meetingTypeFilterOptions = getMeetingTypeFilterOptions(user.role);
   const selectedStudentId = meetingForm.students[0] || "";
+  const isTeacherReviewMeeting = isTeacher && meetingForm.meetingType === "REVIEW";
   const reviewPlanOptions = selectedStudentId ? reviewOptions[selectedStudentId] || [] : [];
 
   const filteredMeetings = useMemo(() => {
@@ -250,6 +258,7 @@ export default function MeetingsPage() {
     String(getMeetingCreatorId(selectedMeeting)) === String(user?._id);
 
   const canAddRecording = canManageSelectedMeeting && selectedMeeting?.listStatus === "COMPLETED";
+  const canEditSelectedMeeting = canManageSelectedMeeting && selectedMeeting?.listStatus !== "COMPLETED";
 
   const loadMeetings = useCallback(async () => {
     const response = isParent ? await api.get("/meetings/my/parent") : await api.get("/meetings");
@@ -268,18 +277,12 @@ export default function MeetingsPage() {
       const [meetingItems, studentRes] = await Promise.all([meetingPromise, studentPromise]);
       setStudents(studentRes.data || []);
       setError("");
-
-      if (selectedMeetingId && !meetingItems.some((item) => item._id === selectedMeetingId)) {
-        setSelectedMeetingId("");
-        setSelectedMeeting(null);
-        setEditingId("");
-      }
     } catch (err) {
       setError(safeMessage(err));
     } finally {
       setLoading(false);
     }
-  }, [canCreate, isAdmin, loadMeetings, selectedMeetingId]);
+  }, [canCreate, isAdmin, loadMeetings]);
 
   useEffect(() => {
     setMeetingForm(buildInitialForm(user.role));
@@ -292,7 +295,30 @@ export default function MeetingsPage() {
   }, [load, user.role]);
 
   useEffect(() => {
-    if (!selectedMeetingId) {
+    if (selectedMeetingId && !meetings.some((item) => item._id === selectedMeetingId)) {
+      setSelectedMeetingId("");
+      setSelectedMeeting(null);
+      setEditingId("");
+    }
+  }, [meetings, selectedMeetingId]);
+
+  useEffect(() => {
+    const state = location.state;
+    if (!state) return;
+
+    if (state.success) {
+      setSuccess(state.success);
+    }
+
+    if (isListPage && state.openMeetingId) {
+      setSelectedMeetingId(state.openMeetingId);
+    }
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [isListPage, location.pathname, location.state, navigate]);
+
+  useEffect(() => {
+    if (!isListPage || !selectedMeetingId) {
       setSelectedMeeting(null);
       return;
     }
@@ -314,7 +340,7 @@ export default function MeetingsPage() {
     return () => {
       active = false;
     };
-  }, [selectedMeetingId]);
+  }, [isListPage, selectedMeetingId]);
 
   useEffect(() => {
     if (!isTeacher || meetingForm.meetingType !== "REVIEW" || !selectedStudentId) return;
@@ -340,10 +366,75 @@ export default function MeetingsPage() {
     };
   }, [isTeacher, meetingForm.meetingType, selectedStudentId]);
 
+  useEffect(() => {
+    if (!isSchedulePage) return;
+
+    if (!editMeetingIdFromUrl) {
+      if (editingId) resetForm();
+      return;
+    }
+
+    const meetingToEdit = meetings.find((item) => item._id === editMeetingIdFromUrl);
+    if (!meetingToEdit || editingId === editMeetingIdFromUrl) return;
+
+    setSelectedMeetingId(editMeetingIdFromUrl);
+    startEditingMeeting(meetingToEdit);
+  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings]);
+
+  useEffect(() => {
+    if (!isSchedulePage || !editMeetingIdFromUrl || editingId === editMeetingIdFromUrl) return;
+
+    const meetingToEdit = meetings.find((item) => item._id === editMeetingIdFromUrl);
+    if (meetingToEdit) return;
+
+    let active = true;
+    api
+      .get(`/meetings/${editMeetingIdFromUrl}`)
+      .then((response) => {
+        if (!active) return;
+        setSelectedMeetingId(editMeetingIdFromUrl);
+        startEditingMeeting(response.data);
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(safeMessage(err));
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings]);
+
   function resetForm() {
     setMeetingForm(buildInitialForm(user.role));
     setEditingId("");
     setReviewOptions({});
+  }
+
+  function handleCancelEdit() {
+    resetForm();
+    setSelectedMeetingId("");
+    setSelectedMeeting(null);
+    if (isSchedulePage && editMeetingIdFromUrl) {
+      setSearchParams({});
+    }
+  }
+
+  function openCreatePage() {
+    navigate("/meetings/new");
+  }
+
+  function openListPage(nextState) {
+    navigate("/meetings", nextState ? { state: nextState } : undefined);
+  }
+
+  function openEditPage(meetingId) {
+    navigate(`/meetings/new?edit=${meetingId}`);
+  }
+
+  function handleViewMeeting(meetingId) {
+    setSelectedMeetingId((current) => (current === meetingId ? "" : meetingId));
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
   }
 
   function handleMeetingTypeChange(value) {
@@ -353,6 +444,9 @@ export default function MeetingsPage() {
       students: value === "REVIEW" && current.students.length > 1 ? current.students.slice(0, 1) : current.students,
       reviewLinks: value === "REVIEW" ? current.reviewLinks : [],
     }));
+    if (value !== "REVIEW") {
+      setReviewOptions({});
+    }
   }
 
   function handleStudentSelection(selectedIds) {
@@ -379,33 +473,36 @@ export default function MeetingsPage() {
     }));
   }
 
-  function startEditingMeeting() {
-    if (!selectedMeeting || !canManageSelectedMeeting) return;
-    const lockedStudents = Array.isArray(selectedMeeting.students)
-      ? selectedMeeting.students.map((student) => String(student._id || student))
+  function startEditingMeeting(meeting = selectedMeeting) {
+    if (!meeting) return;
+    const canManageMeeting = !isParent && String(getMeetingCreatorId(meeting)) === String(user?._id);
+    if (!canManageMeeting) return;
+
+    const lockedStudents = Array.isArray(meeting.students)
+      ? meeting.students.map((student) => String(student._id || student))
       : [];
 
     setMeetingForm({
-      title: selectedMeeting.title || "",
-      meetingType: selectedMeeting.meetingType || (isAdmin ? "SCHOOL_PARENT_MEETING" : "REVIEW"),
+      title: meeting.title || "",
+      meetingType: meeting.meetingType || (isAdmin ? "SCHOOL_PARENT_MEETING" : "REVIEW"),
       students: lockedStudents,
-      startAt: toDateTimeLocal(selectedMeeting.startAt),
-      endAt: toDateTimeLocal(selectedMeeting.endAt),
-      platform: selectedMeeting.platform || "GOOGLE_MEET",
-      meetingLink: selectedMeeting.meetingLink || "",
-      agendaNotes: selectedMeeting.agendaNotes || "",
-      objectives: selectedMeeting.objectives || "",
-      reminderOption: selectedMeeting.reminderOption || "NONE",
+      startAt: toDateTimeLocal(meeting.startAt),
+      endAt: toDateTimeLocal(meeting.endAt),
+      platform: meeting.platform || "GOOGLE_MEET",
+      meetingLink: meeting.meetingLink || "",
+      agendaNotes: meeting.agendaNotes || "",
+      objectives: meeting.objectives || "",
+      reminderOption: meeting.reminderOption || "NONE",
       reviewLinks:
-        selectedMeeting.meetingType === "REVIEW"
-          ? (selectedMeeting.reviewLinks || []).map((link) => ({
+        meeting.meetingType === "REVIEW"
+          ? (meeting.reviewLinks || []).map((link) => ({
               studentId: String(link.studentId?._id || link.studentId),
               iepPlanIds: Array.isArray(link.iepPlanIds) ? link.iepPlanIds.map((plan) => String(plan._id || plan)) : [],
             }))
           : [],
     });
 
-    if (selectedMeeting.meetingType === "REVIEW" && lockedStudents[0]) {
+    if (meeting.meetingType === "REVIEW" && lockedStudents[0]) {
       api
         .get(`/iep-plans/review-options?studentIds=${lockedStudents[0]}`)
         .then((response) => {
@@ -416,8 +513,10 @@ export default function MeetingsPage() {
         });
     }
 
-    setEditingId(selectedMeeting._id);
+    setSelectedMeetingId(meeting._id);
+    setEditingId(meeting._id);
     setSuccess("");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handleSubmit(event) {
@@ -438,22 +537,21 @@ export default function MeetingsPage() {
       }
 
       const payload = buildPayload(meetingForm, user.role, editingId ? meetingForm.students : []);
+      let savedMeeting;
 
       if (editingId) {
-        await api.put(`/meetings/${editingId}`, payload);
-        setSuccess("Meeting updated.");
+        const response = await api.put(`/meetings/${editingId}`, payload);
+        savedMeeting = response.data;
       } else {
-        await api.post("/meetings", payload);
-        setSuccess("Meeting scheduled.");
+        const response = await api.post("/meetings", payload);
+        savedMeeting = response.data;
       }
 
       resetForm();
-      await load();
-
-      if (selectedMeetingId) {
-        const response = await api.get(`/meetings/${selectedMeetingId}`);
-        setSelectedMeeting(response.data);
-      }
+      openListPage({
+        success: editingId ? "Meeting updated." : "Meeting scheduled.",
+        openMeetingId: savedMeeting?._id || "",
+      });
     } catch (err) {
       setError(safeMessage(err));
     } finally {
@@ -461,20 +559,27 @@ export default function MeetingsPage() {
     }
   }
 
-  async function handleDeleteMeeting() {
-    if (!selectedMeeting || !canManageSelectedMeeting) return;
-    if (!window.confirm(`Delete "${selectedMeeting.title}"?`)) return;
+  async function handleDeleteMeeting(meeting = selectedMeeting) {
+    if (!meeting) return;
+    const canManageMeeting = !isParent && String(getMeetingCreatorId(meeting)) === String(user?._id);
+    if (!canManageMeeting) return;
+    if (!window.confirm(`Delete "${meeting.title}"?`)) return;
 
     setDeleting(true);
     setError("");
     setSuccess("");
 
     try {
-      await api.delete(`/meetings/${selectedMeeting._id}`);
+      await api.delete(`/meetings/${meeting._id}`);
       setSuccess("Meeting deleted.");
-      setSelectedMeetingId("");
-      setSelectedMeeting(null);
-      setEditingId("");
+      if (selectedMeetingId === meeting._id) {
+        setSelectedMeetingId("");
+        setSelectedMeeting(null);
+      }
+      if (editingId === meeting._id) {
+        setEditingId("");
+        resetForm();
+      }
       resetForm();
       await load();
     } catch (err) {
@@ -516,11 +621,24 @@ export default function MeetingsPage() {
     <div className="space-y-6">
       <PageIntro
         eyebrow={user.role}
-        title="Meetings and follow-up"
+        title={isSchedulePage ? (editMeetingIdFromUrl ? "Update meeting" : "Schedule a meeting") : "Meeting list and follow-up"}
         subtitle={
           isParent
             ? "See your child-related meetings, schedule details, review links, and available recordings in one place."
-            : "Create meetings, keep schedules readable, and manage follow-up details without changing the current backend rules."
+            : isSchedulePage
+              ? editMeetingIdFromUrl
+                ? "Update the selected meeting here, then return to the meeting list."
+                : "Create meetings in a dedicated scheduling page, then move to the meeting list to manage them."
+              : "Review created meetings, open details, and manage follow-up actions from one place."
+        }
+        actions={
+          isParent ? null : isSchedulePage ? (
+            <Button variant="secondary" onClick={() => openListPage()}>
+              Open meeting list
+            </Button>
+          ) : canCreate ? (
+            <Button onClick={openCreatePage}>Schedule meeting</Button>
+          ) : null
         }
       />
 
@@ -533,11 +651,11 @@ export default function MeetingsPage() {
       {success ? <Notice tone="success">{success}</Notice> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
 
-      <div className={canCreate ? "grid gap-6 xl:grid-cols-[0.96fr_1.04fr]" : "space-y-6"}>
-        {canCreate ? (
+      <div className="space-y-6">
+        {canCreate && isSchedulePage ? (
           <Card className="bg-white/82">
             <SectionHeader
-              eyebrow={editingId ? "Edit flow" : "Create flow"}
+              eyebrow={editingId ? "Step 1 • Edit" : "Step 1 • Schedule"}
               title={editingId ? "Update meeting" : "Schedule a meeting"}
               subtitle={
                 isAdmin
@@ -546,7 +664,7 @@ export default function MeetingsPage() {
                     ? "Review meetings use one assigned student and one or more linked IEP plans."
                     : "Choose one or more assigned students for the meeting."
               }
-              actions={editingId ? <Button variant="secondary" onClick={resetForm}>Cancel edit</Button> : null}
+              actions={editingId ? <Button variant="secondary" onClick={handleCancelEdit}>Cancel edit</Button> : null}
             />
 
             <form className="mt-6 space-y-6" onSubmit={handleSubmit}>
@@ -595,9 +713,9 @@ export default function MeetingsPage() {
               ) : (
                 <div className="space-y-3">
                   <Field
-                    label={meetingForm.meetingType === "REVIEW" ? "Select one student" : "Select students"}
+                    label={isTeacherReviewMeeting ? "Select one student" : "Select students"}
                     hint={
-                      meetingForm.meetingType === "REVIEW"
+                      isTeacherReviewMeeting
                         ? "Review meetings use one student so related IEP plans can be linked."
                         : "Choose every assigned student who should be included."
                     }
@@ -612,7 +730,7 @@ export default function MeetingsPage() {
                             selected={selected}
                             onClick={() =>
                               handleStudentSelection(
-                                meetingForm.meetingType === "REVIEW"
+                                isTeacherReviewMeeting
                                   ? [String(student._id)]
                                   : selected
                                     ? meetingForm.students.filter((id) => id !== String(student._id))
@@ -625,7 +743,7 @@ export default function MeetingsPage() {
                     </div>
                   </Field>
 
-                  {meetingForm.meetingType === "REVIEW" ? (
+                  {isTeacherReviewMeeting ? (
                     <div className="rounded-[24px] bg-[#f5fbfa] p-5">
                       <p className="text-sm font-semibold text-slate-800">Linked IEP plans</p>
                       <p className="mt-1 text-sm text-slate-600">
@@ -763,14 +881,15 @@ export default function MeetingsPage() {
           </Card>
         ) : null}
 
-        <div className="space-y-6">
+        {isListPage ? <div className="space-y-6">
           <Card>
             <SectionHeader
+              eyebrow={canCreate ? "Step 2 • Manage" : undefined}
               title="Meeting list"
               subtitle={
                 isParent
                   ? "Only meetings connected to your child are shown here."
-                  : "Filter meetings by status, type, or search terms."
+                  : "After scheduling, use view, edit, and delete actions to manage meetings."
               }
               actions={
                 <Button variant="secondary" onClick={load} disabled={loading}>
@@ -816,48 +935,81 @@ export default function MeetingsPage() {
               ) : (
                 filteredMeetings.map((meeting) => {
                   const isSelected = selectedMeetingId === meeting._id;
-                  const createdBySelf = String(getMeetingCreatorId(meeting)) === String(user?._id);
+                  const canManageMeeting = !isParent && String(getMeetingCreatorId(meeting)) === String(user?._id);
+                  const canEditMeeting = canManageMeeting && meeting.listStatus !== "COMPLETED";
                   return (
-                    <button
+                    <div
                       key={meeting._id}
-                      type="button"
-                      onClick={() => setSelectedMeetingId(meeting._id)}
                       className={cls(
-                        "w-full rounded-[26px] border p-5 text-left transition",
+                        "rounded-[26px] border p-5 transition",
                         isSelected
                           ? "border-[color:var(--accent-deep)] bg-[color:var(--warm)] shadow-[0_14px_30px_rgba(108,138,228,0.14)]"
                           : "border-[color:var(--line-strong)] bg-white/78 hover:bg-white"
                       )}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div>
+                      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                        <div className="min-w-0 flex-1">
                           <p className="text-lg font-bold text-slate-900">{meeting.title}</p>
                           <p className="mt-1 text-sm text-slate-600">{getMeetingTypeLabel(meeting.meetingType)}</p>
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Badge tone={meeting.listStatus === "UPCOMING" ? "green" : "slate"}>{meeting.listStatus}</Badge>
+                            <Badge tone="blue">{getPlatformLabel(meeting.platform)}</Badge>
+                            {canManageMeeting ? <Badge tone="orange">Manageable</Badge> : null}
+                            {!canEditMeeting && canManageMeeting ? <Badge tone="slate">Edit locked</Badge> : null}
+                          </div>
+                          <div className="mt-4 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
+                            <p>{formatDateTime(meeting.startAt)}</p>
+                            <p>{getStudentNames(meeting)}</p>
+                          </div>
                         </div>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge tone={meeting.listStatus === "UPCOMING" ? "green" : "slate"}>{meeting.listStatus}</Badge>
-                          <Badge tone="blue">{getPlatformLabel(meeting.platform)}</Badge>
-                          {createdBySelf ? <Badge tone="orange">Creator</Badge> : null}
+                        <div className="flex flex-wrap gap-2 lg:w-auto lg:justify-end">
+                          <Button
+                            variant={isSelected ? "accent" : "secondary"}
+                            className="min-w-[96px]"
+                            onClick={() => handleViewMeeting(meeting._id)}
+                          >
+                            {isSelected ? "Hide" : "View"}
+                          </Button>
+                          {canManageMeeting ? (
+                            <Button
+                              variant="secondary"
+                              className="min-w-[96px]"
+                              disabled={!canEditMeeting}
+                              onClick={() => openEditPage(meeting._id)}
+                            >
+                              Edit
+                            </Button>
+                          ) : null}
+                          {canManageMeeting ? (
+                            <Button
+                              variant="danger"
+                              className="min-w-[96px]"
+                              onClick={() => handleDeleteMeeting(meeting)}
+                              disabled={deleting}
+                            >
+                              {deleting && selectedMeetingId === meeting._id ? "Deleting..." : "Delete"}
+                            </Button>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="mt-4 grid gap-2 text-sm text-slate-600 md:grid-cols-2">
-                        <p>{formatDateTime(meeting.startAt)}</p>
-                        <p>{getStudentNames(meeting)}</p>
-                      </div>
-                    </button>
+                    </div>
                   );
                 })
               )}
             </div>
           </Card>
+          {selectedMeetingId ? (
           <Card className="bg-white/82">
             <SectionHeader
+              eyebrow="Step 3 • Details"
               title="Meeting details"
-              subtitle="Select a meeting to review the schedule, participants, links, and recording details."
+              subtitle="Review the selected meeting schedule, participants, links, and recording details."
               actions={
                 canManageSelectedMeeting ? (
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={startEditingMeeting}>Edit</Button>
+                    <Button variant="secondary" onClick={() => openEditPage(selectedMeeting._id)} disabled={!canEditSelectedMeeting}>
+                      Edit
+                    </Button>
                     <Button variant="danger" onClick={handleDeleteMeeting} disabled={deleting}>
                       {deleting ? "Deleting..." : "Delete"}
                     </Button>
@@ -889,6 +1041,7 @@ export default function MeetingsPage() {
                       <Badge tone={selectedMeeting.listStatus === "UPCOMING" ? "green" : "slate"}>{selectedMeeting.listStatus}</Badge>
                       {selectedMeeting.googleEventLink ? <Badge tone="blue">Calendar synced</Badge> : null}
                       {selectedMeeting.recordingUrl ? <Badge tone="orange">Recording ready</Badge> : null}
+                      {!canEditSelectedMeeting && canManageSelectedMeeting ? <Badge tone="slate">Edit locked</Badge> : null}
                     </div>
                   </div>
                 </div>
@@ -1048,7 +1201,8 @@ export default function MeetingsPage() {
               </div>
             )}
           </Card>
-        </div>
+          ) : null}
+        </div> : null}
       </div>
     </div>
   );
