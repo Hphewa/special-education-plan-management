@@ -358,6 +358,45 @@ export const addMeetingRecording = async (req, res, next) => {
   }
 };
 
+export const deleteMeetingRecording = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    if (!ensureCanModify(req.user, meeting)) {
+      res.status(403);
+      throw new Error("You can delete recording only from your own meetings");
+    }
+
+    const now = new Date();
+    if (new Date(meeting.endAt) > now) {
+      res.status(400);
+      throw new Error("Recording can be deleted only after meeting is completed");
+    }
+
+    if (!meeting.recordingUrl) {
+      res.status(400);
+      throw new Error("No recording found for this meeting");
+    }
+
+    meeting.recordingUrl = "";
+    meeting.recordingTitle = "";
+    meeting.recordingNotes = "";
+    meeting.recordingAddedBy = null;
+    meeting.recordingAddedAt = null;
+
+    await meeting.save();
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 /* ---------------------------
    CREATE MEETING (FIXED)
 ---------------------------- */

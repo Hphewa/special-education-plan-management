@@ -232,6 +232,7 @@ export default function MeetingsPage() {
   const [reviewLoading, setReviewLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [recordingSubmitting, setRecordingSubmitting] = useState(false);
+  const [recordingDeleting, setRecordingDeleting] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [editingId, setEditingId] = useState("");
   const [error, setError] = useState("");
@@ -614,6 +615,27 @@ export default function MeetingsPage() {
     }
   }
 
+  async function handleDeleteRecording() {
+    if (!selectedMeeting || !canAddRecording || !selectedMeeting.recordingUrl) return;
+    if (!window.confirm("Delete this recording?")) return;
+
+    setRecordingDeleting(true);
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await api.delete(`/meetings/${selectedMeeting._id}/recording`);
+      setSelectedMeeting(response.data);
+      setSuccess("Recording deleted.");
+      setRecordingForm({ recordingUrl: "", recordingTitle: "", recordingNotes: "" });
+      await loadMeetings();
+    } catch (err) {
+      setError(safeMessage(err));
+    } finally {
+      setRecordingDeleting(false);
+    }
+  }
+
   const upcomingCount = meetings.filter((meeting) => meeting.listStatus === "UPCOMING").length;
   const completedCount = meetings.filter((meeting) => meeting.listStatus === "COMPLETED").length;
 
@@ -812,19 +834,40 @@ export default function MeetingsPage() {
                 </Field>
               </div>
 
-              <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Meeting platform">
-                  <Select
-                    value={meetingForm.platform}
-                    onChange={(event) => setMeetingForm((current) => ({ ...current, platform: event.target.value }))}
-                  >
+                <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+                  <Field label="Meeting platform">
+                    <Select
+                      value={meetingForm.platform}
+                      onChange={(event) => setMeetingForm((current) => ({ ...current, platform: event.target.value }))}
+                    >
                     {PLATFORM_OPTIONS.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>
-                    ))}
-                  </Select>
-                </Field>
+                      ))}
+                    </Select>
+                  </Field>
+
+                  <div className="rounded-[24px] bg-[#f8f6ef] p-5">
+                    <div className="flex h-full flex-col gap-3 md:items-end md:justify-between">
+                      <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">
+                        Platform action
+                      </p>
+                      <Button variant="secondary" onClick={() => openPlatformWorkspace(meetingForm.platform)}>
+                        {platformLaunchers[meetingForm.platform]?.label || "Open platform"}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded-[24px] bg-[#f8f6ef] p-5">
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sm leading-6 text-slate-700">
+                      {platformLaunchers[meetingForm.platform]?.help ||
+                        "Create the meeting in your chosen platform, then paste the link below."}
+                    </p>
+                  </div>
+                </div>
 
                 <Field label="Meeting link" hint={platformHints[meetingForm.platform]}>
                   <Input
@@ -833,21 +876,8 @@ export default function MeetingsPage() {
                     placeholder="https://..."
                   />
                 </Field>
-              </div>
 
-              <div className="rounded-[24px] bg-[#f8f6ef] p-5">
-                <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-                  <p className="text-sm leading-6 text-slate-700">
-                    {platformLaunchers[meetingForm.platform]?.help ||
-                      "Create the meeting in your chosen platform, then paste the link above."}
-                  </p>
-                  <Button variant="secondary" onClick={() => openPlatformWorkspace(meetingForm.platform)}>
-                    {platformLaunchers[meetingForm.platform]?.label || "Open platform"}
-                  </Button>
-                </div>
-              </div>
-
-              <div className="grid gap-4 md:grid-cols-2">
+                <div className="grid gap-4 md:grid-cols-2">
                 <Field label="Objectives">
                   <Textarea
                     rows={4}
@@ -1004,18 +1034,6 @@ export default function MeetingsPage() {
               eyebrow="Step 3 • Details"
               title="Meeting details"
               subtitle="Review the selected meeting schedule, participants, links, and recording details."
-              actions={
-                canManageSelectedMeeting ? (
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="secondary" onClick={() => openEditPage(selectedMeeting._id)} disabled={!canEditSelectedMeeting}>
-                      Edit
-                    </Button>
-                    <Button variant="danger" onClick={handleDeleteMeeting} disabled={deleting}>
-                      {deleting ? "Deleting..." : "Delete"}
-                    </Button>
-                  </div>
-                ) : null
-              }
             />
 
             {detailLoading ? (
@@ -1084,14 +1102,20 @@ export default function MeetingsPage() {
                   <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
                   <div className="mt-4 flex flex-wrap gap-3">
                     {selectedMeeting.meetingLink ? (
-                      <a
-                        href={selectedMeeting.meetingLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
-                      >
-                        Open meeting link
-                      </a>
+                      selectedMeeting.listStatus === "COMPLETED" ? (
+                        <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-400 shadow-[0_10px_22px_rgba(111,110,92,0.04)]">
+                          Open meeting link
+                        </span>
+                      ) : (
+                        <a
+                          href={selectedMeeting.meetingLink}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
+                        >
+                          Open meeting link
+                        </a>
+                      )
                     ) : (
                       <span className="text-sm text-slate-500">No meeting link attached.</span>
                     )}
@@ -1185,15 +1209,27 @@ export default function MeetingsPage() {
                             onChange={(event) => setRecordingForm((current) => ({ ...current, recordingNotes: event.target.value }))}
                           />
                         </Field>
-                        <Button type="submit" disabled={recordingSubmitting}>
-                          {recordingSubmitting
-                            ? selectedMeeting.recordingUrl
-                              ? "Updating recording..."
-                              : "Adding recording..."
-                            : selectedMeeting.recordingUrl
-                              ? "Update recording"
-                              : "Add recording link"}
-                        </Button>
+                        <div className="flex flex-wrap gap-3">
+                          <Button type="submit" disabled={recordingSubmitting || recordingDeleting}>
+                            {recordingSubmitting
+                              ? selectedMeeting.recordingUrl
+                                ? "Updating recording..."
+                                : "Adding recording..."
+                              : selectedMeeting.recordingUrl
+                                ? "Update recording"
+                                : "Add recording link"}
+                          </Button>
+                          {selectedMeeting.recordingUrl ? (
+                            <Button
+                              type="button"
+                              variant="danger"
+                              disabled={recordingSubmitting || recordingDeleting}
+                              onClick={handleDeleteRecording}
+                            >
+                              {recordingDeleting ? "Deleting recording..." : "Delete recording"}
+                            </Button>
+                          ) : null}
+                        </div>
                       </form>
                     ) : null}
                   </div>
