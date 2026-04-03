@@ -297,6 +297,31 @@ const deriveReviewDateFromIEPPlans = async ({ reviewLinks, teacherId }) => {
   return picked; // Date
 };
 
+const ensureTeacherReviewMeetingShape = ({ reqUser, meetingType, studentDocs, reviewLinks }) => {
+  if (reqUser.role !== "TEACHER" || meetingType !== "REVIEW") {
+    return;
+  }
+
+  if (!Array.isArray(studentDocs) || studentDocs.length !== 1) {
+    throw new Error("REVIEW meetings must use exactly one assigned student");
+  }
+
+  if (!Array.isArray(reviewLinks) || reviewLinks.length !== 1) {
+    throw new Error("REVIEW meetings must include exactly one reviewLinks item");
+  }
+
+  const selectedStudentId = String(studentDocs[0]?._id || studentDocs[0]);
+  const reviewStudentId = String(reviewLinks[0]?.studentId || "");
+
+  if (reviewStudentId !== selectedStudentId) {
+    throw new Error("REVIEW meeting reviewLinks must match the selected student");
+  }
+
+  if (!Array.isArray(reviewLinks[0].iepPlanIds) || reviewLinks[0].iepPlanIds.length === 0) {
+    throw new Error("REVIEW meetings must include at least one IEP plan");
+  }
+};
+
 /**
  * ✅ NEW: Add recording (YouTube link)
  */
@@ -507,6 +532,12 @@ export const createMeeting = async (req, res, next) => {
       }
 
       reviewLinks = newLinks;
+      ensureTeacherReviewMeetingShape({
+        reqUser: req.user,
+        meetingType,
+        studentDocs,
+        reviewLinks,
+      });
 
       // ✅ NEW: auto schedule REVIEW meeting on IEP reviewDate
       const pickedReviewDate = await deriveReviewDateFromIEPPlans({
@@ -813,6 +844,12 @@ export const updateMeeting = async (req, res, next) => {
       }
 
       meeting.reviewLinks = newLinks;
+      ensureTeacherReviewMeetingShape({
+        reqUser: req.user,
+        meetingType: newMeetingType,
+        studentDocs: meeting.students,
+        reviewLinks: meeting.reviewLinks,
+      });
 
       // ✅ Optional: also re-sync schedule when reviewLinks updated
       const pickedReviewDate = await deriveReviewDateFromIEPPlans({

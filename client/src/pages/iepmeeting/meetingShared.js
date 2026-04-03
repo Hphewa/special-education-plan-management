@@ -49,6 +49,54 @@ export const platformLaunchers = {
   },
 };
 
+const MAX_TITLE_LENGTH = 150;
+
+function isValidHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return ["http:", "https:"].includes(url.protocol);
+  } catch {
+    return false;
+  }
+}
+
+function hostMatches(host, allowedHosts) {
+  const normalized = host.toLowerCase();
+  return allowedHosts.some((allowed) => normalized === allowed || normalized.endsWith(`.${allowed}`));
+}
+
+function validateMeetingLinkForPlatform(platform, link) {
+  if (!link) return "";
+  if (!isValidHttpUrl(link)) return "Meeting link must be a valid URL.";
+
+  const url = new URL(link);
+  const host = url.hostname.toLowerCase();
+  const path = url.pathname;
+
+  if (platform === "GOOGLE_MEET") {
+    if (host !== "meet.google.com" || !/^\/[a-z]{3}-[a-z]{4}-[a-z]{3}$/.test(path)) {
+      return "Google Meet link must look like https://meet.google.com/abc-defg-hij";
+    }
+  }
+
+  if (platform === "ZOOM") {
+    if (!hostMatches(host, ["zoom.us", "zoom.com"]) || !/^\/j\/\d{9,12}$/.test(path)) {
+      return "Zoom link must look like https://zoom.us/j/1234567890";
+    }
+  }
+
+  if (platform === "TEAMS") {
+    if (
+      !hostMatches(host, ["teams.microsoft.com", "meet.teams.microsoft.com"]) ||
+      !(/^\/l\/meetup-join\/.+/.test(path) || path.length > 1)
+    ) {
+      return "Teams link must be a valid Microsoft Teams meeting link.";
+    }
+  }
+
+  return "";
+}
+
 export function buildInitialMeetingForm(role) {
   return {
     title: "",
@@ -198,12 +246,27 @@ export function createMeetingFormFromMeeting(meeting, role) {
 
 export function validateMeetingForm(form, role) {
   if (!form.title.trim()) return "Meeting title is required.";
+  if (form.title.trim().length > MAX_TITLE_LENGTH) return `Meeting title too long (max ${MAX_TITLE_LENGTH}).`;
   if (!form.startAt || !form.endAt) return "Start and end date/time are required.";
+  const start = new Date(form.startAt);
+  const end = new Date(form.endAt);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return "Enter valid start and end date/time.";
+  if (end <= start) return "End date/time must be after the start date/time.";
+  const meetingLinkError = validateMeetingLinkForPlatform(form.platform, form.meetingLink.trim());
+  if (meetingLinkError) return meetingLinkError;
   if (role === "TEACHER" && form.students.length === 0) return "Select at least one assigned student.";
+  if (role === "TEACHER") {
+    const uniqueStudentIds = new Set(form.students.map(String));
+    if (uniqueStudentIds.size !== form.students.length) return "Duplicate students are not allowed.";
+  }
   if (role === "TEACHER" && form.meetingType === "REVIEW") {
+    if (form.students.length !== 1) return "Review meetings must use exactly one assigned student.";
     if (!form.students[0]) return "Select a student for the review meeting.";
+    if ((form.reviewLinks || []).length !== 1) return "Review meetings must include one linked student plan group.";
     const selectedPlans = form.reviewLinks[0]?.iepPlanIds || [];
     if (selectedPlans.length === 0) return "Select at least one IEP plan for the review meeting.";
+    const uniquePlanIds = new Set(selectedPlans.map(String));
+    if (uniquePlanIds.size !== selectedPlans.length) return "Duplicate IEP plans are not allowed.";
   }
   return "";
 }
