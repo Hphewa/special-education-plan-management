@@ -12,6 +12,7 @@ export const ACTIVITY_TYPES = [
 
 export const RESOURCE_KINDS = ["YOUTUBE", "LINK", "FILE"];
 export const UPLOAD_TYPES = ["IMAGE", "AUDIO", "VIDEO", "DOC"];
+export const QUIZ_MEDIA_KINDS = ["IMAGE", "AUDIO", "VIDEO", "FILE", "YOUTUBE", "LINK"];
 
 export function createRequirement() {
   return {
@@ -31,10 +32,24 @@ export function createResource(kind = "YOUTUBE") {
   };
 }
 
+export function createQuizMedia(kind = "IMAGE") {
+  return {
+    kind,
+    url: "",
+    thumbnail: "",
+  };
+}
+
 export function createQuizQuestion() {
   return {
     q: "",
-    options: [{ text: "" }, { text: "" }, { text: "" }, { text: "" }],
+    media: [],
+    options: [
+      { text: "", media: [] },
+      { text: "", media: [] },
+      { text: "", media: [] },
+      { text: "", media: [] },
+    ],
     correctIndexes: [],
   };
 }
@@ -109,10 +124,31 @@ export function formFromActivity(activity) {
         activity?.quiz?.questions?.length > 0
           ? activity.quiz.questions.map((question) => ({
               q: question.q || "",
+              media: Array.isArray(question.media)
+                ? question.media.map((media) => ({
+                    kind: media.kind || "IMAGE",
+                    url: media.url || "",
+                    thumbnail: media.thumbnail || "",
+                  }))
+                : [],
               options:
                 question.options?.length === 4
-                  ? question.options.map((option) => ({ text: option.text || "" }))
-                  : [{ text: "" }, { text: "" }, { text: "" }, { text: "" }],
+                  ? question.options.map((option) => ({
+                      text: option.text || "",
+                      media: Array.isArray(option.media)
+                        ? option.media.map((media) => ({
+                            kind: media.kind || "IMAGE",
+                            url: media.url || "",
+                            thumbnail: media.thumbnail || "",
+                          }))
+                        : [],
+                    }))
+                  : [
+                      { text: "", media: [] },
+                      { text: "", media: [] },
+                      { text: "", media: [] },
+                      { text: "", media: [] },
+                    ],
               correctIndexes: Array.isArray(question.correctIndexes)
                 ? question.correctIndexes
                 : [],
@@ -165,6 +201,15 @@ export function validateActivityForm(form) {
       if (question.options.length !== 4 || question.options.some((option) => !option.text.trim())) {
         return `Question ${index + 1} must have 4 filled answer options.`;
       }
+      const questionMediaError = validateQuizMediaList(question.media, `Question ${index + 1}`);
+      if (questionMediaError) return questionMediaError;
+      for (let optionIndex = 0; optionIndex < question.options.length; optionIndex += 1) {
+        const optionMediaError = validateQuizMediaList(
+          question.options[optionIndex].media,
+          `Question ${index + 1} option ${optionIndex + 1}`
+        );
+        if (optionMediaError) return optionMediaError;
+      }
       if (question.correctIndexes.length === 0) {
         return `Select at least one correct answer for Question ${index + 1}.`;
       }
@@ -181,6 +226,20 @@ function isHttpUrl(value) {
   } catch {
     return false;
   }
+}
+
+function validateQuizMediaList(mediaList, label) {
+  if (!Array.isArray(mediaList)) return `${label} media must be an array.`;
+
+  for (const media of mediaList) {
+    if (!media?.url?.trim()) return `${label} media must include a URL.`;
+    if (!isHttpUrl(media.url.trim())) return `${label} media URL must be a valid http/https URL.`;
+    if (media.thumbnail?.trim() && !isHttpUrl(media.thumbnail.trim())) {
+      return `${label} media thumbnail must be a valid http/https URL.`;
+    }
+  }
+
+  return "";
 }
 
 export function buildActivityPayload(form) {
@@ -208,7 +267,11 @@ export function buildActivityPayload(form) {
           .filter((question) => question.q.trim())
           .map((question) => ({
             q: question.q.trim(),
-            options: question.options.map((option) => ({ text: option.text.trim() })),
+            media: normalizeQuizMedia(question.media),
+            options: question.options.map((option) => ({
+              text: option.text.trim(),
+              media: normalizeQuizMedia(option.media),
+            })),
             correctIndexes: [...question.correctIndexes].sort((a, b) => a - b),
           }))
       : [];
@@ -224,6 +287,16 @@ export function buildActivityPayload(form) {
       questions: quizQuestions,
     },
   };
+}
+
+function normalizeQuizMedia(mediaList = []) {
+  return mediaList
+    .filter((media) => media?.url?.trim())
+    .map((media) => ({
+      kind: media.kind,
+      url: media.url.trim(),
+      thumbnail: media.thumbnail?.trim?.() || "",
+    }));
 }
 
 export async function fetchActivities(params = {}) {

@@ -10,6 +10,8 @@ import {
 } from "../../components/ui.jsx";
 import {
   ACTIVITY_TYPES,
+  QUIZ_MEDIA_KINDS,
+  createQuizMedia,
   RESOURCE_KINDS,
   UPLOAD_TYPES,
   createQuizQuestion,
@@ -32,6 +34,135 @@ function Toggle({ checked, onChange, label, hint }) {
         {hint ? <span className="mt-1 block text-xs text-slate-500">{hint}</span> : null}
       </span>
     </label>
+  );
+}
+
+function QuizMediaPreview({ media }) {
+  if (!media?.url) return null;
+
+  if (media.kind === "IMAGE") {
+    return (
+      <div className="mt-3 overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/70">
+        <img src={media.url} alt="" className="h-32 w-full object-cover" />
+      </div>
+    );
+  }
+
+  if (media.kind === "AUDIO") {
+    return (
+      <div className="mt-3 rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+        <audio controls src={media.url} className="w-full" />
+      </div>
+    );
+  }
+
+  if (media.kind === "VIDEO" || media.kind === "FILE") {
+    return (
+      <div className="mt-3 rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+        {media.kind === "VIDEO" ? <video controls src={media.url} className="max-h-40 w-full rounded-xl" /> : null}
+        <a
+          href={media.url}
+          target="_blank"
+          rel="noreferrer"
+          className="mt-2 inline-block text-sm font-semibold text-[color:var(--brand)]"
+        >
+          Open {titleize(media.kind)}
+        </a>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+      <a
+        href={media.url}
+        target="_blank"
+        rel="noreferrer"
+        className="text-sm font-semibold text-[color:var(--brand)]"
+      >
+        Open {titleize(media.kind)}
+      </a>
+      {media.thumbnail ? (
+        <div className="mt-3 overflow-hidden rounded-xl border border-[color:var(--line)] bg-white">
+          <img src={media.thumbnail} alt="" className="h-28 w-full object-cover" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function QuizMediaEditor({ mediaList, onChange, label }) {
+  function updateMedia(index, name, value) {
+    onChange(
+      mediaList.map((item, itemIndex) => (itemIndex === index ? { ...item, [name]: value } : item))
+    );
+  }
+
+  function addMedia() {
+    onChange([...(mediaList || []), createQuizMedia()]);
+  }
+
+  function removeMedia(index) {
+    onChange(mediaList.filter((_, itemIndex) => itemIndex !== index));
+  }
+
+  return (
+    <div className="rounded-2xl border border-[color:var(--line)] bg-white/55 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-semibold text-slate-800">{label}</p>
+          <p className="mt-1 text-xs text-slate-500">Optional image, audio, video, or link media.</p>
+        </div>
+        <Button variant="secondary" onClick={addMedia}>
+          Add media
+        </Button>
+      </div>
+
+      {mediaList.length === 0 ? (
+        <p className="mt-4 text-sm text-slate-500">No media added.</p>
+      ) : (
+        <div className="mt-4 space-y-4">
+          {mediaList.map((media, index) => (
+            <div key={`${label}-${index}`} className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm font-bold text-slate-900">Media {index + 1}</p>
+                <Button variant="ghost" onClick={() => removeMedia(index)}>
+                  Remove
+                </Button>
+              </div>
+
+              <div className="mt-4 grid gap-4 md:grid-cols-3">
+                <Field label="Kind">
+                  <Select value={media.kind} onChange={(event) => updateMedia(index, "kind", event.target.value)}>
+                    {QUIZ_MEDIA_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {titleize(kind)}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="URL">
+                  <Input
+                    value={media.url}
+                    onChange={(event) => updateMedia(index, "url", event.target.value)}
+                    placeholder="https://..."
+                  />
+                </Field>
+                <Field label="Thumbnail URL" hint="Optional for Link, YouTube, or File preview.">
+                  <Input
+                    value={media.thumbnail}
+                    onChange={(event) => updateMedia(index, "thumbnail", event.target.value)}
+                    placeholder="https://..."
+                  />
+                </Field>
+              </div>
+
+              <QuizMediaPreview media={media} />
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -124,6 +255,17 @@ export default function ActivityForm({
     }));
   }
 
+  function updateQuestionMedia(questionIndex, nextMedia) {
+    setForm((current) => ({
+      ...current,
+      quiz: {
+        questions: current.quiz.questions.map((question, index) =>
+          index === questionIndex ? { ...question, media: nextMedia } : question
+        ),
+      },
+    }));
+  }
+
   function updateOption(questionIndex, optionIndex, value) {
     setForm((current) => ({
       ...current,
@@ -134,6 +276,24 @@ export default function ActivityForm({
                 ...question,
                 options: question.options.map((option, currentOptionIndex) =>
                   currentOptionIndex === optionIndex ? { ...option, text: value } : option
+                ),
+              }
+            : question
+        ),
+      },
+    }));
+  }
+
+  function updateOptionMedia(questionIndex, optionIndex, nextMedia) {
+    setForm((current) => ({
+      ...current,
+      quiz: {
+        questions: current.quiz.questions.map((question, index) =>
+          index === questionIndex
+            ? {
+                ...question,
+                options: question.options.map((option, currentOptionIndex) =>
+                  currentOptionIndex === optionIndex ? { ...option, media: nextMedia } : option
                 ),
               }
             : question
@@ -422,6 +582,12 @@ export default function ActivityForm({
                     />
                   </Field>
 
+                  <QuizMediaEditor
+                    label="Question media"
+                    mediaList={question.media || []}
+                    onChange={(nextMedia) => updateQuestionMedia(index, nextMedia)}
+                  />
+
                   <div className="grid gap-4 md:grid-cols-2">
                     {question.options.map((option, optionIndex) => (
                       <div key={`option-${optionIndex}`} className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-4">
@@ -431,6 +597,13 @@ export default function ActivityForm({
                             onChange={(event) => updateOption(index, optionIndex, event.target.value)}
                           />
                         </Field>
+                        <div className="mt-4">
+                          <QuizMediaEditor
+                            label={`Option ${optionIndex + 1} media`}
+                            mediaList={option.media || []}
+                            onChange={(nextMedia) => updateOptionMedia(index, optionIndex, nextMedia)}
+                          />
+                        </div>
                         <div className="mt-3">
                           <Toggle
                             checked={question.correctIndexes.includes(optionIndex)}

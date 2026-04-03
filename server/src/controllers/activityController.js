@@ -270,7 +270,11 @@ export const getActivities = async (req, res, next) => {
     const skip = (pg - 1) * lim;
 
     const [items, total] = await Promise.all([
-      Activity.find(filter).sort({ createdAt: -1 }).skip(skip).limit(lim),
+      Activity.find(filter)
+        .populate("createdByTeacherId", "fullName")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(lim),
       Activity.countDocuments(filter),
     ]);
 

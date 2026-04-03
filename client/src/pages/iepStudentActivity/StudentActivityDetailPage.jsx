@@ -34,6 +34,52 @@ import {
   updateSubmissionNote,
 } from "./studentActivityShared.js";
 
+function QuizMediaBlock({ media }) {
+  if (!media?.url) return null;
+
+  if (media.kind === "IMAGE") {
+    return (
+      <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/70">
+        <img src={media.url} alt="" className="h-40 w-full object-cover" />
+      </div>
+    );
+  }
+
+  if (media.kind === "AUDIO") {
+    return (
+      <div className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+        <audio controls src={media.url} className="w-full" />
+      </div>
+    );
+  }
+
+  if (media.kind === "VIDEO") {
+    return (
+      <div className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+        <video controls src={media.url} className="max-h-48 w-full rounded-xl" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
+      <a
+        href={media.url}
+        target="_blank"
+        rel="noreferrer"
+        className="text-sm font-semibold text-[color:var(--brand)]"
+      >
+        Open {titleize(media.kind)}
+      </a>
+      {media.thumbnail ? (
+        <div className="mt-3 overflow-hidden rounded-xl border border-[color:var(--line)] bg-white">
+          <img src={media.thumbnail} alt="" className="h-28 w-full object-cover" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export default function StudentActivityDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -361,6 +407,13 @@ export default function StudentActivityDetailPage() {
                 {activity.quiz?.questions?.map((question, questionIndex) => (
                   <div key={`question-${questionIndex}`} className="rounded-[24px] bg-white/75 p-5">
                     <p className="text-base font-bold text-slate-900">{question.q}</p>
+                    {question.media?.length ? (
+                      <div className="mt-4 grid gap-3">
+                        {question.media.map((media, mediaIndex) => (
+                          <QuizMediaBlock key={`question-media-${questionIndex}-${mediaIndex}`} media={media} />
+                        ))}
+                      </div>
+                    ) : null}
                     <div className="mt-4 space-y-3">
                       {question.options?.map((option, optionIndex) => (
                         <label
@@ -379,7 +432,19 @@ export default function StudentActivityDetailPage() {
                             disabled={!canQuiz}
                             className="mt-1"
                           />
-                          <span className="text-sm text-slate-700">{option.text}</span>
+                          <div className="min-w-0 flex-1">
+                            <span className="text-sm text-slate-700">{option.text}</span>
+                            {option.media?.length ? (
+                              <div className="mt-3 grid gap-3">
+                                {option.media.map((media, mediaIndex) => (
+                                  <QuizMediaBlock
+                                    key={`option-media-${questionIndex}-${optionIndex}-${mediaIndex}`}
+                                    media={media}
+                                  />
+                                ))}
+                              </div>
+                            ) : null}
+                          </div>
                         </label>
                       ))}
                     </div>
