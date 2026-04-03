@@ -39,7 +39,14 @@ const getTransporter = (profile) => {
   return transporter;
 };
 
-export const sendEmail = async ({ to, subject, html, profile = "AUTH" }) => {
+export const sendEmail = async ({
+  to,
+  subject,
+  html,
+  text = "",
+  attachments = [],
+  profile = "AUTH",
+}) => {
   const { from, redirectTo } = getCfg(profile);
   const transporter = getTransporter(profile);
 
@@ -66,7 +73,9 @@ export const sendEmail = async ({ to, subject, html, profile = "AUTH" }) => {
     from,
     to: finalTo,
     subject,
+    text,
     html: finalHtml,
+    attachments,
   });
 };
 

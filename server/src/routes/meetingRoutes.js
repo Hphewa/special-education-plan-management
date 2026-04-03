@@ -12,6 +12,7 @@ import {
   deleteMeeting,
   getParentMeetingOverview,
   addMeetingRecording, //  NEW
+  deleteMeetingRecording,
 } from "../controllers/meetingController.js";
 
 const router = express.Router();
@@ -230,6 +231,8 @@ router.put(
   validate,
   addMeetingRecording
 );
+
+router.delete("/:id/recording", allowRoles("ADMIN", "TEACHER"), deleteMeetingRecording);
 
 // DELETE
 router.delete("/:id", allowRoles("ADMIN", "TEACHER"), deleteMeeting);

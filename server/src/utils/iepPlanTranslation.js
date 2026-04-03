@@ -2,7 +2,6 @@
 
 import { translateText } from "./translate.js";
 import { mapEnum } from "./iepDictionaries.js";
-import { IEP_FIELD_LABELS } from "./iepFieldLabels.js";
 
 const isSupportedLang = (lang) => ["si", "ta", "en"].includes(lang);
 
@@ -28,39 +27,10 @@ const safeTranslate = async (text, target) => {
   }
 };
 
-// Build a label-keyed object for display
-const buildDisplayObject = (obj, labels) => {
-  const out = {};
-
-  for (const [key, value] of Object.entries(obj)) {
-    // skip ids + system keys + internal fields
-    if (key.startsWith("_")) continue;
-    if (["_id", "__v", "studentId", "createdByTeacherId", "isActive", "createdAt", "updatedAt"].includes(key)) continue;
-
-    const label = labels[key] || key;
-
-    //  handle arrays/objects recursively
-    if (Array.isArray(value)) {
-      out[label] = value.map((item) =>
-        typeof item === "object" && item !== null ? buildDisplayObject(item, labels) : item
-      );
-    } else if (value && typeof value === "object") {
-      out[label] = buildDisplayObject(value, labels);
-    } else {
-      out[label] = value;
-    }
-  }
-
-  return out;
-};
-
 export const translateIEPPlanForParent = async (plan, lang) => {
   if (!lang || !isSupportedLang(lang) || lang === "en") return plan;
 
   const p = plan.toObject ? plan.toObject() : plan;
-
-  // get labels (do NOT add into response)
-  const labels = IEP_FIELD_LABELS[lang] || {};
 
   //  translate values
   p.planTitle = await safeTranslate(p.planTitle, lang);
@@ -99,9 +69,5 @@ export const translateIEPPlanForParent = async (plan, lang) => {
     }))
   );
 
-  //  build label-keyed response (THIS is what you want)
-  const display = buildDisplayObject(p, labels);
-
-  //  return only the labeled-key object (no _labels / _translatedTo)
-  return display;
+  return p;
 };

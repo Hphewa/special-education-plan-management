@@ -127,13 +127,17 @@ export const listStudentsAdmin = async (req, res, next) => {
 
 /**
  * TEACHER: List only assigned students
- * UPDATED: teacher sees only ACTIVE students
+ * Includes pending students so teachers can create plans and schedule work
+ * before payment/admin activation is completed.
  */
 export const listStudentsForTeacher = async (req, res, next) => {
   try {
     const students = await Student.find({
-      assignedTeacher: req.user._id,
-      enrolmentStatus: "ACTIVE", // only allow active students
+      $or: [
+        { assignedTeacher: req.user._id },
+        { assignedTeacherId: req.user._id },
+        { teacherId: req.user._id },
+      ],
     })
       .populate("assignedTeacher", "fullName email username phone role")
       .populate("parentInfo.parentUser", "fullName email username phone role")

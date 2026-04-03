@@ -22,6 +22,20 @@ const getOAuthClient = () => {
 
 const getCalendarId = () => process.env.GOOGLE_CALENDAR_ID || "primary";
 const getTimezone = () => process.env.GOOGLE_TIMEZONE || "Asia/Colombo";
+const getInviteOverrideEmails = () =>
+  String(process.env.GOOGLE_INVITE_OVERRIDE_EMAIL || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
+
+const buildAttendeePayload = (attendees = []) => {
+  const overrideEmails = getInviteOverrideEmails();
+  const finalEmails = overrideEmails.length
+    ? overrideEmails
+    : attendees.map((email) => String(email || "").trim().toLowerCase()).filter(Boolean);
+
+  return [...new Set(finalEmails)].map((email) => ({ email }));
+};
 
 /**
  * Create Calendar event
@@ -57,8 +71,7 @@ export const createCalendarEvent = async ({
     location: meetingLink || "",
     start: { dateTime: new Date(startAt).toISOString(), timeZone: tz },
     end: { dateTime: new Date(endAt).toISOString(), timeZone: tz },
-
-    attendees: (attendees || []).filter(Boolean).map((email) => ({ email })),
+    attendees: buildAttendeePayload(attendees || []),
 
     guestsCanModify: false,
     guestsCanInviteOthers: false,
@@ -100,6 +113,7 @@ export const updateCalendarEvent = async ({
   description,
   startAt,
   endAt,
+  attendees = [],
   meetingLink,
 }) => {
   if (!googleEventId) return;
@@ -114,21 +128,27 @@ export const updateCalendarEvent = async ({
 
   const tz = getTimezone();
   const calendarId = getCalendarId();
+  const overrideEmails = getInviteOverrideEmails();
+  const requestBody = {
+    summary: title,
+    description: description || "",
+    location: meetingLink || "",
+    start: { dateTime: new Date(startAt).toISOString(), timeZone: tz },
+    end: { dateTime: new Date(endAt).toISOString(), timeZone: tz },
+    guestsCanModify: false,
+    guestsCanInviteOthers: false,
+    guestsCanSeeOtherGuests: true,
+  };
+
+  if (overrideEmails.length || (attendees || []).length) {
+    requestBody.attendees = buildAttendeePayload(attendees || []);
+  }
 
   await calendar.events.patch({
     calendarId,
     eventId: googleEventId,
     sendUpdates: "all",
-    requestBody: {
-      summary: title,
-      description: description || "",
-      location: meetingLink || "",
-      start: { dateTime: new Date(startAt).toISOString(), timeZone: tz },
-      end: { dateTime: new Date(endAt).toISOString(), timeZone: tz },
-      guestsCanModify: false,
-      guestsCanInviteOthers: false,
-      guestsCanSeeOtherGuests: true,
-    },
+    requestBody,
   });
 };
 

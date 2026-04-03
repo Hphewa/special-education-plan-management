@@ -7,6 +7,7 @@ import {
   updateCalendarEvent,
   deleteCalendarEvent,
 } from "../utils/googleCalendar.js";
+import { sendMeetingInviteEmails } from "../utils/meetingInviteEmail.js";
 
 /* ---------------------------
    Helpers
@@ -107,21 +108,84 @@ const computeListStatus = (meeting) => {
   return new Date(meeting.endAt) <= now ? "COMPLETED" : "UPCOMING";
 };
 
+const hasMeetingStarted = (meeting) => new Date(meeting.startAt) <= new Date();
+
+const getStudentAssignedTeacherId = (student) =>
+  student?.assignedTeacher?._id ||
+  student?.assignedTeacher ||
+  student?.assignedTeacherId ||
+  student?.teacherId ||
+  null;
+
+const buildTeacherStudentFilter = (teacherId) => ({
+  $or: [
+    { assignedTeacher: teacherId },
+    { assignedTeacherId: teacherId },
+    { teacherId },
+  ],
+});
+
+const getParentEmailsByIds = async (parentUserIds = []) => {
+  if (!parentUserIds.length) return [];
+
+  const parents = await User.find({ _id: { $in: parentUserIds } }).select("email").lean();
+  return parents.map((p) => p.email).filter(Boolean);
+};
+
+const ensureNoMeetingOverlap = async ({
+  reqUser,
+  startAt,
+  endAt,
+  studentIds = [],
+  excludeMeetingId = null,
+}) => {
+  const overlapFilter = {
+    startAt: { $lt: new Date(endAt) },
+    endAt: { $gt: new Date(startAt) },
+  };
+
+  if (excludeMeetingId) {
+    overlapFilter._id = { $ne: excludeMeetingId };
+  }
+
+  if (reqUser.role === "ADMIN") {
+    overlapFilter.createdBy = reqUser._id;
+  } else if (reqUser.role === "TEACHER") {
+    overlapFilter.createdBy = reqUser._id;
+    overlapFilter.students = { $in: studentIds };
+  } else {
+    return;
+  }
+
+  const conflict = await Meeting.findOne(overlapFilter)
+    .select("title startAt endAt")
+    .lean();
+
+  if (!conflict) return;
+
+  const conflictStart = new Date(conflict.startAt).toLocaleString("en-LK", {
+    timeZone: "Asia/Colombo",
+  });
+  const conflictEnd = new Date(conflict.endAt).toLocaleString("en-LK", {
+    timeZone: "Asia/Colombo",
+  });
+
+  throw new Error(
+    `Time conflict: "${conflict.title}" already exists from ${conflictStart} to ${conflictEnd}`
+  );
+};
+
 const canAccessMeeting = async (reqUser, meeting) => {
-  if (reqUser.role === "ADMIN") return true;
+  if (reqUser.role === "ADMIN") {
+    return meeting.createdBy.equals(reqUser._id);
+  }
 
   if (reqUser.role === "PARENT") {
     return meeting.parentUsers.some((id) => id.equals(reqUser._id));
   }
 
   if (reqUser.role === "TEACHER") {
-    if (meeting.createdBy.equals(reqUser._id)) return true;
-
-    const count = await Student.countDocuments({
-      _id: { $in: meeting.students },
-      assignedTeacher: reqUser._id,
-    });
-    return count > 0;
+    return meeting.createdBy.equals(reqUser._id);
   }
 
   return false;
@@ -141,6 +205,47 @@ const ensureCanModify = (reqUser, meeting) => {
 const sanitizeMeetingResponse = (meetingObj) => {
   const obj = { ...meetingObj };
   if (obj.meetingType !== "REVIEW") delete obj.reviewLinks;
+  return obj;
+};
+
+const scopeMeetingResponseForUser = (meetingObj, reqUser) => {
+  const obj = sanitizeMeetingResponse(meetingObj);
+
+  if (reqUser.role !== "TEACHER") {
+    return obj;
+  }
+
+  const visibleStudents = Array.isArray(obj.students)
+    ? obj.students.filter(
+        (student) => String(getStudentAssignedTeacherId(student)) === String(reqUser._id)
+      )
+    : [];
+
+  const visibleStudentIds = new Set(
+    visibleStudents.map((student) => String(student?._id || student)).filter(Boolean)
+  );
+
+  obj.students = visibleStudents;
+
+  if (Array.isArray(obj.reviewLinks)) {
+    obj.reviewLinks = obj.reviewLinks.filter((link) =>
+      visibleStudentIds.has(String(link?.studentId?._id || link?.studentId))
+    );
+  }
+
+  if (Array.isArray(obj.parentUsers) && visibleStudents.length > 0) {
+    const visibleParentIds = new Set(
+      visibleStudents
+        .map((student) => student?.parentInfo?.parentUser?._id || student?.parentInfo?.parentUser)
+        .map(String)
+        .filter(Boolean)
+    );
+
+    obj.parentUsers = obj.parentUsers.filter((parent) =>
+      visibleParentIds.has(String(parent?._id || parent))
+    );
+  }
+
   return obj;
 };
 
@@ -255,6 +360,45 @@ export const addMeetingRecording = async (req, res, next) => {
   }
 };
 
+export const deleteMeetingRecording = async (req, res, next) => {
+  try {
+    const meeting = await Meeting.findById(req.params.id);
+    if (!meeting) {
+      res.status(404);
+      throw new Error("Meeting not found");
+    }
+
+    if (!ensureCanModify(req.user, meeting)) {
+      res.status(403);
+      throw new Error("You can delete recording only from your own meetings");
+    }
+
+    const now = new Date();
+    if (new Date(meeting.endAt) > now) {
+      res.status(400);
+      throw new Error("Recording can be deleted only after meeting is completed");
+    }
+
+    if (!meeting.recordingUrl) {
+      res.status(400);
+      throw new Error("No recording found for this meeting");
+    }
+
+    meeting.recordingUrl = "";
+    meeting.recordingTitle = "";
+    meeting.recordingNotes = "";
+    meeting.recordingAddedBy = null;
+    meeting.recordingAddedAt = null;
+
+    await meeting.save();
+
+    const obj = sanitizeMeetingResponse(meeting.toObject());
+    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 /* ---------------------------
    CREATE MEETING (FIXED)
 ---------------------------- */
@@ -306,7 +450,7 @@ export const createMeeting = async (req, res, next) => {
         // teacher: only assigned students
         studentDocs = await Student.find({
           _id: { $in: students },
-          assignedTeacher: req.user._id,
+          ...buildTeacherStudentFilter(req.user._id),
         });
       } else {
         studentDocs = await Student.find({ _id: { $in: students } });
@@ -398,6 +542,18 @@ export const createMeeting = async (req, res, next) => {
       validateTimeRange(req.body.startAt, req.body.endAt);
     }
 
+    try {
+      await ensureNoMeetingOverlap({
+        reqUser: req.user,
+        startAt: req.body.startAt,
+        endAt: req.body.endAt,
+        studentIds: studentDocs.map((s) => s._id),
+      });
+    } catch (e) {
+      res.status(400);
+      throw new Error(e.message);
+    }
+
     const meeting = await Meeting.create({
       title,
       meetingType,
@@ -415,14 +571,9 @@ export const createMeeting = async (req, res, next) => {
     });
 
     // Google Calendar Integration
+    let parentEmails = [];
     try {
-      let parentEmails = [];
-      if (parentUserIds.length > 0) {
-        const parents = await User.find({ _id: { $in: parentUserIds } })
-          .select("email")
-          .lean();
-        parentEmails = parents.map((p) => p.email).filter(Boolean);
-      }
+      parentEmails = await getParentEmailsByIds(parentUserIds);
 
       const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
 
@@ -455,6 +606,37 @@ export const createMeeting = async (req, res, next) => {
       console.error("Google Calendar create failed:", e.message);
     }
 
+    try {
+      const inviteResults = await sendMeetingInviteEmails({
+        recipients: [req.user.email, ...parentEmails],
+        title: meeting.title,
+        meetingType: meeting.meetingType,
+        startAt: meeting.startAt,
+        endAt: meeting.endAt,
+        platform: meeting.platform,
+        meetingLink: meeting.meetingLink,
+        objectives: meeting.objectives,
+        agendaNotes: meeting.agendaNotes,
+        organizerName: req.user.fullName || req.user.email || "SEP System",
+        organizerEmail: req.user.email,
+        googleEventLink: meeting.googleEventLink,
+        meetingId: meeting._id,
+        sequence: Math.floor(new Date(meeting.updatedAt || meeting.createdAt || Date.now()).getTime() / 1000),
+      });
+
+      const failedInvites = inviteResults.filter((item) => item.status === "failed");
+      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+      if (failedInvites.length) {
+        console.error("Meeting invite email failures:", failedInvites);
+      }
+      if (skippedInvites.length) {
+        console.warn("Meeting invite email skipped for placeholder/invalid addresses:", skippedInvites);
+      }
+    } catch (e) {
+      console.error("Meeting invite email send failed:", e.message);
+    }
+
     const obj = sanitizeMeetingResponse(meeting.toObject());
     res.status(201).json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
@@ -470,13 +652,16 @@ export const listMeetings = async (req, res, next) => {
     const { q, meetingType, listStatus } = req.query;
     const filter = {};
 
+    if (req.user.role === "ADMIN") {
+      filter.createdBy = req.user._id;
+    }
+
     if (req.user.role === "PARENT") {
       filter.parentUsers = req.user._id;
     }
 
     if (req.user.role === "TEACHER") {
-      const myStudentIds = await Student.find({ assignedTeacher: req.user._id }).distinct("_id");
-      filter.$or = [{ createdBy: req.user._id }, { students: { $in: myStudentIds } }];
+      filter.createdBy = req.user._id;
     }
 
     if (meetingType) filter.meetingType = meetingType;
@@ -485,11 +670,11 @@ export const listMeetings = async (req, res, next) => {
     const meetings = await Meeting.find(filter)
       .sort({ startAt: 1 })
       .populate("createdBy", "fullName email username role")
-      .populate("students", "fullName studentCode assignedTeacher parentInfo")
+      .populate("students", "fullName studentCode assignedTeacher assignedTeacherId teacherId parentInfo")
       .populate("parentUsers", "fullName email username phone");
 
     let items = meetings.map((m) => {
-      const obj = sanitizeMeetingResponse(m.toObject());
+      const obj = scopeMeetingResponseForUser(m.toObject(), req.user);
       return { ...obj, listStatus: computeListStatus(m) };
     });
 
@@ -508,7 +693,7 @@ export const getMeetingById = async (req, res, next) => {
   try {
     const meeting = await Meeting.findById(req.params.id)
       .populate("createdBy", "fullName email username role")
-      .populate("students", "fullName studentCode assignedTeacher parentInfo")
+      .populate("students", "fullName studentCode assignedTeacher assignedTeacherId teacherId parentInfo")
       .populate("parentUsers", "fullName email username phone")
       .populate(
         "reviewLinks.iepPlanIds",
@@ -526,7 +711,7 @@ export const getMeetingById = async (req, res, next) => {
       throw new Error("Forbidden");
     }
 
-    const obj = sanitizeMeetingResponse(meeting.toObject());
+    const obj = scopeMeetingResponseForUser(meeting.toObject(), req.user);
     res.json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
@@ -553,6 +738,11 @@ export const updateMeeting = async (req, res, next) => {
     if (!ensureCanModify(req.user, meeting)) {
       res.status(403);
       throw new Error("You can update only your own meetings");
+    }
+
+    if (hasMeetingStarted(meeting)) {
+      res.status(400);
+      throw new Error("Meetings cannot be edited after the start time");
     }
 
     const newMeetingType = req.body.meetingType ?? meeting.meetingType;
@@ -656,7 +846,22 @@ export const updateMeeting = async (req, res, next) => {
       meeting.reviewLinks = [];
     }
 
+    try {
+      await ensureNoMeetingOverlap({
+        reqUser: req.user,
+        startAt: meeting.startAt,
+        endAt: meeting.endAt,
+        studentIds: meeting.students,
+        excludeMeetingId: meeting._id,
+      });
+    } catch (e) {
+      res.status(400);
+      throw new Error(e.message);
+    }
+
     await meeting.save();
+
+    const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
 
     // Patch Google event
     try {
@@ -677,6 +882,7 @@ export const updateMeeting = async (req, res, next) => {
           description: eventDescription,
           startAt: meeting.startAt,
           endAt: meeting.endAt,
+          attendees: [req.user.email, ...parentEmails],
           meetingLink: meeting.meetingLink || "",
         });
       }
@@ -684,7 +890,39 @@ export const updateMeeting = async (req, res, next) => {
       console.error("Google Calendar update failed:", e.message);
     }
 
-    const obj = sanitizeMeetingResponse(meeting.toObject());
+    try {
+      const inviteResults = await sendMeetingInviteEmails({
+        mode: "update",
+        recipients: [req.user.email, ...parentEmails],
+        title: meeting.title,
+        meetingType: meeting.meetingType,
+        startAt: meeting.startAt,
+        endAt: meeting.endAt,
+        platform: meeting.platform,
+        meetingLink: meeting.meetingLink,
+        objectives: meeting.objectives,
+        agendaNotes: meeting.agendaNotes,
+        organizerName: req.user.fullName || req.user.email || "SEP System",
+        organizerEmail: req.user.email,
+        googleEventLink: meeting.googleEventLink,
+        meetingId: meeting._id,
+        sequence: Math.floor(new Date(meeting.updatedAt || Date.now()).getTime() / 1000),
+      });
+
+      const failedInvites = inviteResults.filter((item) => item.status === "failed");
+      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+      if (failedInvites.length) {
+        console.error("Meeting update email failures:", failedInvites);
+      }
+      if (skippedInvites.length) {
+        console.warn("Meeting update email skipped for placeholder/invalid addresses:", skippedInvites);
+      }
+    } catch (e) {
+      console.error("Meeting update email send failed:", e.message);
+    }
+
+    const obj = scopeMeetingResponseForUser(meeting.toObject(), req.user);
     res.json({ ...obj, listStatus: computeListStatus(meeting) });
   } catch (err) {
     next(err);
@@ -707,10 +945,47 @@ export const deleteMeeting = async (req, res, next) => {
       throw new Error("You can delete only your own meetings");
     }
 
+    const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
+
     try {
       await deleteCalendarEvent(meeting.googleEventId);
     } catch (e) {
       console.error("Google Calendar delete failed:", e.message);
+    }
+
+    try {
+      const inviteResults = await sendMeetingInviteEmails({
+        mode: "cancel",
+        recipients: [req.user.email, ...parentEmails],
+        title: meeting.title,
+        meetingType: meeting.meetingType,
+        startAt: meeting.startAt,
+        endAt: meeting.endAt,
+        platform: meeting.platform,
+        meetingLink: meeting.meetingLink,
+        objectives: meeting.objectives,
+        agendaNotes: meeting.agendaNotes,
+        organizerName: req.user.fullName || req.user.email || "SEP System",
+        organizerEmail: req.user.email,
+        googleEventLink: meeting.googleEventLink,
+        meetingId: meeting._id,
+        sequence: Math.floor(new Date(Date.now()).getTime() / 1000),
+      });
+
+      const failedInvites = inviteResults.filter((item) => item.status === "failed");
+      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+      if (failedInvites.length) {
+        console.error("Meeting cancellation email failures:", failedInvites);
+      }
+      if (skippedInvites.length) {
+        console.warn(
+          "Meeting cancellation email skipped for placeholder/invalid addresses:",
+          skippedInvites
+        );
+      }
+    } catch (e) {
+      console.error("Meeting cancellation email send failed:", e.message);
     }
 
     await meeting.deleteOne();
@@ -737,13 +1012,13 @@ export const getParentMeetingOverview = async (req, res, next) => {
     const meetings = await Meeting.find({ parentUsers: req.user._id })
       .sort({ startAt: 1 })
       .populate("createdBy", "fullName email username role")
-      .populate("students", "fullName studentCode assignedTeacher")
+      .populate("students", "fullName studentCode assignedTeacher assignedTeacherId teacherId")
       .lean();
 
     const now = new Date();
     const meetingsWithStatus = meetings.map((m) => {
       const listStatus = new Date(m.endAt) <= now ? "COMPLETED" : "UPCOMING";
-      const sanitized = sanitizeMeetingResponse(m);
+      const sanitized = scopeMeetingResponseForUser(m, req.user);
       return { ...sanitized, listStatus };
     });
 

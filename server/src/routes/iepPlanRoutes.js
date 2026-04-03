@@ -40,11 +40,11 @@ router.post(
 
 /**
 
- *  List plans (TEACHER + ADMIN)
+ *  List plans (TEACHER + ADMIN + PARENT)
  * GET /api/iep-plans
 feature/meeting-module-V3
  */
-router.get("/", authorize("TEACHER", "ADMIN"), getIEPPlans);
+router.get("/", authorize("TEACHER", "ADMIN", "PARENT"), getIEPPlans);
 
 /**
 
