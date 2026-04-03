@@ -52,7 +52,7 @@ export const getUserById = async (req, res, next) => {
     const user = await User.findById(req.params.id).select("-passwordHash");
     if (!user) {
       res.status(404);
-      throw new Error("User not found");
+      throw new Error("We couldn't find that user.");
     }
     res.json(user);
   } catch (err) {
@@ -67,7 +67,7 @@ export const createUser = async (req, res, next) => {
     const exists = await User.findOne({ email });
     if (exists) {
       res.status(409);
-      throw new Error("Email already registered");
+      throw new Error("An account with this email address already exists.");
     }
 
     // username auto-generated
@@ -123,7 +123,7 @@ export const updateUser = async (req, res, next) => {
     const user = await User.findById(req.params.id);
     if (!user) {
       res.status(404);
-      throw new Error("User not found");
+      throw new Error("We couldn't find that user.");
     }
 
     if (fullName !== undefined) user.fullName = fullName;
@@ -153,7 +153,7 @@ export const resetPassword = async (req, res, next) => {
     const user = await User.findById(req.params.id);
     if (!user) {
       res.status(404);
-      throw new Error("User not found");
+      throw new Error("We couldn't find that user.");
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -186,13 +186,13 @@ export const deleteUser = async (req, res, next) => {
     const user = await User.findById(req.params.id);
     if (!user) {
       res.status(404);
-      throw new Error("User not found");
+      throw new Error("We couldn't find that user.");
     }
 
     // Safety: do not allow deleting ADMIN accounts
     if (user.role === "ADMIN") {
       res.status(400);
-      throw new Error("Cannot delete an ADMIN account");
+      throw new Error("Admin accounts cannot be deleted.");
     }
 
     // Prevent deleting Teacher/Parent if linked to any student
@@ -206,7 +206,7 @@ export const deleteUser = async (req, res, next) => {
     if (linked) {
       res.status(400);
       throw new Error(
-        `Cannot delete this ${user.role}. They are linked to at least one student.`
+        `This ${user.role} account cannot be deleted because it is linked to at least one student.`
       );
     }
 

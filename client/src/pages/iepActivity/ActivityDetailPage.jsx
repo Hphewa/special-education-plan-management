@@ -128,7 +128,7 @@ export default function ActivityDetailPage() {
 
   async function handleUploadFile() {
     if (!fileUpload) {
-      setError("Choose a file to upload.");
+      setError("Please choose a file to upload.");
       return;
     }
     setWorking("upload-file");
@@ -149,7 +149,7 @@ export default function ActivityDetailPage() {
   async function handleReplaceFile(resourceId) {
     const file = replaceFiles[resourceId];
     if (!file) {
-      setError("Choose a replacement file first.");
+      setError("Please choose a replacement file first.");
       return;
     }
     setWorking(`replace-${resourceId}`);

@@ -84,7 +84,7 @@ export function createAssignForm() {
 
 export function validateAssignmentForm(form) {
   if (!form.iepId || !form.studentId || !form.activityId || !form.goalId || !form.dueDate) {
-    return "IEP plan, student, activity, goal, and due date are required.";
+    return "Please select an IEP plan, student, activity, goal, and due date.";
   }
   return "";
 }

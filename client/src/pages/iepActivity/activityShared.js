@@ -124,7 +124,7 @@ export function formFromActivity(activity) {
 
 export function validateActivityForm(form) {
   if (!form.title.trim() || !form.description.trim() || !form.steps.trim()) {
-    return "Title, description, and steps are required.";
+    return "Please enter the title, description, and steps.";
   }
 
   const validRequirements = form.requirements.filter(
@@ -134,19 +134,19 @@ export function validateActivityForm(form) {
 
   for (const requirement of validRequirements) {
     const key = requirement.label.trim().toLowerCase();
-    if (!key) return "Each requirement must have a label.";
-    if (seenLabels.has(key)) return `Requirement labels must be unique. Duplicate: ${requirement.label}`;
+    if (!key) return "Please enter a name for each requirement.";
+    if (seenLabels.has(key)) return `Each requirement name must be different. Duplicate: ${requirement.label}`;
     seenLabels.add(key);
 
     if (requirement.needsUpload && requirement.uploadTypes.length === 0) {
-      return `Select at least one upload type for "${requirement.label}".`;
+      return `Please select at least one file type for "${requirement.label}".`;
     }
   }
 
   for (const resource of form.resources) {
-    if (!resource.url.trim()) return "Each resource must include a URL.";
+    if (!resource.url.trim()) return "Please enter a link for each resource.";
     if (resource.kind === "LINK" && resource.thumbnail && !isHttpUrl(resource.thumbnail)) {
-      return "Link thumbnails must be valid http/https URLs.";
+      return "Please enter a valid image link for the thumbnail.";
     }
   }
 
@@ -156,17 +156,17 @@ export function validateActivityForm(form) {
     );
 
     if (questions.length < 3 || questions.length > 5) {
-      return "Quiz activities must include 3 to 5 complete questions.";
+      return "Please add 3 to 5 complete quiz questions.";
     }
 
     for (let index = 0; index < questions.length; index += 1) {
       const question = questions[index];
-      if (!question.q.trim()) return `Question ${index + 1} needs a prompt.`;
+      if (!question.q.trim()) return `Please enter the text for Question ${index + 1}.`;
       if (question.options.length !== 4 || question.options.some((option) => !option.text.trim())) {
-        return `Question ${index + 1} must have 4 filled answer options.`;
+        return `Please enter all 4 answer choices for Question ${index + 1}.`;
       }
       if (question.correctIndexes.length === 0) {
-        return `Select at least one correct answer for Question ${index + 1}.`;
+        return `Please select at least one correct answer for Question ${index + 1}.`;
       }
     }
   }

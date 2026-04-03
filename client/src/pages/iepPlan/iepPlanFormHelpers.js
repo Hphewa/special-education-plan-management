@@ -147,25 +147,25 @@ export function buildPlanPayload(form) {
 
 export function validatePlanForm(form, currentPlanStatus = null) {
   if (!form.planTitle || !form.studentId || !form.academicYear || !form.startDate || !form.endDate) {
-    return "Plan title, student, academic year, start date, and end date are required.";
+    return "Please complete the plan title, student, academic year, start date, and end date.";
   }
 
   if (!/^\d{4}\/\d{4}$/.test(form.academicYear)) {
-    return "Academic year must follow the format 2025/2026.";
+    return "Please enter the academic year in the format 2025/2026.";
   }
 
   const [startYear, endYear] = form.academicYear.split("/").map(Number);
   if (endYear !== startYear + 1) {
-    return "Academic year must be consecutive, for example 2025/2026.";
+    return "Please enter consecutive years, for example 2025/2026.";
   }
 
   if (new Date(form.startDate) > new Date(form.endDate)) {
-    return "Start date must be before end date.";
+    return "The start date must be before the end date.";
   }
 
   const validPriorityAreas = form.priorityAreas.filter((item) => item.description.trim());
   if (validPriorityAreas.length === 0) {
-    return "Add at least one priority area.";
+    return "Please add at least one priority area.";
   }
 
   const validGoals = form.goals.filter(
@@ -178,25 +178,25 @@ export function validatePlanForm(form, currentPlanStatus = null) {
   );
 
   if (validGoals.length === 0) {
-    return "Add at least one complete goal.";
+    return "Please add at least one complete goal.";
   }
 
   for (const goal of validGoals) {
     if (parseNumber(goal.targetValue) <= parseNumber(goal.baselineValue)) {
-      return `Target value must be greater than baseline for "${goal.goalTitle || "each goal"}".`;
+      return `The target value must be greater than the starting value for "${goal.goalTitle || "each goal"}".`;
     }
   }
 
   if (form.planStatus === "ACTIVE" && new Date(form.startDate) > new Date()) {
-    return "An ACTIVE plan cannot start in the future.";
+    return "This plan cannot be made active before its start date.";
   }
 
   if (currentPlanStatus === "ACTIVE" && form.planStatus === "DRAFT") {
-    return "An ACTIVE plan cannot be moved back to DRAFT.";
+    return "This plan cannot be changed back to draft after it has been made active.";
   }
 
   if (currentPlanStatus === "CLOSED") {
-    return "A CLOSED plan cannot be updated.";
+    return "This plan cannot be updated because it has been closed.";
   }
 
   return "";
@@ -217,21 +217,21 @@ export function validateGoalActivityAssignments(form) {
       if (!hasAnyValue) continue;
 
       if (!activityId || !dueDate) {
-        return `Complete both activity and due date for Goal ${index + 1} assignments.`;
+        return `Please select both an activity and a due date for Goal ${index + 1}.`;
       }
 
       if (seenActivityIds.has(activityId)) {
-        return `The same activity cannot be linked twice to Goal ${index + 1}.`;
+        return `The same activity cannot be added twice to Goal ${index + 1}.`;
       }
       seenActivityIds.add(activityId);
 
       const due = new Date(dueDate);
       if (startDate && !Number.isNaN(startDate.getTime()) && due < startDate) {
-        return `Activity due date for Goal ${index + 1} cannot be before the plan start date.`;
+        return `The activity due date for Goal ${index + 1} cannot be earlier than the plan start date.`;
       }
 
       if (endDate && !Number.isNaN(endDate.getTime()) && due > endDate) {
-        return `Activity due date for Goal ${index + 1} cannot be after the plan end date.`;
+        return `The activity due date for Goal ${index + 1} cannot be later than the plan end date.`;
       }
     }
   }

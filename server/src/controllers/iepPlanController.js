@@ -27,12 +27,12 @@ const validatePlanDates = (startDate, endDate) => {
   const s = new Date(startDate);
   const e = new Date(endDate);
 
-  if (isNaN(s.getTime()) || isNaN(e.getTime())) return "Invalid date format";
-  if (s > e) return "startDate must be before endDate";
+  if (isNaN(s.getTime()) || isNaN(e.getTime())) return "Please enter valid start and end dates.";
+  if (s > e) return "The start date must be before the end date.";
 
   const oneYearAgo = new Date();
   oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-  if (s < oneYearAgo) return "startDate is too far in the past";
+  if (s < oneYearAgo) return "The start date is too far in the past.";
 
   return null;
 };
@@ -45,7 +45,7 @@ const isValidStatusTransition = (current, next) => {
 const validateGoals = (goals = []) => {
   for (const g of goals) {
     if (g.targetValue <= g.baselineValue) {
-      return "Each goal must have targetValue > baselineValue";
+      return "Each goal must have a target value greater than the starting value.";
     }
   }
   return null;
@@ -61,7 +61,7 @@ export const getReviewOptions = async (req, res, next) => {
 
     if (!studentIds) {
       res.status(400);
-      throw new Error("studentIds query required");
+      throw new Error("Please select at least one student.");
     }
 
     const ids = String(studentIds)
@@ -71,7 +71,7 @@ export const getReviewOptions = async (req, res, next) => {
 
     if (!ids.length) {
       res.status(400);
-      throw new Error("studentIds must contain at least one id");
+      throw new Error("Please select at least one student.");
     }
 
     // teacher only sees plans created by them, only for those studentIds
@@ -159,23 +159,23 @@ export const createIEPPlan = async (req, res, next) => {
 
     if (!planTitle || !studentId || !academicYear || !startDate || !endDate) {
       return res.status(400).json({
-        message: "planTitle, studentId, academicYear, startDate, endDate are required",
+        message: "Please complete the plan title, student, academic year, start date, and end date.",
       });
     }
 
     if (!isValidObjectId(studentId)) {
-      return res.status(400).json({ message: "Invalid studentId" });
+      return res.status(400).json({ message: "The selected student is not valid." });
     }
 
     if (!isValidAcademicYear(academicYear)) {
-      return res.status(400).json({ message: "academicYear must be like 2025/2026" });
+      return res.status(400).json({ message: "Please enter the academic year in the format 2025/2026." });
     }
 
     const dateErr = validatePlanDates(startDate, endDate);
     if (dateErr) return res.status(400).json({ message: dateErr });
 
     if (planStatus === "ACTIVE" && dateErr) {
-      return res.status(400).json({ message: "Plan cannot be ACTIVE with invalid dates" });
+      return res.status(400).json({ message: "This plan cannot be made active with invalid dates." });
     }
 
     const goalErr = validateGoals(goals);
@@ -185,10 +185,10 @@ export const createIEPPlan = async (req, res, next) => {
     const student = await Student.findById(studentId).select(
       "fullName name assignedTeacher assignedTeacherId assignedTeacher teacherId"
     );
-    if (!student) return res.status(404).json({ message: "Student not found" });
+    if (!student) return res.status(404).json({ message: "We couldn't find that student." });
 
     if (!ensureStudentAssignedToTeacher(student, req.user._id)) {
-      return res.status(403).json({ message: "Access denied: student is not assigned to you" });
+      return res.status(403).json({ message: "You do not have permission to manage this student's plan." });
     }
 
     const studentName = student.fullName || student.name || "Unknown Student";
@@ -246,11 +246,11 @@ export const getIEPPlans = async (req, res, next) => {
       // Parent can open only ACTIVE plans; keep list consistent with getIEPPlanById rules.
       filter.planStatus = "ACTIVE";
     } else {
-      return res.status(403).json({ message: "Access denied" });
+      return res.status(403).json({ message: "You do not have permission to do that." });
     }
 
     if (studentId) {
-      if (!isValidObjectId(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      if (!isValidObjectId(studentId)) return res.status(400).json({ message: "The selected student is not valid." });
       if (req.user.role === "PARENT") {
         const ownsStudent = await Student.exists({
           _id: studentId,
@@ -258,7 +258,7 @@ export const getIEPPlans = async (req, res, next) => {
         });
 
         if (!ownsStudent) {
-          return res.status(403).json({ message: "Access denied (not your child)" });
+          return res.status(403).json({ message: "You do not have permission to view this student's plan." });
         }
       }
 
@@ -267,7 +267,7 @@ export const getIEPPlans = async (req, res, next) => {
 
     if (status) {
       if (req.user.role === "PARENT" && status !== "ACTIVE") {
-        return res.status(403).json({ message: "Parents can only view ACTIVE plans" });
+        return res.status(403).json({ message: "Parents can only view active plans." });
       }
       filter.planStatus = status;
     }
@@ -290,10 +290,10 @@ export const getIEPPlanById = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "The selected plan is not valid." });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan || !plan.isActive) return res.status(404).json({ message: "We couldn't find that IEP plan." });
 
     if (req.user.role === "ADMIN") {
       return successResponse(res, 200, "IEP Plan fetched", plan);
@@ -301,24 +301,24 @@ export const getIEPPlanById = async (req, res, next) => {
 
     if (req.user.role === "TEACHER") {
       if (String(plan.createdByTeacherId) !== String(req.user._id)) {
-        return res.status(403).json({ message: "Access denied" });
+        return res.status(403).json({ message: "You do not have permission to do that." });
       }
       return successResponse(res, 200, "IEP Plan fetched", plan);
     }
 
  if (req.user.role === "PARENT") {
   const student = await Student.findById(plan.studentId).select("parentId parentInfo");
-  if (!student) return res.status(404).json({ message: "Student not found" });
+  if (!student) return res.status(404).json({ message: "We couldn't find that student." });
 
   const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
 
   if (String(parentIdFromStudent) !== String(req.user._id)) {
-    return res.status(403).json({ message: "Access denied (not your child)" });
+    return res.status(403).json({ message: "You do not have permission to view this student's plan." });
   }
 
   
   if (plan.planStatus !== "ACTIVE") {
-    return res.status(403).json({ message: "Plan not accessible until activated by teacher" });
+    return res.status(403).json({ message: "This plan will be available once the teacher makes it active." });
   }
 
   //  NEW: translate based on requested language
@@ -328,7 +328,7 @@ export const getIEPPlanById = async (req, res, next) => {
   return successResponse(res, 200, "IEP Plan fetched", translatedPlan);
 }
 
-    return res.status(403).json({ message: "Access denied" });
+    return res.status(403).json({ message: "You do not have permission to do that." });
   } catch (err) {
     next(err);
   }
@@ -344,22 +344,22 @@ export const updateIEPPlan = async (req, res, next) => {
     const { id } = req.params;
 
     if (!isValidObjectId(id)) {
-      return res.status(400).json({ message: "Invalid id" });
+      return res.status(400).json({ message: "The selected plan is not valid." });
     }
 
     const plan = await IEPPlan.findById(id);
     if (!plan || !plan.isActive) {
-      return res.status(404).json({ message: "IEP Plan not found" });
+      return res.status(404).json({ message: "We couldn't find that IEP plan." });
     }
 
     // Ownership rule (teacher only their own plan)
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied" });
+      return res.status(403).json({ message: "You do not have permission to do that." });
     }
 
     // Closed plan cannot be updated
     if (plan.planStatus === "CLOSED") {
-      return res.status(400).json({ message: "CLOSED plan cannot be updated" });
+      return res.status(400).json({ message: "This plan cannot be updated because it is closed." });
     }
 
     const updates = req.body;
@@ -376,22 +376,22 @@ export const updateIEPPlan = async (req, res, next) => {
     const effectiveStudentId = updates.studentId || plan.studentId;
 
     if (!isValidObjectId(effectiveStudentId)) {
-      return res.status(400).json({ message: "Invalid studentId" });
+      return res.status(400).json({ message: "The selected student is not valid." });
     }
 
     const student = await Student.findById(effectiveStudentId).select(
       "fullName name assignedTeacher assignedTeacherId assignedTeacher teacherId"
     );
-    if (!student) return res.status(404).json({ message: "Student not found" });
+    if (!student) return res.status(404).json({ message: "We couldn't find that student." });
 
     if (!ensureStudentAssignedToTeacher(student, req.user._id)) {
-      return res.status(403).json({ message: "Access denied: student is not assigned to you" });
+      return res.status(403).json({ message: "You do not have permission to manage this student's plan." });
     }
 
     // Academic year rule (if updating)
     if (updates.academicYear) {
       if (!isValidAcademicYear(updates.academicYear)) {
-        return res.status(400).json({ message: "academicYear must be like 2025/2026" });
+        return res.status(400).json({ message: "Please enter the academic year in the format 2025/2026." });
       }
     }
 
@@ -406,7 +406,7 @@ export const updateIEPPlan = async (req, res, next) => {
     if (updates.planStatus) {
       if (!isValidStatusTransition(plan.planStatus, updates.planStatus)) {
         return res.status(400).json({
-          message: `Invalid status transition: ${plan.planStatus} -> ${updates.planStatus}`,
+          message: "This plan cannot be changed to the selected status.",
         });
       }
 
@@ -416,14 +416,14 @@ export const updateIEPPlan = async (req, res, next) => {
 
         if (!finalGoals || finalGoals.length === 0) {
           return res.status(400).json({
-            message: "Cannot activate plan without goals",
+            message: "Please add at least one goal before making this plan active.",
           });
         }
 
         // Must not activate before startDate
         if (new Date(finalStartDate) > new Date()) {
           return res.status(400).json({
-            message: "Cannot activate plan before start date",
+            message: "This plan cannot be made active before its start date.",
           });
         }
       }
@@ -460,13 +460,13 @@ export const deleteIEPPlan = async (req, res, next) => {
   try {
     const { id } = req.params;
 
-    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "The selected plan is not valid." });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan) return res.status(404).json({ message: "We couldn't find that IEP plan." });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied" });
+      return res.status(403).json({ message: "You do not have permission to do that." });
     }
 
     // delete all assigned activities linked to this plan

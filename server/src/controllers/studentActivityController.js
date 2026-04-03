@@ -25,10 +25,10 @@ const ensureParentOwnsStudent = (studentDoc, parentUserId) => {
 
 const ensureParentOwnsActivity = async (activityItem, parentUserId) => {
   const student = await Student.findById(activityItem.studentId).select("parentId parentInfo");
-  if (!student) return { ok: false, code: 404, message: "Student not found" };
+  if (!student) return { ok: false, code: 404, message: "We couldn't find that student." };
 
   if (!ensureParentOwnsStudent(student, parentUserId)) {
-    return { ok: false, code: 403, message: "Access denied (not your child)" };
+    return { ok: false, code: 403, message: "You do not have permission to view this student's information." };
   }
 
   return { ok: true };
@@ -48,11 +48,11 @@ const findUploadRequirementByLabel = (activityDoc, label) => {
 
 const ensureIEPIsActiveForParent = async (iepId, user) => {
   const iep = await IEPPlan.findById(iepId).select("planStatus isActive");
-  if (!iep || !iep.isActive) return { ok: false, code: 404, message: "IEP Plan not found" };
+  if (!iep || !iep.isActive) return { ok: false, code: 404, message: "We couldn't find that IEP plan." };
 
   // Parent must wait until ACTIVE
   if (user.role === "PARENT" && iep.planStatus !== "ACTIVE") {
-    return { ok: false, code: 403, message: "You can start activities only after teacher activates the plan" };
+    return { ok: false, code: 403, message: "Activities will be available after the teacher activates the plan." };
   }
 
   return { ok: true, iep };
@@ -140,13 +140,13 @@ const safeDestroyCloudinary = async (publicId, mimetype) => {
 
 const ensureCanModifySubmissions = async (item, user) => {
   if (item.status === "COMPLETED") {
-    return { ok: false, code: 400, message: "Cannot modify submissions after teacher marked complete" };
+    return { ok: false, code: 400, message: "This work can no longer be changed because it has already been marked complete." };
   }
 
   // Teacher can modify submissions if they own the assignment (HOMEWORK or SCHOOL)
   if (user.role === "TEACHER") {
     if (!ensureTeacherOwnsAssignment(item, user._id)) {
-      return { ok: false, code: 403, message: "Access denied (not your assigned activity)" };
+      return { ok: false, code: 403, message: "You do not have permission to access this activity." };
     }
     return { ok: true };
   }
@@ -154,7 +154,7 @@ const ensureCanModifySubmissions = async (item, user) => {
   // Parent can modify ONLY HOMEWORK submissions, only for their child, only if IEP ACTIVE
   if (user.role === "PARENT") {
     if (item.activityMode !== "HOMEWORK") {
-      return { ok: false, code: 403, message: "Parent cannot modify SCHOOL submissions" };
+      return { ok: false, code: 403, message: "This school activity can only be updated by the teacher." };
     }
 
     const own = await ensureParentOwnsActivity(item, user._id);
@@ -166,7 +166,7 @@ const ensureCanModifySubmissions = async (item, user) => {
     return { ok: true };
   }
 
-  return { ok: false, code: 403, message: "Access denied" };
+  return { ok: false, code: 403, message: "You do not have permission to do that." };
 };
 
 /** --------------------------------
@@ -180,41 +180,41 @@ export const assignToIEP = async (req, res, next) => {
 
     if (!iepId || !studentId || !activityId || !dueDate || !goalId) {
       return res.status(400).json({
-        message: "iepId, studentId, activityId, dueDate, goalId are required",
+        message: "Please complete the IEP plan, student, activity, goal, and due date.",
       });
     }
 
     if (!isValidObjectId(goalId)) {
-      return res.status(400).json({ message: "Invalid goalId" });
+      return res.status(400).json({ message: "The selected goal is not valid." });
     }
 
     if (activityMode && !["SCHOOL", "HOMEWORK"].includes(activityMode)) {
       
-      return res.status(400).json({ message: "activityMode must be SCHOOL or HOMEWORK" });
+      return res.status(400).json({ message: "Please choose whether this is a school activity or homework." });
     }
 
     const mode = activityMode || "HOMEWORK";
     
     const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals");
-    if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!iep || !iep.isActive) return res.status(404).json({ message: "We couldn't find that IEP plan." });
 
     if (String(iep.createdByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied: not your IEP plan" });
+      return res.status(403).json({ message: "You do not have permission to use this IEP plan." });
     }
 
     if (String(iep.studentId) !== String(studentId)) {
-      return res.status(400).json({ message: "studentId does not match this IEP plan" });
+      return res.status(400).json({ message: "The selected student does not match this IEP plan." });
     }
 
     const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
     if (!goalExists) {
-      return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
+      return res.status(400).json({ message: "The selected goal does not belong to this IEP plan." });
     }
 
     // ✅ fetch activity with requirements + type
     const activity = await Activity.findById(activityId).select("isActive requirements type");
     if (!activity || !activity.isActive) {
-      return res.status(404).json({ message: "Activity not found" });
+      return res.status(404).json({ message: "We couldn't find that activity." });
     }
 
    
@@ -223,13 +223,13 @@ export const assignToIEP = async (req, res, next) => {
     // Quiz shouldn't have upload requirements
     if (activity.type === "QUIZ" && hasUploadRequirement(activity)) {
       return res.status(400).json({
-        message: "Invalid activity setup: QUIZ should not have upload requirements.",
+        message: "This quiz activity setup is not valid. Please remove the upload requirement.",
       });
     }
 
     const exists = await StudentActivity.findOne({ iepId, goalId, activityId });
     if (exists) {
-      return res.status(409).json({ message: "This activity is already assigned to this goal" });
+      return res.status(409).json({ message: "This activity has already been added to this goal." });
     }
 
     const record = await StudentActivity.create({
@@ -255,36 +255,36 @@ export const getByIEP = async (req, res, next) => {
     const { iepId } = req.params;
 
     if (!mongoose.Types.ObjectId.isValid(iepId)) {
-      return res.status(400).json({ message: "Invalid iepId" });
+      return res.status(400).json({ message: "The selected IEP plan is not valid." });
     }
 
     const iep = await IEPPlan.findById(iepId).select(
       "studentId createdByTeacherId isActive planStatus"
     );
 
-    if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!iep || !iep.isActive) return res.status(404).json({ message: "We couldn't find that IEP plan." });
 
     if (req.user.role === "TEACHER") {
       if (String(iep.createdByTeacherId) !== String(req.user._id)) {
-        return res.status(403).json({ message: "Access denied" });
+        return res.status(403).json({ message: "You do not have permission to do that." });
       }
     }
 
     //  Parent: only own child + only when plan ACTIVE
     if (req.user.role === "PARENT") {
       const student = await Student.findById(iep.studentId).select("parentId parentInfo");
-      if (!student) return res.status(404).json({ message: "Student not found" });
+      if (!student) return res.status(404).json({ message: "We couldn't find that student." });
 
       const parentIdFromStudent = student.parentId || student.parentInfo?.parentUser || null;
 
       if (!parentIdFromStudent || String(parentIdFromStudent) !== String(req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your child)" });
+        return res.status(403).json({ message: "You do not have permission to view this student's information." });
       }
 
       //  Parent can see activities only after activation
       if (iep.planStatus !== "ACTIVE") {
         return res.status(403).json({
-          message: "Activities visible only after plan is activated",
+          message: "Activities will be available after the plan is activated.",
         });
       }
     }
@@ -329,14 +329,14 @@ export const getTeacherAssigned = async (req, res, next) => {
     const { status, studentId } = req.query;
 
     if (String(req.user._id) !== String(teacherId)) {
-      return res.status(403).json({ message: "Access denied" });
+      return res.status(403).json({ message: "You do not have permission to do that." });
     }
 
     const filter = { assignedByTeacherId: teacherId, isActive: { $ne: false } };
     if (status) filter.status = status;
 
     if (studentId) {
-      if (!isValidObjectId(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      if (!isValidObjectId(studentId)) return res.status(400).json({ message: "The selected student is not valid." });
       filter.studentId = studentId;
     }
 
@@ -356,7 +356,7 @@ export const getParentAssignments = async (req, res, next) => {
     const { status, iepId, page = 1, limit = 20 } = req.query;
 
     if (String(req.user._id) !== String(parentId)) {
-      return res.status(403).json({ message: "Access denied" });
+      return res.status(403).json({ message: "You do not have permission to do that." });
     }
 
     // ✅ FIX: support both parentId field and parentInfo.parentUser
@@ -380,7 +380,7 @@ export const getParentAssignments = async (req, res, next) => {
     if (status) filter.status = status;
 
     if (iepId) {
-      if (!isValidObjectId(iepId)) return res.status(400).json({ message: "Invalid iepId" });
+      if (!isValidObjectId(iepId)) return res.status(400).json({ message: "The selected IEP plan is not valid." });
       filter.iepId = iepId;
     }
 
@@ -414,10 +414,10 @@ export const getParentAssignments = async (req, res, next) => {
 export const tickDone = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    if (!activity) return res.status(404).json({ message: "We couldn't find that activity." });
 
     // ✅ Mode-based actor control
     if (item.activityMode === "HOMEWORK") {
@@ -430,16 +430,16 @@ export const tickDone = async (req, res, next) => {
       if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
 
       if (!isStatusIn(item.status, ["ASSIGNED", "IN_PROGRESS", "OVERDUE"])) {
-        return res.status(400).json({ message: `Cannot tick done when status is ${item.status}` });
+        return res.status(400).json({ message: "This activity cannot be marked as done right now." });
       }
 
       if (activity.type === "QUIZ") {
-        return res.status(400).json({ message: "Quiz cannot be ticked done. Please submit quiz attempt." });
+        return res.status(400).json({ message: "Please submit the quiz instead of marking this activity as done." });
       }
 
       if (hasUploadRequirement(activity)) {
         return res.status(400).json({
-          message: "This activity requires uploads. Please upload submission instead of tick done.",
+          message: "Please upload the required work instead of marking this activity as done.",
         });
       }
 
@@ -449,23 +449,23 @@ export const tickDone = async (req, res, next) => {
     } else {
       // SCHOOL mode: Teacher only
       if (req.user.role !== "TEACHER") {
-        return res.status(403).json({ message: "Only teacher can mark SCHOOL activities done" });
+        return res.status(403).json({ message: "Only the teacher can mark this school activity as done." });
       }
       if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+        return res.status(403).json({ message: "You do not have permission to access this activity." });
       }
 
       if (!isStatusIn(item.status, ["ASSIGNED", "IN_PROGRESS", "OVERDUE"])) {
-        return res.status(400).json({ message: `Cannot tick done when status is ${item.status}` });
+        return res.status(400).json({ message: "This activity cannot be marked as done right now." });
       }
 
       if (activity.type === "QUIZ") {
-        return res.status(400).json({ message: "Quiz cannot be ticked done. Use quiz-attempt." });
+        return res.status(400).json({ message: "Please submit the quiz instead of marking this activity as done." });
       }
 
       if (hasUploadRequirement(activity)) {
         return res.status(400).json({
-          message: "This activity requires uploads. Please upload submissions instead of tick done.",
+          message: "Please upload the required work instead of marking this activity as done.",
         });
       }
 
@@ -506,11 +506,11 @@ export const submitQuizAttempt = async (req, res, next) => {
     const { answers } = req.body;
 
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const activity = item.activityId;
     if (!activity || activity.type !== "QUIZ") {
-      return res.status(400).json({ message: "Not a quiz activity" });
+      return res.status(400).json({ message: "This activity is not a quiz." });
     }
 
     // ✅ actor control by mode
@@ -522,29 +522,29 @@ export const submitQuizAttempt = async (req, res, next) => {
       if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
 
       if (req.user.role !== "PARENT") {
-        return res.status(403).json({ message: "Only parent can submit HOMEWORK quiz attempt" });
+        return res.status(403).json({ message: "Only the parent can submit this homework quiz." });
       }
     } else {
       if (req.user.role !== "TEACHER") {
-        return res.status(403).json({ message: "Only teacher can submit SCHOOL quiz attempt" });
+        return res.status(403).json({ message: "Only the teacher can submit this school quiz." });
       }
       if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+        return res.status(403).json({ message: "You do not have permission to access this activity." });
       }
     }
 
     if (item.status === "COMPLETED") {
-      return res.status(400).json({ message: "This activity is already completed" });
+      return res.status(400).json({ message: "This activity has already been completed." });
     }
 
     const questions = activity.quiz?.questions || [];
     if (!Array.isArray(answers) || answers.length !== questions.length) {
-      return res.status(400).json({ message: "Answers length must match questions length" });
+      return res.status(400).json({ message: "Please answer every quiz question before submitting." });
     }
 
     const badIndex = answers.find((a) => typeof a !== "number" || a < 0 || a > 3);
     if (badIndex !== undefined) {
-      return res.status(400).json({ message: "Each answer must be a number between 0 and 3" });
+      return res.status(400).json({ message: "Please select one answer for each quiz question." });
     }
 
     let score = 0;
@@ -584,23 +584,23 @@ if (!item.progressApplied) {
 export const submitWork = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    if (!activity) return res.status(404).json({ message: "We couldn't find that activity." });
 
     if (activity.type === "QUIZ") {
-      return res.status(400).json({ message: "Quiz does not accept uploads. Use quiz-attempt." });
+      return res.status(400).json({ message: "This quiz does not accept file uploads. Please submit the quiz instead." });
     }
 
     // ✅ Do not allow changes after completion
     if (item.status === "COMPLETED") {
-      return res.status(400).json({ message: "This activity is already completed" });
+      return res.status(400).json({ message: "This activity has already been completed." });
     }
 
     // ✅ actor control by mode
     if (item.activityMode === "HOMEWORK") {
-      if (req.user.role !== "PARENT") return res.status(403).json({ message: "Only parent can upload HOMEWORK" });
+      if (req.user.role !== "PARENT") return res.status(403).json({ message: "Only the parent can upload work for this homework activity." });
 
       const own = await ensureParentOwnsActivity(item, req.user._id);
       if (!own.ok) return res.status(own.code).json({ message: own.message });
@@ -608,21 +608,21 @@ export const submitWork = async (req, res, next) => {
       const iepCheck = await ensureIEPIsActiveForParent(item.iepId, req.user);
       if (!iepCheck.ok) return res.status(iepCheck.code).json({ message: iepCheck.message });
     } else {
-      if (req.user.role !== "TEACHER") return res.status(403).json({ message: "Only teacher can upload SCHOOL" });
+      if (req.user.role !== "TEACHER") return res.status(403).json({ message: "Only the teacher can upload work for this school activity." });
 
       if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+        return res.status(403).json({ message: "You do not have permission to access this activity." });
       }
     }
 
     const uploadReqs = getUploadRequirements(activity);
     if (uploadReqs.length === 0) {
-      return res.status(400).json({ message: "This activity does not require upload. Use tick-done." });
+      return res.status(400).json({ message: "This activity does not need a file upload. Please mark it as done instead." });
     }
 
     const files = req.files || [];
     if (!Array.isArray(files) || files.length === 0) {
-      return res.status(400).json({ message: "At least one file is required" });
+      return res.status(400).json({ message: "Please choose at least one file to upload." });
     }
 
     // ---------------------------
@@ -636,34 +636,34 @@ export const submitWork = async (req, res, next) => {
 
       if (singleLabel) labels = [singleLabel];
       else if (uploadReqs.length === 1) labels = [String(uploadReqs[0].label).trim()];
-      else return res.status(400).json({ message: "requirementLabel is required (multiple upload requirements exist)" });
+      else return res.status(400).json({ message: "Please choose which requirement this file is for." });
 
       notes = [(req.body.note || "").trim()];
     } else {
       if (!req.body.requirementLabels) {
         return res.status(400).json({
-          message: "requirementLabels is required when uploading multiple files. Send JSON array matching file order.",
+          message: "Please match each file to a requirement before uploading.",
         });
       }
 
       try {
         labels = JSON.parse(req.body.requirementLabels);
       } catch {
-        return res.status(400).json({ message: "requirementLabels must be a valid JSON array" });
+        return res.status(400).json({ message: "The selected upload details could not be read. Please try again." });
       }
 
       if (!Array.isArray(labels) || labels.length !== files.length) {
-        return res.status(400).json({ message: `requirementLabels length must match files length (${files.length})` });
+        return res.status(400).json({ message: "Please match each file to a requirement before uploading." });
       }
 
       if (req.body.notes) {
         try {
           notes = JSON.parse(req.body.notes);
         } catch {
-          return res.status(400).json({ message: "notes must be a valid JSON array" });
+          return res.status(400).json({ message: "The notes could not be read. Please try again." });
         }
         if (!Array.isArray(notes) || notes.length !== files.length) {
-          return res.status(400).json({ message: `notes length must match files length (${files.length})` });
+          return res.status(400).json({ message: "Please make sure each file has a matching note entry." });
         }
       } else {
         notes = new Array(files.length).fill("");
@@ -673,7 +673,7 @@ export const submitWork = async (req, res, next) => {
     // ✅ Reject duplicate labels in same request (avoids confusion)
     const keySet = new Set(labels.map((x) => String(x || "").trim().toLowerCase()));
     if (keySet.size !== labels.length) {
-      return res.status(400).json({ message: "Duplicate requirementLabels in the same request is not allowed" });
+      return res.status(400).json({ message: "Each requirement can only have one file in the same upload." });
     }
 
     // Normalize legacy -> submissions[]
@@ -693,7 +693,7 @@ export const submitWork = async (req, res, next) => {
 
         const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
         if (!reqObj) {
-          const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
+          const e = new Error(`We couldn't match "${requirementLabel}" to a required upload.`);
           e.statusCode = 400;
           throw e;
         }
@@ -701,7 +701,7 @@ export const submitWork = async (req, res, next) => {
         const uploadType = mimeToUploadType(f.mimetype || "");
         const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
         if (allowed.length > 0 && !allowed.includes(uploadType)) {
-          const e = new Error(`File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`);
+          const e = new Error(`The file selected for "${requirementLabel}" is not an accepted file type.`);
           e.statusCode = 400;
           throw e;
         }
@@ -752,10 +752,10 @@ export const giveFeedback = async (req, res, next) => {
     const { comment } = req.body;
 
     const item = await StudentActivity.findById(req.params.id);
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     if (String(item.assignedByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied (not your assignment)" });
+      return res.status(403).json({ message: "You do not have permission to access this assignment." });
     }
 
     item.teacherFeedback = { comment: comment || "", markedAt: new Date() };
@@ -771,18 +771,18 @@ export const giveFeedback = async (req, res, next) => {
 export const markComplete = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     if (String(item.assignedByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied (not your assignment)" });
+      return res.status(403).json({ message: "You do not have permission to access this assignment." });
     }
 
     const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    if (!activity) return res.status(404).json({ message: "We couldn't find that activity." });
 
     // prevent teacher completing quiz (in your system parent submits quiz)
     if (activity.type === "QUIZ") {
-      return res.status(400).json({ message: "Quiz completion happens via quiz-attempt (parent)." });
+      return res.status(400).json({ message: "This quiz will be marked complete when it is submitted." });
     }
 
     normalizeExistingSubmissions(item);
@@ -790,14 +790,14 @@ export const markComplete = async (req, res, next) => {
     // If upload-required: enforce SUBMITTED + all required uploads present
     if (hasUploadRequirement(activity)) {
       if (item.status !== "SUBMITTED") {
-        return res.status(400).json({ message: "Cannot mark complete: activity must be in SUBMITTED status" });
+        return res.status(400).json({ message: "This activity must be submitted before it can be marked complete." });
       }
 
       const neededLabels = requiredUploadLabels(activity);
       const missing = neededLabels.filter((lbl) => !hasSubmissionForLabel(item, lbl));
       if (missing.length > 0) {
         return res.status(400).json({
-          message: `Cannot mark complete: missing required uploads: ${missing.join(", ")}`,
+          message: `Required uploads are still missing: ${missing.join(", ")}.`,
         });
       }
     } else {
@@ -806,7 +806,7 @@ export const markComplete = async (req, res, next) => {
         // teacher should not complete homework unless parent ticked done
         if (!item.homeSupportTicked) {
           return res.status(400).json({
-            message: "Cannot mark complete: parent has not ticked done yet (homeSupportTicked=false)",
+            message: "This activity cannot be marked complete until the parent marks it as done.",
           });
         }
       }
@@ -847,11 +847,11 @@ export const updateSubmissionNote = async (req, res, next) => {
     const { requirementLabel, note } = req.body;
 
     if (!requirementLabel || !String(requirementLabel).trim()) {
-      return res.status(400).json({ message: "requirementLabel is required" });
+      return res.status(400).json({ message: "Please choose a requirement." });
     }
 
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const can = await ensureCanModifySubmissions(item, req.user);
     if (!can.ok) return res.status(can.code).json({ message: can.message });
@@ -863,7 +863,7 @@ export const updateSubmissionNote = async (req, res, next) => {
       (s) => String(s.requirementLabel || "").trim() === labelKey
     );
 
-    if (idx < 0) return res.status(404).json({ message: "Submission not found for that requirementLabel" });
+    if (idx < 0) return res.status(404).json({ message: "We couldn't find a submission for the selected requirement." });
 
     item.submissions[idx].note = String(note || "");
     await item.save();
@@ -881,17 +881,17 @@ export const deleteSubmission = async (req, res, next) => {
     const requirementLabel = req.query.requirementLabel;
 
     if (!requirementLabel || !String(requirementLabel).trim()) {
-      return res.status(400).json({ message: "requirementLabel is required" });
+      return res.status(400).json({ message: "Please choose a requirement." });
     }
 
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const can = await ensureCanModifySubmissions(item, req.user);
     if (!can.ok) return res.status(can.code).json({ message: can.message });
 
     const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    if (!activity) return res.status(404).json({ message: "We couldn't find that activity." });
 
     normalizeExistingSubmissions(item);
 
@@ -905,7 +905,7 @@ export const deleteSubmission = async (req, res, next) => {
     );
 
     if (item.submissions.length === before) {
-      return res.status(404).json({ message: "Submission not found for that requirementLabel" });
+      return res.status(404).json({ message: "We couldn't find a submission for the selected requirement." });
     }
 
     // delete file from cloudinary
@@ -942,11 +942,11 @@ export const deleteSubmission = async (req, res, next) => {
 export const deleteStudentActivityPermanent = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     // teacher only (route already enforces), and must own assignment
     if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      return res.status(403).json({ message: "You do not have permission to access this activity." });
     }
 
     // delete all submission files from cloudinary
@@ -995,17 +995,17 @@ export const getAdminAllStudentActivities = async (req, res, next) => {
     if (activityMode) filter.activityMode = activityMode;
 
     if (iepId) {
-      if (!mongoose.Types.ObjectId.isValid(iepId)) return res.status(400).json({ message: "Invalid iepId" });
+      if (!mongoose.Types.ObjectId.isValid(iepId)) return res.status(400).json({ message: "The selected IEP plan is not valid." });
       filter.iepId = iepId;
     }
 
     if (studentId) {
-      if (!mongoose.Types.ObjectId.isValid(studentId)) return res.status(400).json({ message: "Invalid studentId" });
+      if (!mongoose.Types.ObjectId.isValid(studentId)) return res.status(400).json({ message: "The selected student is not valid." });
       filter.studentId = studentId;
     }
 
     if (teacherId) {
-      if (!mongoose.Types.ObjectId.isValid(teacherId)) return res.status(400).json({ message: "Invalid teacherId" });
+      if (!mongoose.Types.ObjectId.isValid(teacherId)) return res.status(400).json({ message: "The selected teacher is not valid." });
       filter.assignedByTeacherId = teacherId;
     }
 
@@ -1083,7 +1083,7 @@ export const getStudentActivityById = async (req, res, next) => {
       .populate("studentId", "fullName studentCode parentId parentInfo")
       .populate("iepId", "planStatus isActive");
 
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     normalizeExistingSubmissions(item);
 
@@ -1095,7 +1095,7 @@ export const getStudentActivityById = async (req, res, next) => {
     // TEACHER can view only their own assigned items
     if (req.user.role === "TEACHER") {
       if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-        return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+        return res.status(403).json({ message: "You do not have permission to access this activity." });
       }
       return successResponse(res, 200, "StudentActivity fetched", item);
     }
@@ -1121,7 +1121,7 @@ export const getStudentActivityById = async (req, res, next) => {
       return successResponse(res, 200, "StudentActivity fetched", item);
     }
 
-    return res.status(403).json({ message: "Access denied" });
+    return res.status(403).json({ message: "You do not have permission to do that." });
   } catch (err) {
     next(err);
   }
@@ -1133,14 +1133,14 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
     const { dueDate, activityMode, goalId } = req.body;
 
     const item = await StudentActivity.findById(req.params.id);
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
-      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      return res.status(403).json({ message: "You do not have permission to access this activity." });
     }
 
     if (item.status === "COMPLETED") {
-      return res.status(400).json({ message: "Cannot edit assignment after COMPLETED" });
+      return res.status(400).json({ message: "This assignment can no longer be changed because it has been completed." });
     }
 
     // dueDate update allowed anytime before completed
@@ -1155,28 +1155,28 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
 
     if ((activityMode || goalId) && hasAnyWork) {
       return res.status(400).json({
-        message: "Cannot change activityMode/goalId after submissions/quiz/tickDone started. Create a new assignment.",
+        message: "This assignment can no longer change activity type or goal because work has already started. Please create a new assignment instead.",
       });
     }
 
     if (activityMode) {
       if (!["SCHOOL", "HOMEWORK"].includes(activityMode)) {
-        return res.status(400).json({ message: "activityMode must be SCHOOL or HOMEWORK" });
+        return res.status(400).json({ message: "Please choose whether this is a school activity or homework." });
       }
       item.activityMode = activityMode;
     }
 
     if (goalId) {
       if (!mongoose.Types.ObjectId.isValid(goalId)) {
-        return res.status(400).json({ message: "Invalid goalId" });
+        return res.status(400).json({ message: "The selected goal is not valid." });
       }
 
       // validate goal belongs to same IEP
       const iep = await IEPPlan.findById(item.iepId).select("goals isActive");
-      if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+      if (!iep || !iep.isActive) return res.status(404).json({ message: "We couldn't find that IEP plan." });
 
       const ok = (iep.goals || []).some((g) => String(g._id) === String(goalId));
-      if (!ok) return res.status(400).json({ message: "goalId does not belong to this IEP" });
+      if (!ok) return res.status(400).json({ message: "The selected goal does not belong to this IEP plan." });
 
       item.goalId = goalId;
     }
@@ -1191,16 +1191,16 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
 export const unassignStudentActivity = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id);
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     // only teacher who assigned it can unassign
     if (String(item.assignedByTeacherId) !== String(req.user._id)) {
-      return res.status(403).json({ message: "Access denied (not your assigned activity)" });
+      return res.status(403).json({ message: "You do not have permission to access this activity." });
     }
 
     // You can decide: allow unassign only before completed
     if (item.status === "COMPLETED") {
-      return res.status(400).json({ message: "Cannot unassign after COMPLETED. Use /permanent if needed." });
+      return res.status(400).json({ message: "This assignment cannot be removed because it has already been completed." });
     }
 
     item.isActive = false;
@@ -1218,13 +1218,13 @@ export const unassignStudentActivity = async (req, res, next) => {
 export const deleteAllSubmissions = async (req, res, next) => {
   try {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
-    if (!item) return res.status(404).json({ message: "StudentActivity not found" });
+    if (!item) return res.status(404).json({ message: "We couldn't find that assignment." });
 
     const can = await ensureCanModifySubmissions(item, req.user);
     if (!can.ok) return res.status(can.code).json({ message: can.message });
 
     const activity = item.activityId;
-    if (!activity) return res.status(404).json({ message: "Activity not found" });
+    if (!activity) return res.status(404).json({ message: "We couldn't find that activity." });
 
     normalizeExistingSubmissions(item);
 

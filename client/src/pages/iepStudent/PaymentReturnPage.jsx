@@ -39,7 +39,7 @@ export default function PaymentReturnPage({ mode = "success" }) {
 
     async function loadStudent(attempt = 0) {
       if (!studentId) {
-        setError("We could not identify the student payment to refresh. Please return to the payments page.");
+        setError("We could not find the payment details. Please return to the payments page and try again.");
         setLoading(false);
         return;
       }

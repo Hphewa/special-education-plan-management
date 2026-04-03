@@ -258,61 +258,61 @@ export function profileExtensionsFromForm(form) {
 export function validateStudentForm(form, { isEdit = false } = {}) {
   const errors = {};
 
-  if (!form.fullName.trim()) errors.fullName = "Student full name is required.";
-  if (!form.dob) errors.dob = "Date of birth is required.";
-  else if (Number.isNaN(new Date(form.dob).getTime())) errors.dob = "Enter a valid date of birth.";
-  else if (new Date(form.dob) > new Date()) errors.dob = "Date of birth cannot be in the future.";
+  if (!form.fullName.trim()) errors.fullName = "Please enter the student's full name.";
+  if (!form.dob) errors.dob = "Please enter the student's date of birth.";
+  else if (Number.isNaN(new Date(form.dob).getTime())) errors.dob = "Please enter a valid date of birth.";
+  else if (new Date(form.dob) > new Date()) errors.dob = "Please enter a date of birth that is not in the future.";
 
-  if (!form.gender) errors.gender = "Gender is required.";
-  if (!form.studentClass.trim()) errors.studentClass = "Class is required.";
-  if (!form.assignedTeacher) errors.assignedTeacher = "Assigned teacher is required.";
-  if (!form.parentUserId) errors.parentUserId = "Linked parent account is required.";
-  if (!form.parentName.trim()) errors.parentName = "Parent name is required.";
-  if (!form.parentEmail.trim()) errors.parentEmail = "Parent email is required.";
-  else if (!isValidEmail(form.parentEmail)) errors.parentEmail = "Enter a valid parent email address.";
-  if (!form.parentPhone.trim()) errors.parentPhone = "Parent phone is required.";
-  else if (!isValidPhone(form.parentPhone)) errors.parentPhone = "Parent phone must be 9 to 12 digits.";
-  if (!form.parentNIC.trim()) errors.parentNIC = "Parent NIC is required.";
+  if (!form.gender) errors.gender = "Please select a gender.";
+  if (!form.studentClass.trim()) errors.studentClass = "Please enter the class.";
+  if (!form.assignedTeacher) errors.assignedTeacher = "Please select an assigned teacher.";
+  if (!form.parentUserId) errors.parentUserId = "Please select a parent account.";
+  if (!form.parentName.trim()) errors.parentName = "Please enter the parent's name.";
+  if (!form.parentEmail.trim()) errors.parentEmail = "Please enter the parent's email address.";
+  else if (!isValidEmail(form.parentEmail)) errors.parentEmail = "Please enter a valid parent email address.";
+  if (!form.parentPhone.trim()) errors.parentPhone = "Please enter the parent's phone number.";
+  else if (!isValidPhone(form.parentPhone)) errors.parentPhone = "Please enter a parent phone number with 9 to 12 digits.";
+  if (!form.parentNIC.trim()) errors.parentNIC = "Please enter the parent's NIC number.";
   else if (!/^(\d{9}[VvXx]|\d{12})$/.test(form.parentNIC.trim())) {
-    errors.parentNIC = "Parent NIC must use the valid Sri Lankan format.";
+    errors.parentNIC = "Please enter a valid Sri Lankan NIC number.";
   }
-  if (!form.parentJob.trim()) errors.parentJob = "Parent job is required.";
-  if (!form.parentAddress.trim()) errors.parentAddress = "Parent address is required.";
-  if (!form.category) errors.category = "Category is required.";
+  if (!form.parentJob.trim()) errors.parentJob = "Please enter the parent's occupation.";
+  if (!form.parentAddress.trim()) errors.parentAddress = "Please enter the parent's address.";
+  if (!form.category) errors.category = "Please select a category.";
   if (form.category === "OTHER" && !form.categoryOther.trim()) {
     errors.categoryOther = "Please describe the selected category.";
   }
-  if (!form.primaryChallenges.trim()) errors.primaryChallenges = "Primary challenges are required.";
-  if (!form.strengths.trim()) errors.strengths = "Strengths are required.";
+  if (!form.primaryChallenges.trim()) errors.primaryChallenges = "Please enter the student's main challenges.";
+  if (!form.strengths.trim()) errors.strengths = "Please enter the student's strengths.";
 
   if (form.termFeeAmount && Number.isNaN(Number(form.termFeeAmount))) {
-    errors.termFeeAmount = "Term fee amount must be a number.";
+    errors.termFeeAmount = "Please enter a valid term fee amount.";
   }
 
   if (form.category === "AUTISM_SPECTRUM_DISORDER_ASD") {
-    if (!form.communicationMode) errors.communicationMode = "Communication mode is required for ASD.";
-    if (!form.sensoryTriggers.trim()) errors.sensoryTriggers = "Sensory triggers are required for ASD.";
+    if (!form.communicationMode) errors.communicationMode = "Please select a communication mode.";
+    if (!form.sensoryTriggers.trim()) errors.sensoryTriggers = "Please enter the sensory triggers.";
   }
 
   if (form.category === "ADHD") {
-    if (!form.attentionSpanMinutes) errors.attentionSpanMinutes = "Attention span is required for ADHD.";
+    if (!form.attentionSpanMinutes) errors.attentionSpanMinutes = "Please enter the attention span.";
     else if (Number(form.attentionSpanMinutes) <= 0) {
       errors.attentionSpanMinutes = "Attention span must be greater than zero.";
     }
-    if (!form.reinforcementType) errors.reinforcementType = "Reinforcement type is required for ADHD.";
+    if (!form.reinforcementType) errors.reinforcementType = "Please select a reinforcement type.";
   }
 
   if (form.category === "SPEECH_LANGUAGE_DISORDERS") {
-    if (!form.speechLevel) errors.speechLevel = "Speech level is required.";
-    if (!form.therapyFrequency) errors.therapyFrequency = "Therapy frequency is required.";
+    if (!form.speechLevel) errors.speechLevel = "Please select a speech level.";
+    if (!form.therapyFrequency) errors.therapyFrequency = "Please select a therapy frequency.";
   }
 
   if (form.category === "SPECIFIC_LEARNING_DISABILITIES") {
-    if (!form.readingLevel.trim()) errors.readingLevel = "Reading level is required.";
+    if (!form.readingLevel.trim()) errors.readingLevel = "Please enter the reading level.";
   }
 
   if (!isEdit && form.emergencyFiles && Array.from(form.emergencyFiles).some((file) => file.type !== "application/pdf")) {
-    errors.emergencyFiles = "Emergency uploads must be PDF files.";
+    errors.emergencyFiles = "Emergency documents must be uploaded as PDF files.";
   }
 
   return errors;

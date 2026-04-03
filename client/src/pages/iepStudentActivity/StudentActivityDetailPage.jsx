@@ -131,7 +131,7 @@ export default function StudentActivityDetailPage() {
 
   async function handleSubmitQuiz() {
     if (quizAnswers.some((answer) => typeof answer !== "number")) {
-      setError("Select one answer for each quiz question before submitting.");
+      setError("Please select one answer for each quiz question before submitting.");
       return;
     }
     setWorking("quiz");
@@ -150,7 +150,7 @@ export default function StudentActivityDetailPage() {
   async function handleSubmitWork() {
     const rowsWithFiles = uploadRows.filter((row) => row.file);
     if (rowsWithFiles.length === 0) {
-      setError("Choose at least one file before submitting.");
+      setError("Please choose at least one file before submitting.");
       return;
     }
 
