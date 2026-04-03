@@ -172,6 +172,14 @@ export default function App() {
         <Route path="assignments/:id" element={<StudentActivityDetailPage />} />
         <Route path="meetings" element={<MeetingsPage />} />
         <Route
+          path="meetings/new"
+          element={
+            <RequireRole roles={["ADMIN", "TEACHER"]}>
+              <MeetingsPage />
+            </RequireRole>
+          }
+        />
+        <Route
           path="payments"
           element={
             <RequireRole roles={["PARENT"]}>
