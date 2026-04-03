@@ -148,14 +148,16 @@ const ensureNoMeetingOverlap = async ({
     overlapFilter._id = { $ne: excludeMeetingId };
   }
 
-  if (reqUser.role === "ADMIN") {
-    overlapFilter.createdBy = reqUser._id;
-  } else if (reqUser.role === "TEACHER") {
-    overlapFilter.createdBy = reqUser._id;
-    overlapFilter.students = { $in: studentIds };
-  } else {
+  if (!["ADMIN", "TEACHER"].includes(reqUser.role)) {
     return;
   }
+
+  if (!Array.isArray(studentIds) || studentIds.length === 0) {
+    return;
+  }
+
+  // Prevent double-booking any included student, regardless of who created the meeting.
+  overlapFilter.students = { $in: studentIds };
 
   const conflict = await Meeting.findOne(overlapFilter)
     .select("title startAt endAt")
@@ -945,47 +947,51 @@ export const deleteMeeting = async (req, res, next) => {
       throw new Error("You can delete only your own meetings");
     }
 
-    const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
+    const isCompleted = new Date(meeting.endAt) <= new Date();
 
-    try {
-      await deleteCalendarEvent(meeting.googleEventId);
-    } catch (e) {
-      console.error("Google Calendar delete failed:", e.message);
-    }
+    if (!isCompleted) {
+      const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
 
-    try {
-      const inviteResults = await sendMeetingInviteEmails({
-        mode: "cancel",
-        recipients: [req.user.email, ...parentEmails],
-        title: meeting.title,
-        meetingType: meeting.meetingType,
-        startAt: meeting.startAt,
-        endAt: meeting.endAt,
-        platform: meeting.platform,
-        meetingLink: meeting.meetingLink,
-        objectives: meeting.objectives,
-        agendaNotes: meeting.agendaNotes,
-        organizerName: req.user.fullName || req.user.email || "SEP System",
-        organizerEmail: req.user.email,
-        googleEventLink: meeting.googleEventLink,
-        meetingId: meeting._id,
-        sequence: Math.floor(new Date(Date.now()).getTime() / 1000),
-      });
-
-      const failedInvites = inviteResults.filter((item) => item.status === "failed");
-      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
-
-      if (failedInvites.length) {
-        console.error("Meeting cancellation email failures:", failedInvites);
+      try {
+        await deleteCalendarEvent(meeting.googleEventId);
+      } catch (e) {
+        console.error("Google Calendar delete failed:", e.message);
       }
-      if (skippedInvites.length) {
-        console.warn(
-          "Meeting cancellation email skipped for placeholder/invalid addresses:",
-          skippedInvites
-        );
+
+      try {
+        const inviteResults = await sendMeetingInviteEmails({
+          mode: "cancel",
+          recipients: [req.user.email, ...parentEmails],
+          title: meeting.title,
+          meetingType: meeting.meetingType,
+          startAt: meeting.startAt,
+          endAt: meeting.endAt,
+          platform: meeting.platform,
+          meetingLink: meeting.meetingLink,
+          objectives: meeting.objectives,
+          agendaNotes: meeting.agendaNotes,
+          organizerName: req.user.fullName || req.user.email || "SEP System",
+          organizerEmail: req.user.email,
+          googleEventLink: meeting.googleEventLink,
+          meetingId: meeting._id,
+          sequence: Math.floor(new Date(Date.now()).getTime() / 1000),
+        });
+
+        const failedInvites = inviteResults.filter((item) => item.status === "failed");
+        const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+        if (failedInvites.length) {
+          console.error("Meeting cancellation email failures:", failedInvites);
+        }
+        if (skippedInvites.length) {
+          console.warn(
+            "Meeting cancellation email skipped for placeholder/invalid addresses:",
+            skippedInvites
+          );
+        }
+      } catch (e) {
+        console.error("Meeting cancellation email send failed:", e.message);
       }
-    } catch (e) {
-      console.error("Meeting cancellation email send failed:", e.message);
     }
 
     await meeting.deleteOne();
