@@ -57,8 +57,10 @@ function QuizMediaBlock({ media }) {
 
   if (displayKind === "IMAGE") {
     return (
-      <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/70">
-        <img src={media.url} alt="" className="h-40 w-full object-cover" />
+      <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/85 p-2">
+        <div className="flex h-28 items-center justify-center overflow-hidden rounded-xl bg-slate-50">
+          <img src={media.url} alt="" className="h-full w-full object-contain" />
+        </div>
       </div>
     );
   }
@@ -111,6 +113,7 @@ export default function StudentActivityDetailPage() {
   const [language, setLanguage] = useState("en");
   const [feedback, setFeedback] = useState("");
   const [quizAnswers, setQuizAnswers] = useState([]);
+  const [activeQuizIndex, setActiveQuizIndex] = useState(0);
   const [submissionNotes, setSubmissionNotes] = useState({});
   const [uploadRows, setUploadRows] = useState([]);
 
@@ -135,7 +138,12 @@ export default function StudentActivityDetailPage() {
       setCanonicalItem(baseResponse);
       setItem(response);
       setFeedback(baseResponse.teacherFeedback?.comment || "");
-      setQuizAnswers(new Array(response.activityId?.quiz?.questions?.length || 0).fill(null));
+      setQuizAnswers(
+        baseResponse.quizAttempt?.answers?.length
+          ? [...baseResponse.quizAttempt.answers]
+          : new Array(response.activityId?.quiz?.questions?.length || 0).fill(null)
+      );
+      setActiveQuizIndex(0);
       setSubmissionNotes(
         Object.fromEntries(
           (baseResponse.submissions || []).map((submission) => [submission.requirementLabel, submission.note || ""])
@@ -168,6 +176,17 @@ export default function StudentActivityDetailPage() {
   const actionActivity = actionItem?.activityId;
   const uploadRequirements = useMemo(() => getUploadRequirements(actionActivity), [actionActivity]);
   const displayUploadRequirements = activity?.requirements || [];
+  const quizQuestions = activity?.quiz?.questions || [];
+  const currentQuizQuestion =
+    quizQuestions.length > 0 ? quizQuestions[Math.min(activeQuizIndex, quizQuestions.length - 1)] : null;
+  const submittedAnswers = actionItem?.quizAttempt?.answers || [];
+  const hasSubmittedQuiz = Boolean(actionItem?.quizAttempt?.attemptedAt);
+  const currentSubmittedAnswer =
+    typeof submittedAnswers[activeQuizIndex] === "number" ? submittedAnswers[activeQuizIndex] : null;
+  const currentCorrectIndexes = currentQuizQuestion?.correctIndexes || [];
+  const currentCorrectAnswerLabels = currentCorrectIndexes
+    .map((optionIndex) => currentQuizQuestion?.options?.[optionIndex]?.text)
+    .filter(Boolean);
   const canUseTickDone = actionItem ? canTickDone({ item: actionItem, role: user.role }) : false;
   const canUpload = actionItem ? canSubmitWork({ item: actionItem, role: user.role }) : false;
   const canQuiz = actionItem ? canSubmitQuiz({ item: actionItem, role: user.role }) : false;
@@ -420,54 +439,146 @@ export default function StudentActivityDetailPage() {
 
           {activity?.type === "QUIZ" ? (
             <Card>
-              <h2 className="section-title text-2xl font-bold text-slate-900">Quiz</h2>
-              <div className="mt-5 space-y-4">
-                {activity.quiz?.questions?.map((question, questionIndex) => (
-                  <div key={`question-${questionIndex}`} className="rounded-[24px] bg-white/75 p-5">
-                    <p className="text-base font-bold text-slate-900">{question.q}</p>
-                    {question.media?.length ? (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="section-title text-2xl font-bold text-slate-900">Quiz</h2>
+                  {currentQuizQuestion ? (
+                    <p className="mt-2 text-sm text-slate-600">
+                      Question {activeQuizIndex + 1} of {quizQuestions.length}
+                    </p>
+                  ) : null}
+                </div>
+                {quizQuestions.length > 1 ? (
+                  <div className="flex flex-wrap gap-3">
+                    <Button
+                      variant="secondary"
+                      onClick={() => setActiveQuizIndex((current) => Math.max(0, current - 1))}
+                      disabled={activeQuizIndex === 0}
+                    >
+                      Previous
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        setActiveQuizIndex((current) => Math.min(quizQuestions.length - 1, current + 1))
+                      }
+                      disabled={activeQuizIndex === quizQuestions.length - 1}
+                    >
+                      Next
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+              <div className="mt-5">
+                {currentQuizQuestion ? (
+                  <div className="rounded-[24px] bg-white/75 p-5">
+                    <p className="text-base font-bold text-slate-900">{currentQuizQuestion.q}</p>
+                    {currentQuizQuestion.media?.length ? (
                       <div className="mt-4 grid gap-3">
-                        {question.media.map((media, mediaIndex) => (
-                          <QuizMediaBlock key={`question-media-${questionIndex}-${mediaIndex}`} media={media} />
+                        {currentQuizQuestion.media.map((media, mediaIndex) => (
+                          <QuizMediaBlock key={`question-media-${activeQuizIndex}-${mediaIndex}`} media={media} />
                         ))}
                       </div>
                     ) : null}
+                    {hasSubmittedQuiz ? (
+                      <div
+                        className={`mt-4 rounded-2xl border px-4 py-3 text-sm ${
+                          currentSubmittedAnswer !== null && currentCorrectIndexes.includes(currentSubmittedAnswer)
+                            ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                            : "border-rose-200 bg-rose-50 text-rose-800"
+                        }`}
+                      >
+                        <p className="font-semibold">
+                          {currentSubmittedAnswer !== null && currentCorrectIndexes.includes(currentSubmittedAnswer)
+                            ? (<><span aria-hidden="true">&#10003;</span>{" "}Correct</>)
+                            : (<><span aria-hidden="true">&#10005;</span>{" "}Incorrect</>)}
+                        </p>
+                        <p className="mt-1">
+                          Your answer:{" "}
+                          <span className="font-semibold text-slate-900">
+                            {currentSubmittedAnswer !== null
+                              ? currentQuizQuestion.options?.[currentSubmittedAnswer]?.text || "Not available"
+                              : "No answer recorded"}
+                          </span>
+                        </p>
+                        <p className="mt-1">
+                          Correct answer:{" "}
+                          <span className="font-semibold text-slate-900">
+                            {currentCorrectAnswerLabels.length ? currentCorrectAnswerLabels.join(", ") : "-"}
+                          </span>
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="mt-4 space-y-3">
-                      {question.options?.map((option, optionIndex) => (
-                        <label
-                          key={`option-${optionIndex}`}
-                          className="flex cursor-pointer items-start gap-3 rounded-2xl border border-[color:var(--line)] bg-white/70 px-4 py-3"
-                        >
-                          <input
-                            type="radio"
-                            name={`quiz-${questionIndex}`}
-                            checked={quizAnswers[questionIndex] === optionIndex}
-                            onChange={() =>
-                              setQuizAnswers((current) =>
-                                current.map((answer, index) => (index === questionIndex ? optionIndex : answer))
-                              )
-                            }
-                            disabled={!canQuiz}
-                            className="mt-1"
-                          />
-                          <div className="min-w-0 flex-1">
-                            <span className="text-sm text-slate-700">{option.text}</span>
-                            {option.media?.length ? (
-                              <div className="mt-3 grid gap-3">
-                                {option.media.map((media, mediaIndex) => (
-                                  <QuizMediaBlock
-                                    key={`option-media-${questionIndex}-${optionIndex}-${mediaIndex}`}
-                                    media={media}
-                                  />
-                                ))}
+                      {currentQuizQuestion.options?.map((option, optionIndex) => {
+                        const currentAnswer = hasSubmittedQuiz ? currentSubmittedAnswer : quizAnswers[activeQuizIndex];
+                        const isSelected = currentAnswer === optionIndex;
+                        const isCorrect = currentCorrectIndexes.includes(optionIndex);
+                        const optionStateClass = hasSubmittedQuiz
+                          ? isSelected && isCorrect
+                            ? "border-emerald-300 bg-emerald-50"
+                            : isSelected && !isCorrect
+                              ? "border-rose-300 bg-rose-50"
+                              : isCorrect
+                                ? "border-emerald-200 bg-emerald-50/60"
+                                : "border-[color:var(--line)] bg-white/70"
+                          : isSelected
+                            ? "border-[color:var(--focus)] bg-[color:var(--focus-soft)]"
+                            : "border-[color:var(--line)] bg-white/70";
+
+                        return (
+                          <label
+                            key={`option-${activeQuizIndex}-${optionIndex}`}
+                            className={`flex cursor-pointer items-start gap-3 rounded-2xl border px-4 py-3 transition ${optionStateClass}`}
+                          >
+                            <input
+                              type="radio"
+                              name={`quiz-${activeQuizIndex}`}
+                              checked={currentAnswer === optionIndex}
+                              onChange={() =>
+                                setQuizAnswers((current) =>
+                                  current.map((answer, index) => (index === activeQuizIndex ? optionIndex : answer))
+                                )
+                              }
+                              disabled={!canQuiz}
+                              className="mt-1"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-sm font-medium text-slate-700">{option.text}</span>
+                                {hasSubmittedQuiz && isSelected && isCorrect ? (
+                                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                    <span aria-hidden="true">&#10003;</span> Your answer
+                                  </span>
+                                ) : null}
+                                {hasSubmittedQuiz && isSelected && !isCorrect ? (
+                                  <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-semibold text-rose-700">
+                                    <span aria-hidden="true">&#10005;</span> Your answer
+                                  </span>
+                                ) : null}
+                                {hasSubmittedQuiz && isCorrect ? (
+                                  <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
+                                    <span aria-hidden="true">&#10003;</span> Correct answer
+                                  </span>
+                                ) : null}
                               </div>
-                            ) : null}
-                          </div>
-                        </label>
-                      ))}
+                              {option.media?.length ? (
+                                <div className="mt-3 grid gap-3">
+                                  {option.media.map((media, mediaIndex) => (
+                                    <QuizMediaBlock
+                                      key={`option-media-${activeQuizIndex}-${optionIndex}-${mediaIndex}`}
+                                      media={media}
+                                    />
+                                  ))}
+                                </div>
+                              ) : null}
+                            </div>
+                          </label>
+                        );
+                      })}
                     </div>
                   </div>
-                ))}
+                ) : null}
               </div>
             </Card>
           ) : null}
@@ -638,12 +749,13 @@ export default function StudentActivityDetailPage() {
           {actionItem?.quizAttempt?.attemptedAt ? (
             <Card>
               <h2 className="section-title text-xl font-bold text-slate-900">Quiz result</h2>
-              <p className="mt-4 text-sm text-slate-600">
-                Score: <span className="font-semibold text-slate-900">{actionItem.quizAttempt.score}</span>
+              <p className="mt-4 text-sm text-emerald-800">
+                Score: <span className="font-semibold text-emerald-900">{actionItem.quizAttempt.score}</span><span className="text-slate-600"> / {quizQuestions.length}</span>
               </p>
               <p className="mt-2 text-sm text-slate-600">
                 Submitted {formatDateTime(actionItem.quizAttempt.attemptedAt)}
               </p>
+              <p className="text-sm text-slate-500">Use the question navigator to review the selected answer and the correct answer.</p>
             </Card>
           ) : null}
         </div>
