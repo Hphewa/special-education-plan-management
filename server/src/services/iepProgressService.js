@@ -1,6 +1,6 @@
 // server/src/services/iepProgressService.js
 import IEPPlan from "../models/iepPlanModel.js";
-import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
+import { syncGoalProgressFields } from "../utils/iepProgress.js";
 
 export async function applyIEPProgress({
   iepId,
@@ -22,12 +22,6 @@ export async function applyIEPProgress({
     return { ok: false, code: 400, message: "delta must be a positive number" };
   }
 
-  const currentBase = goal.currentValue ?? goal.baselineValue ?? 0;
-  goal.currentValue = currentBase + safeDelta;
-
-  goal.progressPercent = calcProgressPercent(goal.baselineValue, goal.targetValue, goal.currentValue);
-  goal.goalStatus = calcGoalStatus(goal.progressPercent);
-
   goal.progressHistory = goal.progressHistory || [];
   goal.progressHistory.push({
     date: new Date(),
@@ -37,6 +31,7 @@ export async function applyIEPProgress({
     studentActivityId,
     note,
   });
+  syncGoalProgressFields(goal);
 
   await plan.save();
   return { ok: true, plan, goal };
@@ -70,8 +65,6 @@ export async function revertIEPProgress({
     return { ok: true, plan, goal, removedDelta: 0 };
   }
 
-  const removedDelta = matchedEntries.reduce((sum, entry) => sum + (Number(entry.delta) || 0), 0);
-
   goal.progressHistory = history.filter((entry) => {
     if (studentActivityId && String(entry.studentActivityId || "") === String(studentActivityId)) {
       return false;
@@ -82,12 +75,8 @@ export async function revertIEPProgress({
     return true;
   });
 
-  const baseline = goal.baselineValue ?? 0;
-  const currentBase = goal.currentValue ?? baseline;
-  goal.currentValue = Math.max(baseline, currentBase - removedDelta);
-
-  goal.progressPercent = calcProgressPercent(goal.baselineValue, goal.targetValue, goal.currentValue);
-  goal.goalStatus = calcGoalStatus(goal.progressPercent);
+  const removedDelta = matchedEntries.reduce((sum, entry) => sum + (Number(entry.delta) || 0), 0);
+  syncGoalProgressFields(goal);
 
   await plan.save();
   return { ok: true, plan, goal, removedDelta };

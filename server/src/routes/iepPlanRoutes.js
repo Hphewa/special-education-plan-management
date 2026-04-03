@@ -7,6 +7,7 @@ import {
   getIEPPlanById,
   updateIEPPlan,
   deleteIEPPlan,
+  deleteIEPPlanPermanent,
   getReviewOptions,
 } from "../controllers/iepPlanController.js";
 
@@ -71,6 +72,17 @@ router.put("/:id", authorize("TEACHER"), validateObjectId("id", "params"), updat
  * DELETE /api/iep-plans/:id
  */
 router.delete("/:id", authorize("TEACHER"), validateObjectId("id", "params"), deleteIEPPlan);
+
+/**
+ * Permanently delete plan (ADMIN only)
+ * DELETE /api/iep-plans/:id/permanent
+ */
+router.delete(
+  "/:id/permanent",
+  authorize("ADMIN"),
+  validateObjectId("id", "params"),
+  deleteIEPPlanPermanent
+);
 
 
 export default router;

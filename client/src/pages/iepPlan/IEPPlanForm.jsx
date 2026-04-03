@@ -22,6 +22,7 @@ export default function IEPPlanForm({
   enableActivityAssignments = false,
   activities = [],
   loadingActivities = false,
+  lockedGoalIds = new Set(),
 }) {
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -241,13 +242,22 @@ export default function IEPPlanForm({
         </div>
         {form.goals.map((goal, index) => (
           <div key={`goal-${index}`} className="rounded-[24px] bg-white/70 p-5">
+            {(() => {
+              const isLockedGoal = lockedGoalIds.has(String(goal.goalId || goal._id || ""));
+              return (
+                <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h4 className="text-lg font-bold text-slate-900">Goal {index + 1}</h4>
-              <Button variant="ghost" onClick={() => removeGoal(index)}>
+              <Button variant="ghost" onClick={() => removeGoal(index)} disabled={isLockedGoal}>
                 Remove goal
               </Button>
             </div>
             <div className="mt-4 space-y-4">
+              {isLockedGoal ? (
+                <p className="rounded-[18px] border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                  Progress has already started for this goal. You can edit only the title, description, and review date.
+                </p>
+              ) : null}
               <Field label="Goal title">
                 <Input value={goal.goalTitle} onChange={(e) => updateGoal(index, "goalTitle", e.target.value)} />
               </Field>
@@ -256,7 +266,11 @@ export default function IEPPlanForm({
               </Field>
               <div className="grid gap-4 md:grid-cols-2">
                 <Field label="Goal category">
-                  <Select value={goal.goalCategory} onChange={(e) => updateGoal(index, "goalCategory", e.target.value)}>
+                  <Select
+                    value={goal.goalCategory}
+                    onChange={(e) => updateGoal(index, "goalCategory", e.target.value)}
+                    disabled={isLockedGoal}
+                  >
                     {goalCategories.map((category) => (
                       <option key={category} value={category}>
                         {category}
@@ -268,13 +282,29 @@ export default function IEPPlanForm({
                   <Input type="date" value={goal.reviewDate} onChange={(e) => updateGoal(index, "reviewDate", e.target.value)} />
                 </Field>
                 <Field label="Baseline value">
-                  <Input type="number" min="0" value={goal.baselineValue} onChange={(e) => updateGoal(index, "baselineValue", e.target.value)} />
+                  <Input
+                    type="number"
+                    min="0"
+                    value={goal.baselineValue}
+                    onChange={(e) => updateGoal(index, "baselineValue", e.target.value)}
+                    disabled={isLockedGoal}
+                  />
                 </Field>
                 <Field label="Target value" hint="Must be greater than baseline">
-                  <Input type="number" min="0" value={goal.targetValue} onChange={(e) => updateGoal(index, "targetValue", e.target.value)} />
+                  <Input
+                    type="number"
+                    min="0"
+                    value={goal.targetValue}
+                    onChange={(e) => updateGoal(index, "targetValue", e.target.value)}
+                    disabled={isLockedGoal}
+                  />
                 </Field>
                 <Field label="Measurement unit">
-                  <Select value={goal.measurementUnit} onChange={(e) => updateGoal(index, "measurementUnit", e.target.value)}>
+                  <Select
+                    value={goal.measurementUnit}
+                    onChange={(e) => updateGoal(index, "measurementUnit", e.target.value)}
+                    disabled={isLockedGoal}
+                  >
                     {measurementUnits.map((unit) => (
                       <option key={unit} value={unit}>
                         {unit}
@@ -283,7 +313,11 @@ export default function IEPPlanForm({
                   </Select>
                 </Field>
                 <Field label="Measurement method">
-                  <Select value={goal.measurementMethod} onChange={(e) => updateGoal(index, "measurementMethod", e.target.value)}>
+                  <Select
+                    value={goal.measurementMethod}
+                    onChange={(e) => updateGoal(index, "measurementMethod", e.target.value)}
+                    disabled={isLockedGoal}
+                  >
                     {measurementMethods.map((method) => (
                       <option key={method} value={method}>
                         {method}
@@ -291,7 +325,7 @@ export default function IEPPlanForm({
                     ))}
                   </Select>
                 </Field>
-              </div>
+                </div>
 
               {enableActivityAssignments ? (
                 <div className="rounded-[20px] border border-[color:var(--line)] bg-white/60 p-4">
@@ -363,6 +397,9 @@ export default function IEPPlanForm({
                 </div>
               ) : null}
             </div>
+                </>
+              );
+            })()}
           </div>
         ))}
       </div>

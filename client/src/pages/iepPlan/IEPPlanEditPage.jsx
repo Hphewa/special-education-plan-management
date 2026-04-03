@@ -79,6 +79,15 @@ export default function IEPPlanEditPage() {
   }, [id]);
 
   const statusOptions = useMemo(() => getAllowedStatusOptions(plan?.planStatus), [plan?.planStatus]);
+  const lockedGoalIds = useMemo(
+    () =>
+      new Set(
+        (plan?.goals || [])
+          .filter((goal) => Array.isArray(goal.progressHistory) && goal.progressHistory.length > 0)
+          .map((goal) => String(goal._id))
+      ),
+    [plan?.goals]
+  );
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -212,6 +221,7 @@ export default function IEPPlanEditPage() {
             onSubmit={handleSubmit}
             statusOptions={statusOptions}
             enableActivityAssignments
+            lockedGoalIds={lockedGoalIds}
             onCancel={
               <Link to={`/iep-plans/${id}`}>
                 <Button variant="secondary">Cancel</Button>

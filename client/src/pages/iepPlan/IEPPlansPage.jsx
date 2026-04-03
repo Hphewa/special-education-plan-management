@@ -230,20 +230,6 @@ export default function IEPPlansPage() {
     }
   }
 
-  async function handleDelete(id) {
-    if (!window.confirm("Delete this IEP plan and its linked assigned activities?")) return;
-
-    setWorkingId(id);
-    try {
-      await api.delete(`/iep-plans/${id}`);
-      await load();
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorkingId("");
-    }
-  }
-
   const groupedPlans = useMemo(() => {
     if (!isAdmin) return [];
 
@@ -251,7 +237,12 @@ export default function IEPPlansPage() {
     const query = adminQuery.trim().toLowerCase();
 
     const filteredPlans = plans.filter((plan) => {
-      const matchesStatus = adminStatus === "ALL" ? true : plan.planStatus === adminStatus;
+      const matchesStatus =
+        adminStatus === "ALL"
+          ? true
+          : adminStatus === "ARCHIVED"
+            ? plan.isActive === false
+            : plan.isActive !== false && plan.planStatus === adminStatus;
       if (!matchesStatus) return false;
 
       if (!query) return true;
@@ -276,11 +267,13 @@ export default function IEPPlansPage() {
         studentClass: student?.studentClass || "-",
         teacherName: student?.assignedTeacher?.fullName || "-",
         plans: [],
-        counts: { DRAFT: 0, ACTIVE: 0, CLOSED: 0 },
+        counts: { DRAFT: 0, ACTIVE: 0, CLOSED: 0, ARCHIVED: 0 },
       };
 
       existing.plans.push(plan);
-      if (existing.counts[plan.planStatus] !== undefined) {
+      if (plan.isActive === false) {
+        existing.counts.ARCHIVED += 1;
+      } else if (existing.counts[plan.planStatus] !== undefined) {
         existing.counts[plan.planStatus] += 1;
       }
       groupsMap.set(studentId, existing);
@@ -333,6 +326,7 @@ export default function IEPPlansPage() {
                 <option value="DRAFT">DRAFT</option>
                 <option value="ACTIVE">ACTIVE</option>
                 <option value="CLOSED">CLOSED</option>
+                <option value="ARCHIVED">ARCHIVED</option>
               </Select>
             </div>
           </div>
@@ -367,6 +361,7 @@ export default function IEPPlansPage() {
                         <Badge tone="orange">{group.counts.DRAFT} draft</Badge>
                         <Badge tone="green">{group.counts.ACTIVE} active</Badge>
                         <Badge tone="blue">{group.counts.CLOSED} closed</Badge>
+                        <Badge tone="rose">{group.counts.ARCHIVED} archived</Badge>
                       </div>
                     </div>
 
@@ -388,9 +383,20 @@ export default function IEPPlansPage() {
                                 <p className="text-lg font-bold">{plan.planTitle}</p>
                                 <p className="text-sm text-slate-600">{plan.academicYear}</p>
                               </div>
-                              <Badge tone={plan.planStatus === "ACTIVE" ? "green" : plan.planStatus === "CLOSED" ? "slate" : "orange"}>
-                                {plan.planStatus}
-                              </Badge>
+                              <div className="flex flex-wrap gap-2">
+                                <Badge
+                                  tone={
+                                    plan.planStatus === "ACTIVE"
+                                      ? "green"
+                                      : plan.planStatus === "CLOSED"
+                                        ? "slate"
+                                        : "orange"
+                                  }
+                                >
+                                  {plan.planStatus}
+                                </Badge>
+                                {plan.isActive === false ? <Badge tone="rose">ARCHIVED</Badge> : null}
+                              </div>
                             </div>
                             <p className="mt-3 text-sm text-slate-500">
                               {formatPlanDateRange(plan.startDate, plan.endDate)}

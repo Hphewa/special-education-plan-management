@@ -63,12 +63,27 @@ export default function IEPPlanDetailPage() {
     loadPlan();
   }, [loadPlan]);
 
-  async function handleDelete() {
-    if (!window.confirm("Delete this IEP plan and its linked assigned activities?")) return;
+  async function handleArchive() {
+    if (!window.confirm("Archive this IEP plan and hide its linked activities from normal use?")) return;
 
     setWorking(true);
     try {
       await api.delete(`/iep-plans/${id}`);
+      navigate("/iep-plans");
+    } catch (err) {
+      setError(safeMessage(err));
+      setWorking(false);
+    }
+  }
+
+  async function handlePermanentDelete() {
+    if (!window.confirm("Permanently delete this IEP plan and all linked activities? This cannot be undone.")) {
+      return;
+    }
+
+    setWorking(true);
+    try {
+      await api.delete(`/iep-plans/${id}/permanent`);
       navigate("/iep-plans");
     } catch (err) {
       setError(safeMessage(err));
@@ -121,10 +136,15 @@ export default function IEPPlanDetailPage() {
                 <Link to={`/iep-plans/${id}/edit`}>
                   <Button disabled={isClosed || working}>Edit plan</Button>
                 </Link>
-                <Button variant="danger" onClick={handleDelete} disabled={working}>
-                  {working ? "Deleting..." : "Delete plan"}
+                <Button variant="danger" onClick={handleArchive} disabled={working}>
+                  {working ? "Archiving..." : "Archive plan"}
                 </Button>
               </>
+            ) : null}
+            {isAdmin ? (
+              <Button variant="danger" onClick={handlePermanentDelete} disabled={working}>
+                {working ? "Deleting..." : "Delete permanently"}
+              </Button>
             ) : null}
             {isParent ? (
               <div className="min-w-[170px]">

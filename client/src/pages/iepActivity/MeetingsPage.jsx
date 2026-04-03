@@ -290,7 +290,7 @@ export default function MeetingsPage() {
       const studentPromise = canCreate
         ? api.get(isAdmin ? "/students" : "/students/my/teacher")
         : Promise.resolve({ data: [] });
-      const [meetingItems, studentRes] = await Promise.all([meetingPromise, studentPromise]);
+      const [, studentRes] = await Promise.all([meetingPromise, studentPromise]);
       setStudents(studentRes.data || []);
       setError("");
     } catch (err) {
@@ -395,7 +395,7 @@ export default function MeetingsPage() {
 
     setSelectedMeetingId(editMeetingIdFromUrl);
     startEditingMeeting(meetingToEdit);
-  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings]);
+  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings, resetForm, startEditingMeeting]);
 
   useEffect(() => {
     if (!isSchedulePage || !editMeetingIdFromUrl || editingId === editMeetingIdFromUrl) return;
@@ -419,13 +419,13 @@ export default function MeetingsPage() {
     return () => {
       active = false;
     };
-  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings]);
+  }, [editMeetingIdFromUrl, editingId, isSchedulePage, meetings, startEditingMeeting]);
 
-  function resetForm() {
+  const resetForm = useCallback(() => {
     setMeetingForm(buildInitialForm(user.role));
     setEditingId("");
     setReviewOptions({});
-  }
+  }, [user.role]);
 
   function handleCancelEdit() {
     resetForm();
@@ -489,7 +489,7 @@ export default function MeetingsPage() {
     }));
   }
 
-  function startEditingMeeting(meeting = selectedMeeting) {
+  const startEditingMeeting = useCallback((meeting = selectedMeeting) => {
     if (!meeting) return;
     const canManageMeeting = !isParent && String(getMeetingCreatorId(meeting)) === String(user?._id);
     if (!canManageMeeting) return;
@@ -533,7 +533,7 @@ export default function MeetingsPage() {
     setEditingId(meeting._id);
     setSuccess("");
     window.scrollTo({ top: 0, behavior: "smooth" });
-  }
+  }, [isAdmin, isParent, selectedMeeting, user?._id]);
 
   async function handleSubmit(event) {
     event.preventDefault();
