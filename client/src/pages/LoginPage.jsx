@@ -34,7 +34,12 @@ export default function LoginPage() {
     try {
       await login(form.email.trim(), form.password);
     } catch (err) {
-      setError(safeMessage(err, "Login failed."));
+      const message = safeMessage(err, "Login failed.");
+      setError(
+        message.toLowerCase().includes("invalid credentials")
+          ? "Invalid email address or password. Please try again."
+          : message
+      );
     } finally {
       setLoading(false);
     }
