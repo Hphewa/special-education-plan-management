@@ -45,7 +45,7 @@ export default function IEPPlanCreatePage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const planValidationError = validatePlanForm(form);
+    const planValidationError = validatePlanForm(form, null, "");
     if (planValidationError) {
       setError(planValidationError);
       setNotice("");

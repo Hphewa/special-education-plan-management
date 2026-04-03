@@ -408,9 +408,14 @@ export default function IEPPlansPage() {
                               <Badge tone="slate">{formatCountLabel(plan.goals?.length || 0, "Goal")}</Badge>
                             </div>
                             <div className="mt-4">
-                              <Link to={`/iep-plans/${plan._id}`}>
-                                <Button variant="secondary">Open Plan</Button>
-                              </Link>
+                              <div className="flex flex-wrap gap-3">
+                                <Link to={`/iep-plans/${plan._id}`}>
+                                  <Button variant="secondary">Open Plan</Button>
+                                </Link>
+                                <Link to={`/iep-plans/${plan._id}/progress`}>
+                                  <Button>Track Progress</Button>
+                                </Link>
+                              </div>
                             </div>
                           </div>
                         ))}

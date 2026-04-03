@@ -3,6 +3,7 @@ import {
   createActivityAssignment,
   createGoal,
   createPriorityArea,
+  getTodayDateInput,
   goalCategories,
   measurementMethods,
   measurementUnits,
@@ -25,7 +26,47 @@ export default function IEPPlanForm({
   lockedGoalIds = new Set(),
 }) {
   function updateField(name, value) {
-    setForm((current) => ({ ...current, [name]: value }));
+    setForm((current) => {
+      if (name === "startDate") {
+        const nextStartDate = value;
+        return {
+          ...current,
+          startDate: nextStartDate,
+          endDate:
+            current.endDate && nextStartDate && current.endDate < nextStartDate ? nextStartDate : current.endDate,
+          goals: current.goals.map((goal) => ({
+            ...goal,
+            reviewDate:
+              goal.reviewDate && nextStartDate && goal.reviewDate < nextStartDate ? nextStartDate : goal.reviewDate,
+            linkedActivities: (goal.linkedActivities || []).map((assignment) => ({
+              ...assignment,
+              dueDate:
+                assignment.dueDate && nextStartDate && assignment.dueDate < nextStartDate
+                  ? nextStartDate
+                  : assignment.dueDate,
+            })),
+          })),
+        };
+      }
+
+      if (name === "endDate") {
+        return {
+          ...current,
+          endDate: value,
+          goals: current.goals.map((goal) => ({
+            ...goal,
+            reviewDate: goal.reviewDate && value && goal.reviewDate > value ? value : goal.reviewDate,
+            linkedActivities: (goal.linkedActivities || []).map((assignment) => ({
+              ...assignment,
+              dueDate:
+                assignment.dueDate && value && assignment.dueDate > value ? value : assignment.dueDate,
+            })),
+          })),
+        };
+      }
+
+      return { ...current, [name]: value };
+    });
   }
 
   function updatePriorityArea(index, name, value) {
@@ -123,8 +164,13 @@ export default function IEPPlanForm({
     }));
   }
 
+  const today = getTodayDateInput();
+  const startDateMin = form.startDate && form.startDate < today ? form.startDate : today;
+  const endDateMin = form.startDate || today;
+
   return (
     <form className="mt-5 space-y-6" onSubmit={onSubmit}>
+      <>
       <div className="rounded-[28px] bg-white/72 p-5 md:p-6">
         <div className="mb-5">
           <h3 className="section-title text-xl font-bold text-slate-900">Plan overview</h3>
@@ -165,10 +211,22 @@ export default function IEPPlanForm({
             </Select>
           </Field>
           <Field label="Start date">
-            <Input type="date" value={form.startDate} onChange={(e) => updateField("startDate", e.target.value)} required />
+            <Input
+              type="date"
+              min={startDateMin}
+              value={form.startDate}
+              onChange={(e) => updateField("startDate", e.target.value)}
+              required
+            />
           </Field>
           <Field label="End date">
-            <Input type="date" value={form.endDate} onChange={(e) => updateField("endDate", e.target.value)} required />
+            <Input
+              type="date"
+              min={endDateMin}
+              value={form.endDate}
+              onChange={(e) => updateField("endDate", e.target.value)}
+              required
+            />
           </Field>
         </div>
       </div>
@@ -279,7 +337,13 @@ export default function IEPPlanForm({
                   </Select>
                 </Field>
                 <Field label="Review date">
-                  <Input type="date" value={goal.reviewDate} onChange={(e) => updateGoal(index, "reviewDate", e.target.value)} />
+                  <Input
+                    type="date"
+                    min={form.startDate || today}
+                    max={form.endDate || undefined}
+                    value={goal.reviewDate}
+                    onChange={(e) => updateGoal(index, "reviewDate", e.target.value)}
+                  />
                 </Field>
                 <Field label="Baseline value">
                   <Input
@@ -366,6 +430,8 @@ export default function IEPPlanForm({
                           <Field label="Due date">
                             <Input
                               type="date"
+                              min={form.startDate || today}
+                              max={form.endDate || undefined}
                               value={assignment.dueDate}
                               onChange={(e) => updateGoalActivity(index, assignmentIndex, "dueDate", e.target.value)}
                             />
@@ -410,6 +476,7 @@ export default function IEPPlanForm({
         </Button>
         {onCancel}
       </div>
+      </>
     </form>
   );
 }

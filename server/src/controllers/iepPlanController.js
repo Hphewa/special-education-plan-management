@@ -28,16 +28,25 @@ const isValidAcademicYear = (year) => {
   return y2 === y1 + 1;
 };
 
-const validatePlanDates = (startDate, endDate) => {
-  const s = new Date(startDate);
-  const e = new Date(endDate);
+const startOfDay = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
 
-  if (isNaN(s.getTime()) || isNaN(e.getTime())) return "Invalid date format";
+const validatePlanDates = (startDate, endDate, options = {}) => {
+  const { enforceStartNotPast = false } = options;
+  const s = startOfDay(startDate);
+  const e = startOfDay(endDate);
+
+  if (!s || !e) return "Invalid date format";
   if (s > e) return "startDate must be before endDate";
 
-  const oneYearAgo = new Date();
-  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-  if (s < oneYearAgo) return "startDate is too far in the past";
+  if (enforceStartNotPast) {
+    const today = startOfDay(new Date());
+    if (s < today) return "startDate cannot be in the past";
+  }
 
   return null;
 };
@@ -47,10 +56,28 @@ const isValidStatusTransition = (current, next) => {
   return order.indexOf(next) >= order.indexOf(current);
 };
 
-const validateGoals = (goals = []) => {
+const validateGoals = (goals = [], startDate = null, endDate = null) => {
+  const planStart = startDate ? startOfDay(startDate) : null;
+  const planEnd = endDate ? startOfDay(endDate) : null;
+
   for (const g of goals) {
     if (g.targetValue <= g.baselineValue) {
       return "Each goal must have targetValue > baselineValue";
+    }
+
+     if (g.reviewDate) {
+      const reviewDate = startOfDay(g.reviewDate);
+      if (!reviewDate) {
+        return `Invalid reviewDate for goal "${g.goalTitle || "Unknown goal"}"`;
+      }
+
+      if (planStart && reviewDate < planStart) {
+        return `reviewDate for goal "${g.goalTitle || "Unknown goal"}" must be on or after startDate`;
+      }
+
+      if (planEnd && reviewDate > planEnd) {
+        return `reviewDate for goal "${g.goalTitle || "Unknown goal"}" must be on or before endDate`;
+      }
     }
   }
   return null;
@@ -250,10 +277,10 @@ export const createIEPPlan = async (req, res, next) => {
       return res.status(400).json({ message: "academicYear must be like 2025/2026" });
     }
 
-    const dateErr = validatePlanDates(startDate, endDate);
+    const dateErr = validatePlanDates(startDate, endDate, { enforceStartNotPast: true });
     if (dateErr) return res.status(400).json({ message: dateErr });
 
-    const goalErr = validateGoals(goals);
+    const goalErr = validateGoals(goals, startDate, endDate);
     if (goalErr) return res.status(400).json({ message: goalErr });
 
     const activePlanErr = validateActivePlanRules({
@@ -493,7 +520,9 @@ export const updateIEPPlan = async (req, res, next) => {
     const finalStartDate = updates.startDate || plan.startDate;
     const finalEndDate = updates.endDate || plan.endDate;
 
-    const dateErr = validatePlanDates(finalStartDate, finalEndDate);
+    const dateErr = validatePlanDates(finalStartDate, finalEndDate, {
+      enforceStartNotPast: Boolean(updates.startDate),
+    });
     if (dateErr) return res.status(400).json({ message: dateErr });
 
     // Status transition rule (if updating)
@@ -507,7 +536,7 @@ export const updateIEPPlan = async (req, res, next) => {
 
     // Goals rule (if updating goals)
     if (updates.goals) {
-      const goalErr = validateGoals(updates.goals);
+      const goalErr = validateGoals(updates.goals, finalStartDate, finalEndDate);
       if (goalErr) return res.status(400).json({ message: goalErr });
 
       updates.goals = buildUpdatedGoalsOptionB(plan.goals || [], updates.goals);
