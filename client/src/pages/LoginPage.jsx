@@ -87,11 +87,10 @@ export default function LoginPage() {
 
           {error ? <Notice tone="error">{error}</Notice> : null}
 
-          <div className="flex items-center justify-between gap-3 text-sm">
+          <div className="text-sm">
             <Link to="/forgot-password" className="font-medium text-[color:var(--brand-deep)] transition hover:text-[color:var(--brand)]">
               Forgot password?
             </Link>
-            <span className="text-slate-500">Need help? Ask your school admin.</span>
           </div>
 
           <Button type="submit" className="w-full" disabled={loading}>
