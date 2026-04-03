@@ -77,6 +77,25 @@ export const PAYMENT_METHOD_FILTER_OPTIONS = [
   { value: "STRIPE", label: "Stripe" },
 ];
 
+const ENROLMENT_LABELS = {
+  PENDING: "Pending",
+  ACTIVE: "Active",
+};
+
+const PAYMENT_STATUS_LABELS = {
+  NOT_PAID: "Not paid",
+  PENDING_APPROVAL: "Pending approval",
+  APPROVED: "Approved",
+  REJECTED: "Rejected",
+  PAID_AUTO: "Paid automatically",
+};
+
+const PAYMENT_METHOD_LABELS = {
+  NONE: "Not selected",
+  SLIP: "Bank slip",
+  STRIPE: "Online payment",
+};
+
 export function emptyStudentForm() {
   return {
     fullName: "",
@@ -379,6 +398,10 @@ export function getEnrolmentTone(status) {
   return "orange";
 }
 
+export function getEnrolmentLabel(status) {
+  return ENROLMENT_LABELS[status] || status || "-";
+}
+
 export function getPaymentStatusTone(status) {
   if (status === "APPROVED" || status === "PAID_AUTO") return "green";
   if (status === "REJECTED") return "rose";
@@ -386,10 +409,31 @@ export function getPaymentStatusTone(status) {
   return "slate";
 }
 
+export function getPaymentStatusLabel(status) {
+  return PAYMENT_STATUS_LABELS[status] || status || "-";
+}
+
 export function getPaymentMethodTone(method) {
   if (method === "STRIPE") return "blue";
   if (method === "SLIP") return "orange";
   return "slate";
+}
+
+export function getPaymentMethodLabel(method) {
+  return PAYMENT_METHOD_LABELS[method] || method || "-";
+}
+
+export function formatSriLankanCurrency(amount) {
+  if (amount == null || amount === "") return "Not set";
+
+  const value = Number(amount);
+  if (Number.isNaN(value)) return "Not set";
+
+  return new Intl.NumberFormat("en-LK", {
+    style: "currency",
+    currency: "LKR",
+    maximumFractionDigits: 0,
+  }).format(value);
 }
 
 export function studentMatchesQuery(student, query) {

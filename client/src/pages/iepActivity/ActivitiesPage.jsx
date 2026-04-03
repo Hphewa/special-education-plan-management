@@ -171,6 +171,7 @@ export default function ActivitiesPage() {
         <EmptyState
           title="No activities found"
           text="Create the first reusable activity, or adjust your filters to broaden the list."
+          showIcon={false}
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">

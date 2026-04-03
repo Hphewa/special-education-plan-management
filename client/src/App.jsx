@@ -26,6 +26,8 @@ import AssignmentsPage from "./pages/iepStudentActivity/AssignmentsPage.jsx";
 import StudentActivityDetailPage from "./pages/iepStudentActivity/StudentActivityDetailPage.jsx";
 import MeetingsPage from "./pages/iepActivity/MeetingsPage.jsx";
 import PaymentsPage from "./pages/iepStudent/PaymentsPage.jsx";
+import PaymentCancelPage from "./pages/iepStudent/PaymentCancelPage.jsx";
+import PaymentSuccessPage from "./pages/iepStudent/PaymentSuccessPage.jsx";
 
 function RequireAuth({ children }) {
   const { isAuthenticated, booting } = useAuth();
@@ -174,6 +176,22 @@ export default function App() {
           element={
             <RequireRole roles={["PARENT"]}>
               <PaymentsPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="payment-success"
+          element={
+            <RequireRole roles={["PARENT"]}>
+              <PaymentSuccessPage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="payment-cancel"
+          element={
+            <RequireRole roles={["PARENT"]}>
+              <PaymentCancelPage />
             </RequireRole>
           }
         />

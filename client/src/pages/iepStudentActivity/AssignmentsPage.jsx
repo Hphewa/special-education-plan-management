@@ -438,6 +438,7 @@ export default function AssignmentsPage() {
         <EmptyState
           title="No assignments found"
           text={isTeacher ? "Assign an activity to an IEP goal to get started." : "Assignments will appear here when they become available."}
+          showIcon={false}
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">

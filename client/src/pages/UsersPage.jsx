@@ -239,7 +239,7 @@ export default function UsersPage() {
     <div className="space-y-6">
       <PageIntro
         eyebrow="Admin"
-        title="User management"
+        title="Users"
         subtitle="Create, review, and maintain BrightPath user accounts using the existing admin-only backend APIs."
         actions={
           <Button onClick={() => setCreateOpen(true)}>
@@ -279,6 +279,7 @@ export default function UsersPage() {
         <EmptyState
           title="No users found"
           text="Try adjusting the search, role, or status filters, or create a new account."
+          showIcon={false}
           actions={<Button onClick={() => setCreateOpen(true)}>Create user</Button>}
         />
       ) : (

@@ -418,6 +418,7 @@ export default function IEPPlansPage() {
             <EmptyState
               title="No plans yet"
               text={isParent ? "No active plans are visible for your linked children." : "Use the create page to add your first IEP plan."}
+              showIcon={false}
             />
           ) : (
             plans.map((plan) => (

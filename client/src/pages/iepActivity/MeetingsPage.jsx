@@ -812,7 +812,11 @@ export default function MeetingsPage() {
               {loading ? (
                 <p className="text-sm text-slate-500">Loading meetings...</p>
               ) : filteredMeetings.length === 0 ? (
-                <EmptyState title="No meetings found" text="Try adjusting the filters or schedule a new meeting to begin." />
+                <EmptyState
+                  title="No meetings found"
+                  text="Try adjusting the filters or schedule a new meeting to begin."
+                  showIcon={false}
+                />
               ) : (
                 filteredMeetings.map((meeting) => {
                   const isSelected = selectedMeetingId === meeting._id;
@@ -873,6 +877,7 @@ export default function MeetingsPage() {
                 <EmptyState
                   title="Select a meeting"
                   text="Choose an item from the meeting list to see the full schedule and available actions."
+                  showIcon={false}
                 />
               </div>
             ) : (

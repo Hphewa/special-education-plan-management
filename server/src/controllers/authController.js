@@ -59,6 +59,19 @@ export const changeMyPassword = async (req, res, next) => {
     user.passwordHash = await bcrypt.hash(newPassword, salt);
     await user.save();
 
+    await sendEmail({
+      to: user.email,
+      subject: "Your SEP System Password Was Reset",
+      html: `
+        <p>Hello ${user.fullName},</p>
+        <p>Your SEP System password was reset.</p>
+        <p><b>Username:</b> ${user.username}</p>
+        <p><b>New Password:</b> ${newPassword}</p>
+        <p>Login here: <a href="${process.env.APP_URL}">${process.env.APP_URL}</a></p>
+        <p><i>If you did not make this change, please contact the admin immediately.</i></p>
+      `,
+    });
+
     res.json({ message: "Password updated" });
   } catch (err) {
     next(err);

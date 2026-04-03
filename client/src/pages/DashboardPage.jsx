@@ -102,16 +102,6 @@ function AdminDashboardHeader() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <Link to="/users" className="w-full sm:w-auto">
-            <Button className="w-full sm:w-auto">Create User</Button>
-          </Link>
-          <Link to="/students" className="w-full sm:w-auto">
-            <Button variant="secondary" className="w-full sm:w-auto">
-              Add Student
-            </Button>
-          </Link>
-        </div>
       </div>
     </div>
   );
@@ -173,16 +163,6 @@ function ParentDashboardHeader() {
           </p>
         </div>
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-          <Link to="/assignments" className="w-full sm:w-auto">
-            <Button className="w-full sm:w-auto">View Assignments</Button>
-          </Link>
-          <Link to="/meetings" className="w-full sm:w-auto">
-            <Button variant="secondary" className="w-full sm:w-auto">
-              View Meetings
-            </Button>
-          </Link>
-        </div>
       </div>
     </div>
   );
@@ -244,14 +224,6 @@ function TeacherDashboardHero() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-3">
-          <Link to="/iep-plans/create">
-            <Button>Create IEP Plan</Button>
-          </Link>
-          <Link to="/activities/new">
-            <Button variant="secondary">Create Activity</Button>
-          </Link>
-        </div>
       </div>
     </div>
   );
@@ -530,14 +502,6 @@ export default function DashboardPage() {
       <div className="space-y-8">
         <AdminDashboardHeader />
 
-        <DashboardSearchPanel
-          subtitle="Filter the dashboard preview cards by student or meeting keywords."
-          query={adminQuery}
-          onQueryChange={setAdminQuery}
-          onClearQuery={() => setAdminQuery("")}
-          placeholder="Search students or meetings"
-        />
-
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-5">
           <div className="md:col-span-2 xl:col-span-2">
             <AdminStatCard label="Users" value={adminUsers.length} description="Total registered" featured />
@@ -546,19 +510,6 @@ export default function DashboardPage() {
           <AdminStatCard label="Active IEPs" value={activePlanValue} description="Currently running" />
           <AdminStatCard label="Upcoming Meetings" value={adminUpcomingMeetings.length} description="Scheduled sessions" />
         </div>
-
-        <section className="space-y-4">
-          <div className="flex flex-col gap-1">
-            <p className="text-xl font-semibold text-[color:var(--text)]">Primary actions</p>
-            <p className="text-sm text-[color:var(--muted)]">Open the most common admin workflows from one place.</p>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <AdminQuickActionCard to="/users" title="Manage Users" description="Create accounts and adjust role access." featured />
-            <AdminQuickActionCard to="/students" title="Open Students" description="Review learner records and profile details." />
-            <AdminQuickActionCard to="/iep-plans" title="Review IEP Plans" description="Check plan progress and current statuses." />
-            <AdminQuickActionCard to="/meetings" title="View Meetings" description="Track scheduled sessions and follow-up items." />
-          </div>
-        </section>
 
         <div className="grid gap-6 xl:grid-cols-[0.82fr_1.18fr]">
           <Card className="border border-[color:var(--line)] bg-white/76">
@@ -660,29 +611,6 @@ export default function DashboardPage() {
           <TeacherStatCard label="Upcoming Meetings" value={upcomingMeetings.length} description="Scheduled sessions" />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <TeacherActionCard
-            to="/students"
-            label="View Students"
-            description="Browse assigned learner records."
-          />
-          <TeacherActionCard
-            to="/iep-plans"
-            label="Open IEP Plans"
-            description="Review goals and active support plans."
-          />
-          <TeacherActionCard
-            to="/meetings"
-            label="Open Meetings"
-            description="Check scheduled reviews and consultations."
-          />
-          <TeacherActionCard
-            to="/assignments"
-            label="Review Assignments"
-            description="Open student work and follow-up tasks."
-            variant="accent"
-          />
-        </div>
       </div>
     );
   }
@@ -691,108 +619,12 @@ export default function DashboardPage() {
     <div className="space-y-8">
       <ParentDashboardHeader />
 
-      <DashboardSearchPanel
-        subtitle="Filter the family preview cards by child or meeting keywords."
-        query={parentQuery}
-        onQueryChange={setParentQuery}
-        onClearQuery={() => setParentQuery("")}
-        placeholder="Search your child or a meeting"
-      />
-
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <ParentStatCard label="Children" value={parentStudents.length} description="Linked profiles" featured />
         <ParentStatCard label="Assignments" value={parentAssignments.length} description="Ready to review" />
         <ParentStatCard label="Meetings" value={parentUpcomingMeetings.length} description="Scheduled sessions" />
       </div>
 
-      <section className="space-y-4">
-        <div className="flex flex-col gap-1">
-          <p className="text-xl font-semibold text-[color:var(--text)]">Helpful actions</p>
-          <p className="text-sm text-[color:var(--muted)]">Open the most important family tasks in one place.</p>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          <ParentQuickActionCard
-            to="/assignments"
-            title="View Assignments"
-            description="Check recent work, homework, and progress updates."
-            featured
-          />
-          <ParentQuickActionCard
-            to="/meetings"
-            title="View Meetings"
-            description="See scheduled sessions and upcoming school conversations."
-          />
-          <ParentQuickActionCard
-            to="/students"
-            title="Your Children"
-            description="Open linked profiles and the latest student details."
-          />
-        </div>
-      </section>
-
-      <div className="grid gap-6 xl:grid-cols-[1.08fr_0.92fr]">
-        <Card className="border border-[color:var(--line)] bg-white/78">
-          <SectionHeader
-            title="Your children"
-            subtitle={
-              normalizedParentQuery
-                ? "Children matching your current search."
-                : "Open linked records and current support details."
-            }
-            actions={
-              <Link to="/students">
-                <Button variant="secondary">Open children</Button>
-              </Link>
-            }
-            className="[&>div>h2]:text-xl [&>div>h2]:md:text-2xl"
-          />
-          <div className="mt-5 grid gap-4 sm:grid-cols-2">
-            {parentStudentPreview.length === 0 ? (
-              <EmptyState
-                title={normalizedParentQuery ? "No matching children" : "No linked children yet"}
-                text={
-                  normalizedParentQuery
-                    ? "Try a different name, class, or student code."
-                    : "Your dashboard will update here once a student profile is linked to your account."
-                }
-              />
-            ) : (
-              parentStudentPreview.map((student) => <StudentMiniCard key={student._id} student={student} />)
-            )}
-          </div>
-        </Card>
-
-        <Card className="border border-[color:var(--line)] bg-white/78">
-          <SectionHeader
-            title="Upcoming meetings"
-            subtitle={
-              normalizedParentQuery
-                ? "Meetings matching your current search."
-                : "A simple view of your family's next scheduled sessions."
-            }
-            actions={
-              <Link to="/meetings">
-                <Button variant="secondary">Open meetings</Button>
-              </Link>
-            }
-            className="[&>div>h2]:text-xl [&>div>h2]:md:text-2xl"
-          />
-          <div className="mt-5 grid gap-4">
-            {parentMeetingPreview.length === 0 ? (
-              <EmptyState
-                title={normalizedParentQuery ? "No matching meetings" : "No meetings yet"}
-                text={
-                  normalizedParentQuery
-                    ? "Try another child name or meeting keyword."
-                    : "Meeting information will appear here when the school schedules a session for your child."
-                }
-              />
-            ) : (
-              parentMeetingPreview.map((meeting) => <MeetingMiniCard key={meeting._id} meeting={meeting} />)
-            )}
-          </div>
-        </Card>
-      </div>
     </div>
   );
 }
