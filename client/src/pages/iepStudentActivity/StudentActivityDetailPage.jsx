@@ -34,10 +34,28 @@ import {
   updateSubmissionNote,
 } from "./studentActivityShared.js";
 
+function getQuizMediaDisplayKind(media) {
+  const explicitKind = String(media?.kind || "").toUpperCase();
+  if (["IMAGE", "AUDIO", "VIDEO"].includes(explicitKind)) return explicitKind;
+
+  const fileType = String(media?.fileType || "").toLowerCase();
+  if (fileType.startsWith("image/")) return "IMAGE";
+  if (fileType.startsWith("audio/")) return "AUDIO";
+  if (fileType.startsWith("video/")) return "VIDEO";
+
+  const url = String(media?.url || "").toLowerCase();
+  if (/\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/.test(url)) return "IMAGE";
+  if (/\.(mp3|wav|ogg|m4a)(\?|$)/.test(url)) return "AUDIO";
+  if (/\.(mp4|webm|mov|m4v)(\?|$)/.test(url)) return "VIDEO";
+
+  return explicitKind || "FILE";
+}
+
 function QuizMediaBlock({ media }) {
   if (!media?.url) return null;
+  const displayKind = getQuizMediaDisplayKind(media);
 
-  if (media.kind === "IMAGE") {
+  if (displayKind === "IMAGE") {
     return (
       <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/70">
         <img src={media.url} alt="" className="h-40 w-full object-cover" />
@@ -45,7 +63,7 @@ function QuizMediaBlock({ media }) {
     );
   }
 
-  if (media.kind === "AUDIO") {
+  if (displayKind === "AUDIO") {
     return (
       <div className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
         <audio controls src={media.url} className="w-full" />
@@ -53,7 +71,7 @@ function QuizMediaBlock({ media }) {
     );
   }
 
-  if (media.kind === "VIDEO") {
+  if (displayKind === "VIDEO") {
     return (
       <div className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-3">
         <video controls src={media.url} className="max-h-48 w-full rounded-xl" />
@@ -69,7 +87,7 @@ function QuizMediaBlock({ media }) {
         rel="noreferrer"
         className="text-sm font-semibold text-[color:var(--brand)]"
       >
-        Open {titleize(media.kind)}
+        Open {titleize(displayKind)}
       </a>
       {media.thumbnail ? (
         <div className="mt-3 overflow-hidden rounded-xl border border-[color:var(--line)] bg-white">

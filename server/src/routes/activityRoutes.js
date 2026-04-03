@@ -10,6 +10,8 @@ import {
   updateActivityResource,
   deleteActivityResource,
   replaceActivityResourceFile,
+  uploadActivityQuizMedia,
+  deleteActivityQuizMedia,
 } from "../controllers/activityController.js"; //These functions do the real work (DB save, fetch, update, etc.)
 
 import { protect } from "../middleware/authMiddleware.js"; // block if no valid login token
@@ -81,5 +83,22 @@ router.put(
   uploadSingle,
   replaceActivityResourceFile
 ); // replace FILE resource with a new uploaded file (delete old file from cloud, update URL and file info in DB)
+
+router.post(
+  "/:id/quiz-media/upload",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  uploadSingle,
+  uploadActivityQuizMedia
+);
+
+router.delete(
+  "/:id/quiz-media",
+  protect,
+  allowRoles("TEACHER"),
+  validateObjectId("id", "params"),
+  deleteActivityQuizMedia
+);
 
 export default router;
