@@ -161,7 +161,7 @@ export default function AssignmentsPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
-    const validationError = validateAssignmentForm(form);
+    const validationError = validateAssignmentForm(form, selectedPlan);
     if (validationError) {
       setError(validationError);
       return;
@@ -318,6 +318,8 @@ export default function AssignmentsPage() {
                   type="date"
                   value={form.dueDate}
                   onChange={(event) => setForm((current) => ({ ...current, dueDate: event.target.value }))}
+                  min={selectedPlan?.startDate ? formatDateInput(selectedPlan.startDate) : undefined}
+                  max={selectedPlan?.endDate ? formatDateInput(selectedPlan.endDate) : undefined}
                   required
                 />
               </Field>
@@ -363,6 +365,12 @@ export default function AssignmentsPage() {
                   </div>
                 </div>
               </div>
+            ) : null}
+
+            {selectedPlan?.startDate && selectedPlan?.endDate ? (
+              <Notice>
+                Due date must be between {formatDate(selectedPlan.startDate)} and {formatDate(selectedPlan.endDate)} for this IEP plan.
+              </Notice>
             ) : null}
 
             {notice ? <Notice tone="success">{notice}</Notice> : null}

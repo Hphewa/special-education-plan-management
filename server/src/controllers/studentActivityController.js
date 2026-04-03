@@ -138,6 +138,26 @@ const safeDestroyCloudinary = async (publicId, mimetype) => {
   }
 };
 
+const normalizeDateOnly = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const validateDueDateWithinIEP = (dueDate, iep) => {
+  const normalizedDueDate = normalizeDateOnly(dueDate);
+  const normalizedStartDate = normalizeDateOnly(iep?.startDate);
+  const normalizedEndDate = normalizeDateOnly(iep?.endDate);
+
+  if (!normalizedDueDate) return "Invalid dueDate";
+  if (!normalizedStartDate || !normalizedEndDate) return "IEP plan has invalid startDate or endDate";
+  if (normalizedDueDate < normalizedStartDate || normalizedDueDate > normalizedEndDate) {
+    return `dueDate must be between ${normalizedStartDate.toISOString().slice(0, 10)} and ${normalizedEndDate.toISOString().slice(0, 10)}`;
+  }
+
+  return "";
+};
+
 const ensureCanModifySubmissions = async (item, user) => {
   if (item.status === "COMPLETED") {
     return { ok: false, code: 400, message: "Cannot modify submissions after teacher marked complete" };
@@ -195,8 +215,8 @@ export const assignToIEP = async (req, res, next) => {
 
     const mode = activityMode || "HOMEWORK";
     
-    const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals");
-    if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+      const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals startDate endDate");
+      if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(iep.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied: not your IEP plan" });
@@ -206,10 +226,15 @@ export const assignToIEP = async (req, res, next) => {
       return res.status(400).json({ message: "studentId does not match this IEP plan" });
     }
 
-    const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
-    if (!goalExists) {
-      return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
-    }
+      const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
+      if (!goalExists) {
+        return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
+      }
+
+      const dueDateError = validateDueDateWithinIEP(dueDate, iep);
+      if (dueDateError) {
+        return res.status(400).json({ message: dueDateError });
+      }
 
     // ✅ fetch activity with requirements + type
     const activity = await Activity.findById(activityId).select("isActive requirements type");
@@ -237,7 +262,7 @@ export const assignToIEP = async (req, res, next) => {
       studentId,
       activityId,
       goalId,
-      dueDate,
+        dueDate,
       activityMode: mode,
       assignedByTeacherId: req.user._id,
       status: "ASSIGNED",
@@ -1143,8 +1168,20 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
       return res.status(400).json({ message: "Cannot edit assignment after COMPLETED" });
     }
 
-    // dueDate update allowed anytime before completed
-    if (dueDate) item.dueDate = new Date(dueDate);
+      // dueDate update allowed anytime before completed, but must stay within the IEP plan range
+      if (dueDate) {
+        const iepForDueDate = await IEPPlan.findById(item.iepId).select("isActive startDate endDate");
+        if (!iepForDueDate || !iepForDueDate.isActive) {
+          return res.status(404).json({ message: "IEP Plan not found" });
+        }
+
+        const dueDateError = validateDueDateWithinIEP(dueDate, iepForDueDate);
+        if (dueDateError) {
+          return res.status(400).json({ message: dueDateError });
+        }
+
+        item.dueDate = new Date(dueDate);
+      }
 
     // For mode/goal changes, keep strict to avoid data inconsistency
     const hasAnyWork =

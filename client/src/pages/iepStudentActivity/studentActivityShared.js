@@ -82,10 +82,36 @@ export function createAssignForm() {
   };
 }
 
-export function validateAssignmentForm(form) {
+function normalizeDateOnly(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+export function validateAssignmentForm(form, iepPlan = null) {
   if (!form.iepId || !form.studentId || !form.activityId || !form.goalId || !form.dueDate) {
     return "IEP plan, student, activity, goal, and due date are required.";
   }
+
+  const dueDate = normalizeDateOnly(form.dueDate);
+  if (!dueDate) {
+    return "Due date is invalid.";
+  }
+
+  if (iepPlan?.startDate && iepPlan?.endDate) {
+    const startDate = normalizeDateOnly(iepPlan.startDate);
+    const endDate = normalizeDateOnly(iepPlan.endDate);
+
+    if (!startDate || !endDate) {
+      return "Selected IEP plan has invalid start or end date.";
+    }
+
+    if (dueDate < startDate || dueDate > endDate) {
+      return `Due date must be between ${formatDateInput(startDate)} and ${formatDateInput(endDate)}.`;
+    }
+  }
+
   return "";
 }
 
