@@ -3,43 +3,17 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import api from "../../lib/api.js";
 import { useAuth } from "../../context/useAuth.jsx";
 import { Badge, Button, Card, EmptyState, Notice, PageIntro, Select } from "../../components/ui.jsx";
+import { getIEPCopy } from "../../lib/iepUiCopy.js";
+import { mergeLocalizedPlan } from "../../lib/iepLocalizedPlan.js";
 import { formatDate, safeMessage } from "../../lib/utils.js";
 
-function renderTranslatedValue(value) {
-  if (value === null || value === undefined || value === "") {
-    return <p className="text-sm text-slate-500">-</p>;
-  }
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      return <p className="text-sm text-slate-500">-</p>;
-    }
-
-    return (
-      <div className="space-y-3">
-        {value.map((item, index) => (
-          <div key={`translated-array-${index}`} className="rounded-[20px] bg-white/70 p-4">
-            {renderTranslatedValue(item)}
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  if (typeof value === "object") {
-    return (
-      <div className="space-y-3">
-        {Object.entries(value).map(([key, nestedValue]) => (
-          <div key={key} className="rounded-[20px] bg-white/70 p-4">
-            <p className="text-sm font-semibold text-slate-800">{key}</p>
-            <div className="mt-2">{renderTranslatedValue(nestedValue)}</div>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  return <p className="text-sm text-slate-700">{String(value)}</p>;
+function GoalMetaItem({ label, value }) {
+  return (
+    <div className="rounded-[20px] border border-white/70 bg-white/80 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500">{label}</p>
+      <p className="mt-2 break-words text-sm font-semibold text-slate-800">{value ?? "-"}</p>
+    </div>
+  );
 }
 
 export default function IEPPlanDetailPage() {
@@ -56,20 +30,26 @@ export default function IEPPlanDetailPage() {
   const [language, setLanguage] = useState("en");
   const [error, setError] = useState("");
 
+  const copy = getIEPCopy(language);
+  const commonCopy = copy.common;
+  const detailCopy = copy.detail;
+
   const loadPlan = useCallback(async () => {
     setLoading(true);
     try {
+      const canonicalResponse = await api.get(`/iep-plans/${id}`);
+      const nextCanonicalPlan = canonicalResponse.data.data;
+      setCanonicalPlan(nextCanonicalPlan);
+
       if (isParent && language !== "en") {
-        const [canonicalResponse, translatedResponse] = await Promise.all([
-          api.get(`/iep-plans/${id}`),
-          api.get(`/iep-plans/${id}`, { params: { lang: language } }),
-        ]);
-        setCanonicalPlan(canonicalResponse.data.data);
-        setPlan(translatedResponse.data.data);
+        try {
+          const translatedResponse = await api.get(`/iep-plans/${id}`, { params: { lang: language } });
+          setPlan(mergeLocalizedPlan(translatedResponse.data.data, nextCanonicalPlan, language));
+        } catch {
+          setPlan(nextCanonicalPlan);
+        }
       } else {
-        const response = await api.get(`/iep-plans/${id}`);
-        setCanonicalPlan(response.data.data);
-        setPlan(response.data.data);
+        setPlan(nextCanonicalPlan);
       }
       setError("");
     } catch (err) {
@@ -82,20 +62,6 @@ export default function IEPPlanDetailPage() {
   useEffect(() => {
     loadPlan();
   }, [loadPlan]);
-
-  async function handleActivate() {
-    setWorking(true);
-    setError("");
-    try {
-      const response = await api.put(`/iep-plans/${id}`, { planStatus: "ACTIVE" });
-      setCanonicalPlan(response.data.data);
-      setPlan(response.data.data);
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorking(false);
-    }
-  }
 
   async function handleDelete() {
     if (!window.confirm("Delete this IEP plan and its linked assigned activities?")) return;
@@ -111,7 +77,7 @@ export default function IEPPlanDetailPage() {
   }
 
   if (loading) {
-    return <Notice>Loading plan...</Notice>;
+    return <Notice>{commonCopy.loadingPlan}</Notice>;
   }
 
   if (error && !plan && !canonicalPlan) {
@@ -122,37 +88,36 @@ export default function IEPPlanDetailPage() {
   const canonicalDetailPlan = canonicalPlan || plan;
   const isClosed = canonicalDetailPlan?.planStatus === "CLOSED";
   const hasCanonicalPlanShape = Boolean(
-    detailPlan?.planTitle && detailPlan?.academicYear && Array.isArray(detailPlan?.goals)
+    canonicalDetailPlan?.planTitle &&
+      canonicalDetailPlan?.academicYear &&
+      Array.isArray(canonicalDetailPlan?.goals)
   );
+
+  const getPlanStatusTone = (status) =>
+    status === "ACTIVE" ? "green" : status === "CLOSED" ? "slate" : "orange";
+
+  const getGoalStatusTone = (status) =>
+    status === "Achieved" ? "green" : status === "In Progress" ? "orange" : "slate";
 
   return (
     <div className="space-y-6">
       <PageIntro
-        eyebrow={isParent ? "Parent" : isAdmin ? "Admin" : "Teacher"}
-        title={canonicalDetailPlan?.planTitle || detailPlan?.planTitle || "IEP plan"}
-        subtitle={
+        eyebrow={
           isParent
-            ? "Review your child's IEP content, priorities, and goals."
-            : "Review the saved IEP structure, goals, and teacher-managed plan actions."
+            ? commonCopy.parentEyebrow
+            : isAdmin
+              ? commonCopy.adminEyebrow
+              : commonCopy.teacherEyebrow
         }
+        title={detailPlan.planTitle || "IEP plan"}
+        subtitle={isParent ? detailCopy.parentSubtitle : detailCopy.teacherSubtitle}
         actions={
           <>
             <Link to="/iep-plans">
-              <Button variant="secondary">Back to plans</Button>
+              <Button variant="secondary">{commonCopy.backToPlans}</Button>
             </Link>
-            <Link to={`/iep-plans/${id}/progress`}>
-              <Button variant="secondary">View progress</Button>
-            </Link>
-            {isTeacher && canonicalDetailPlan?.planStatus === "DRAFT" ? (
-              <Button variant="accent" onClick={handleActivate} disabled={working}>
-                {working ? "Activating draft..." : "Activate draft"}
-              </Button>
-            ) : null}
             {isTeacher ? (
               <>
-                <Link to={`/assignments?iepId=${id}&studentId=${canonicalDetailPlan?.studentId || ""}`}>
-                  <Button variant="accent">Assign activity</Button>
-                </Link>
                 <Link to={`/iep-plans/${id}/edit`}>
                   <Button disabled={isClosed || working}>Edit plan</Button>
                 </Link>
@@ -164,9 +129,11 @@ export default function IEPPlanDetailPage() {
             {isParent ? (
               <div className="min-w-[170px]">
                 <Select value={language} onChange={(event) => setLanguage(event.target.value)}>
-                  <option value="en">English</option>
-                  <option value="si">Sinhala</option>
-                  <option value="ta">Tamil</option>
+                  {commonCopy.languageOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
                 </Select>
               </div>
             ) : null}
@@ -175,7 +142,7 @@ export default function IEPPlanDetailPage() {
       />
 
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {isTeacher && isClosed ? <Notice>This plan is CLOSED. Your backend does not allow further updates.</Notice> : null}
+      {isTeacher && isClosed ? <Notice>{detailCopy.closedPlanNotice}</Notice> : null}
 
       {hasCanonicalPlanShape ? (
         <>
@@ -188,25 +155,17 @@ export default function IEPPlanDetailPage() {
                   {formatDate(detailPlan.startDate)} to {formatDate(detailPlan.endDate)}
                 </p>
               </div>
-              <Badge
-                tone={
-                  detailPlan.planStatus === "ACTIVE"
-                    ? "green"
-                    : detailPlan.planStatus === "CLOSED"
-                      ? "slate"
-                      : "orange"
-                }
-              >
+              <Badge tone={getPlanStatusTone(canonicalDetailPlan?.planStatus)}>
                 {detailPlan.planStatus}
               </Badge>
             </div>
           </Card>
 
           <Card>
-            <h2 className="section-title text-2xl font-bold">Strengths and challenges</h2>
+            <h2 className="section-title text-2xl font-bold">{detailCopy.strengthsAndChallenges}</h2>
             <div className="mt-5 grid gap-4 md:grid-cols-2">
               <div className="rounded-[24px] bg-white/70 p-5">
-                <p className="text-sm font-semibold text-slate-700">Strengths</p>
+                <p className="text-sm font-semibold text-slate-700">{detailCopy.strengths}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(detailPlan.strengths || []).length > 0 ? (
                     detailPlan.strengths.map((item, index) => (
@@ -215,12 +174,12 @@ export default function IEPPlanDetailPage() {
                       </Badge>
                     ))
                   ) : (
-                    <p className="text-sm text-slate-500">No strengths recorded.</p>
+                    <p className="text-sm text-slate-500">{detailCopy.noStrengths}</p>
                   )}
                 </div>
               </div>
               <div className="rounded-[24px] bg-white/70 p-5">
-                <p className="text-sm font-semibold text-slate-700">Challenges</p>
+                <p className="text-sm font-semibold text-slate-700">{detailCopy.challenges}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {(detailPlan.challenges || []).length > 0 ? (
                     detailPlan.challenges.map((item, index) => (
@@ -229,7 +188,7 @@ export default function IEPPlanDetailPage() {
                       </Badge>
                     ))
                   ) : (
-                    <p className="text-sm text-slate-500">No challenges recorded.</p>
+                    <p className="text-sm text-slate-500">{detailCopy.noChallenges}</p>
                   )}
                 </div>
               </div>
@@ -237,7 +196,7 @@ export default function IEPPlanDetailPage() {
           </Card>
 
           <Card>
-            <h2 className="section-title text-2xl font-bold">Priority areas</h2>
+            <h2 className="section-title text-2xl font-bold">{detailCopy.priorityAreas}</h2>
             <div className="mt-5 space-y-3">
               {(detailPlan.priorityAreas || []).length > 0 ? (
                 detailPlan.priorityAreas.map((item, index) => (
@@ -247,71 +206,57 @@ export default function IEPPlanDetailPage() {
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-slate-500">No priority areas recorded.</p>
+                <p className="text-sm text-slate-500">{detailCopy.noPriorityAreas}</p>
               )}
             </div>
           </Card>
 
           <Card>
-            <h2 className="section-title text-2xl font-bold">Goals</h2>
+            <h2 className="section-title text-2xl font-bold">{detailCopy.goals}</h2>
             <div className="mt-5 space-y-4">
               {(detailPlan.goals || []).length > 0 ? (
                 detailPlan.goals.map((goal, index) => (
-                  <div key={goal._id || index} className="rounded-[24px] bg-white/70 p-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <p className="text-lg font-bold">{goal.goalTitle}</p>
+                  <div
+                    key={goal._id || index}
+                    className="rounded-[28px] border border-white/70 bg-white/75 p-5 shadow-[0_14px_30px_rgba(148,163,184,0.08)]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div className="max-w-3xl">
+                        <p className="break-words text-xl font-bold text-slate-900">{goal.goalTitle}</p>
                         <p className="text-sm text-slate-600">{goal.goalCategory}</p>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Badge tone="blue">{goal.measurementUnit}</Badge>
-                        <Badge
-                          tone={
-                            goal.goalStatus === "Achieved"
-                              ? "green"
-                              : goal.goalStatus === "In Progress"
-                                ? "orange"
-                                : "slate"
-                          }
-                        >
+                        <Badge tone={getGoalStatusTone(canonicalDetailPlan?.goals?.[index]?.goalStatus)}>
                           {goal.goalStatus}
                         </Badge>
                       </div>
                     </div>
-                    <p className="mt-3 text-sm text-slate-600">
-                      {goal.goalDescription || "No goal description provided."}
+
+                    <p className="mt-4 rounded-[20px] bg-white/65 px-4 py-3 text-sm leading-6 text-slate-600">
+                      {goal.goalDescription || detailCopy.noGoalDescription}
                     </p>
-                    <div className="mt-4 grid gap-3 text-sm text-slate-600 md:grid-cols-2">
-                      <p>Baseline: {goal.baselineValue}</p>
-                      <p>Target: {goal.targetValue}</p>
-                      <p>Current: {goal.currentValue}</p>
-                      <p>Progress: {goal.progressPercent}%</p>
-                      <p>Method: {goal.measurementMethod}</p>
-                      <p>Review date: {formatDate(goal.reviewDate)}</p>
+
+                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      <GoalMetaItem label={detailCopy.baseline} value={goal.baselineValue} />
+                      <GoalMetaItem label={detailCopy.target} value={goal.targetValue} />
+                      <GoalMetaItem label={detailCopy.current} value={goal.currentValue} />
+                      <GoalMetaItem label={detailCopy.progress} value={`${goal.progressPercent ?? 0}%`} />
+                      <GoalMetaItem label={detailCopy.method} value={goal.measurementMethod} />
+                      <GoalMetaItem label={detailCopy.reviewDate} value={formatDate(goal.reviewDate)} />
                     </div>
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-slate-500">No goals recorded.</p>
+                <p className="text-sm text-slate-500">{detailCopy.noGoals}</p>
               )}
             </div>
           </Card>
         </>
       ) : (
-        <Card>
-          <h2 className="section-title text-2xl font-bold">Translated plan view</h2>
-          <p className="mt-2 text-sm text-slate-600">
-            This localized view comes from the translated parent-safe response returned by the backend.
-          </p>
-          <div className="mt-5 space-y-4">
-            {Object.entries(detailPlan || {}).map(([key, value]) => (
-              <div key={key} className="rounded-[24px] bg-white/70 p-5">
-                <p className="text-sm font-semibold text-slate-700">{key}</p>
-                <div className="mt-3">{renderTranslatedValue(value)}</div>
-              </div>
-            ))}
-          </div>
-        </Card>
+        <EmptyState
+          title="Plan unavailable"
+          text={error || "The plan response is missing the expected IEP structure."}
+        />
       )}
     </div>
   );

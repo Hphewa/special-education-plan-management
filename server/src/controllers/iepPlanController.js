@@ -322,7 +322,7 @@ export const getIEPPlanById = async (req, res, next) => {
   }
 
   //  NEW: translate based on requested language
-  const lang = (req.query.lang || "en").toLowerCase(); // si / ta / en
+  const lang = (req.lang || "en").toLowerCase();
   const translatedPlan = await translateIEPPlanForParent(plan, lang);
 
   return successResponse(res, 200, "IEP Plan fetched", translatedPlan);

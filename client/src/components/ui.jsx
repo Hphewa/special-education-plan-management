@@ -1,7 +1,11 @@
 import { cls } from "../lib/utils.js";
 
-export function Card({ className, children }) {
-  return <div className={cls("soft-card rounded-[30px] p-5 md:p-6", className)}>{children}</div>;
+export function Card({ className, children, style }) {
+  return (
+    <div className={cls("soft-card rounded-[30px] p-5 md:p-6", className)} style={style}>
+      {children}
+    </div>
+  );
 }
 
 export function SectionHeader({ eyebrow, title, subtitle, actions, className }) {
