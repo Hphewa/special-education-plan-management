@@ -4,7 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+     "test": "cross-env NODE_ENV=test jest --runInBand",
+  "test:unit": "cross-env NODE_ENV=test jest tests/unit --runInBand",
+  "test:integration": "cross-env NODE_ENV=test jest tests/integration --runInBand",
+  "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand",
+  "test:performance": "artillery run tests/performance/artillery.yml",
     "dev": "nodemon src/index.js",
     "start": "node src/index.js"
   },
@@ -33,9 +37,16 @@
     "pdfkit": "^0.17.2",
     "streamifier": "^0.1.1",
     "stripe": "^20.3.1",
-    "twilio": "^5.12.2"
+    "twilio": "^5.12.2",
+    "jest": {
+  "testEnvironment": "node"
+}
   },
   "devDependencies": {
-    "nodemon": "^3.1.11"
+    "artillery": "^2.0.30",
+    "jest": "^30.3.0",
+    "mongodb-memory-server": "^11.0.1",
+    "nodemon": "^3.1.11",
+    "supertest": "^7.2.2"
   }
 }
