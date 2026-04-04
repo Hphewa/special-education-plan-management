@@ -5,7 +5,9 @@ config:
       arrivalRate: 5
 
 scenarios:
-  - name: "Get activities"
+  - name: "Get meetings"
     flow:
       - get:
-          url: "/api/activities"
+          url: "/api/meetings"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.MEETING_TEST_TOKEN }}"
