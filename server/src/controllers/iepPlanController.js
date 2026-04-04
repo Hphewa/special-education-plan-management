@@ -20,7 +20,7 @@ import { translateIEPPlanForParent } from "../utils/iepPlanTranslation.js";
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
-const isValidAcademicYear = (year) => {
+export const isValidAcademicYear = (year) => {
   if (typeof year !== "string") return false;
   const re = /^\d{4}\/\d{4}$/;
   if (!re.test(year)) return false;
@@ -28,14 +28,14 @@ const isValidAcademicYear = (year) => {
   return y2 === y1 + 1;
 };
 
-const startOfDay = (value) => {
+export const startOfDay = (value) => {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
   date.setHours(0, 0, 0, 0);
   return date;
 };
 
-const validatePlanDates = (startDate, endDate, options = {}) => {
+export const validatePlanDates = (startDate, endDate, options = {}) => {
   const { enforceStartNotPast = false } = options;
   const s = startOfDay(startDate);
   const e = startOfDay(endDate);
@@ -51,12 +51,12 @@ const validatePlanDates = (startDate, endDate, options = {}) => {
   return null;
 };
 
-const isValidStatusTransition = (current, next) => {
+export const isValidStatusTransition = (current, next) => {
   const order = ["DRAFT", "ACTIVE", "CLOSED"];
   return order.indexOf(next) >= order.indexOf(current);
 };
 
-const validateGoals = (goals = [], startDate = null, endDate = null) => {
+export const validateGoals = (goals = [], startDate = null, endDate = null) => {
   const planStart = startDate ? startOfDay(startDate) : null;
   const planEnd = endDate ? startOfDay(endDate) : null;
 
@@ -83,7 +83,7 @@ const validateGoals = (goals = [], startDate = null, endDate = null) => {
   return null;
 };
 
-const validateActivePlanRules = ({ planStatus, goals = [], startDate }) => {
+export const validateActivePlanRules = ({ planStatus, goals = [], startDate }) => {
   if (planStatus !== "ACTIVE") return null;
 
   if (!Array.isArray(goals) || goals.length === 0) {
@@ -151,7 +151,7 @@ export const getReviewOptions = async (req, res, next) => {
 //  CREATE PLAN
 // POST /api/iep-plans
 
-const applyGoalAutoFields = (goals = []) => {
+export const applyGoalAutoFields = (goals = []) => {
   return goals.map((g) => {
     const currentValue = g.currentValue ?? g.baselineValue;
     const progressPercent = calcProgressPercent(g.baselineValue, g.targetValue, currentValue);
@@ -171,7 +171,7 @@ const protectedGoalFieldsAfterProgress = [
   "measurementMethod",
 ];
 
-const buildUpdatedGoalsOptionB = (existingGoals = [], incomingGoals = []) => {
+export const buildUpdatedGoalsOptionB = (existingGoals = [], incomingGoals = []) => {
   const incomingIds = new Set(
     incomingGoals.filter((goal) => goal?._id).map((goal) => String(goal._id))
   );
