@@ -1,0 +1,15 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 5
+  defaults:
+    headers:
+      Authorization: "Bearer REPLACE_WITH_VALID_TEST_TOKEN"
+      Content-Type: "application/json"
+
+scenarios:
+  - name: "List activities"
+    flow:
+      - get:
+          url: "/api/activities"
