@@ -14,9 +14,9 @@ export default function StudentTable({
   onDelete,
 }) {
   return (
-    <div className="hidden overflow-hidden rounded-[24px] border border-[color:var(--line)] md:block">
+    <div className="hidden overflow-hidden rounded-[24px] border border-[color:var(--line)] bg-white md:block">
       <table className="min-w-full divide-y divide-[color:var(--line)]">
-        <thead className="bg-white/88">
+        <thead className="bg-white">
           <tr className="text-left text-xs font-bold uppercase tracking-[0.18em] text-slate-500">
             <th className="px-4 py-4">Code</th>
             <th className="px-4 py-4">Student</th>
@@ -28,7 +28,7 @@ export default function StudentTable({
             <th className="px-4 py-4">Actions</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-[color:var(--line)] bg-white/72">
+        <tbody className="divide-y divide-[color:var(--line)] bg-white">
           {items.map((student) => (
             <tr key={student._id} className="align-top">
               <td className="px-4 py-4 text-sm font-semibold text-slate-700">{student.studentCode}</td>

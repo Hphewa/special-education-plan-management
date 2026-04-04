@@ -18,18 +18,18 @@ export const uploadSlip = async (req, res, next) => {
     const student = await Student.findById(req.params.id);
     if (!student) {
       res.status(404);
-      throw new Error("Student not found");
+      throw new Error("We couldn't find that student.");
     }
 
     // only linked parent can upload
     if (String(student.parentInfo.parentUser) !== String(req.user._id)) {
       res.status(403);
-      throw new Error("Forbidden");
+      throw new Error("You do not have permission to do that.");
     }
 
     if (!req.file) {
       res.status(400);
-      throw new Error("No slip file uploaded");
+      throw new Error("Please upload a payment slip.");
     }
 
     student.paymentMethod = "SLIP";
@@ -59,13 +59,13 @@ export const approveSlip = async (req, res, next) => {
     const student = await Student.findById(req.params.id);
     if (!student) {
       res.status(404);
-      throw new Error("Student not found");
+      throw new Error("We couldn't find that student.");
     }
 
     // must be pending approval
     if (student.paymentStatus !== "PENDING_APPROVAL") {
       res.status(400);
-      throw new Error("Payment is not pending approval");
+      throw new Error("This payment is not waiting for approval.");
     }
 
     student.paymentStatus = "APPROVED";
@@ -87,13 +87,13 @@ export const rejectSlip = async (req, res, next) => {
     const student = await Student.findById(req.params.id);
     if (!student) {
       res.status(404);
-      throw new Error("Student not found");
+      throw new Error("We couldn't find that student.");
     }
 
     // must be pending approval
     if (student.paymentStatus !== "PENDING_APPROVAL") {
       res.status(400);
-      throw new Error("Payment is not pending approval");
+      throw new Error("This payment is not waiting for approval.");
     }
 
     student.paymentStatus = "REJECTED";
@@ -116,7 +116,7 @@ export const createCheckoutSession = async (req, res, next) => {
     // Guard: Stripe not configured
     if (!stripe) {
       res.status(500);
-      throw new Error("Stripe is not configured (missing STRIPE_SECRET_KEY)");
+      throw new Error("Online payment is currently unavailable. Please try again later.");
     }
 
     const { studentId } = req.body;
@@ -124,13 +124,13 @@ export const createCheckoutSession = async (req, res, next) => {
     const student = await Student.findById(studentId);
     if (!student) {
       res.status(404);
-      throw new Error("Student not found");
+      throw new Error("We couldn't find that student.");
     }
 
     // only linked parent can pay
     if (String(student.parentInfo.parentUser) !== String(req.user._id)) {
       res.status(403);
-      throw new Error("Forbidden");
+      throw new Error("You do not have permission to do that.");
     }
 
     const amount = student.termFeeAmount > 0 ? student.termFeeAmount : 1000; // fallback
@@ -175,7 +175,7 @@ export const createCheckoutSession = async (req, res, next) => {
 export const stripeWebhook = async (req, res) => {
   // If stripe is not configured, don't crash server
   if (!stripe) {
-    return res.status(500).json({ message: "Stripe not configured" });
+    return res.status(500).json({ message: "Online payment is currently unavailable. Please try again later." });
   }
 
   const sig = req.headers["stripe-signature"];

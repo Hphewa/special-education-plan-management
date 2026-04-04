@@ -23,7 +23,7 @@ export function parseTags(input) {
     .filter(Boolean);
 }
 
-export function safeMessage(error, fallback = "Something went wrong.") {
+export function safeMessage(error, fallback = "Something went wrong. Please try again.") {
   return (
     error?.response?.data?.message ||
     error?.response?.data?.error ||

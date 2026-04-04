@@ -34,7 +34,12 @@ export default function LoginPage() {
     try {
       await login(form.email.trim(), form.password);
     } catch (err) {
-      setError(safeMessage(err, "Login failed."));
+      const message = safeMessage(err, "Unable to sign in. Please try again.");
+      setError(
+        message.toLowerCase().includes("invalid credentials")
+          ? "Invalid email address or password. Please try again."
+          : message
+      );
     } finally {
       setLoading(false);
     }
@@ -87,11 +92,10 @@ export default function LoginPage() {
 
           {error ? <Notice tone="error">{error}</Notice> : null}
 
-          <div className="flex items-center justify-between gap-3 text-sm">
+          <div className="text-sm">
             <Link to="/forgot-password" className="font-medium text-[color:var(--brand-deep)] transition hover:text-[color:var(--brand)]">
               Forgot password?
             </Link>
-            <span className="text-slate-500">Need help? Ask your school admin.</span>
           </div>
 
           <Button type="submit" className="w-full" disabled={loading}>

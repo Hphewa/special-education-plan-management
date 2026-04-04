@@ -16,7 +16,7 @@ export default function NotifyParentModal({
 
   async function handleSubmit() {
     if (!message.trim()) {
-      setFieldError("Message is required.");
+      setFieldError("Please enter a message.");
       return;
     }
     setFieldError("");
