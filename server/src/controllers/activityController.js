@@ -186,6 +186,33 @@ const inferCloudinaryResourceType = (mimetype = "") => {
   return "raw"; // pdf, zip, etc.
 };
 
+const mimeToQuizMediaKind = (mimetype = "") => {
+  const m = String(mimetype).toLowerCase();
+  if (m.startsWith("image/")) return "IMAGE";
+  if (m.startsWith("audio/")) return "AUDIO";
+  if (m.startsWith("video/")) return "VIDEO";
+  return "FILE";
+};
+
+const collectQuizMediaEntries = (quiz) => {
+  const entries = [];
+  const questions = quiz?.questions || [];
+
+  questions.forEach((question) => {
+    (question.media || []).forEach((media) => {
+      if (media?.filePublicId) entries.push({ publicId: media.filePublicId, fileType: media.fileType });
+    });
+
+    (question.options || []).forEach((option) => {
+      (option.media || []).forEach((media) => {
+        if (media?.filePublicId) entries.push({ publicId: media.filePublicId, fileType: media.fileType });
+      });
+    });
+  });
+
+  return entries;
+};
+
 const safeDestroyCloudinary = async (publicId, mimetype) => {
   if (!publicId) return;
   try {
@@ -270,7 +297,11 @@ export const getActivities = async (req, res, next) => {
     const skip = (pg - 1) * lim;
 
     const [items, total] = await Promise.all([
-      Activity.find(filter).sort({ createdAt: -1 }).skip(skip).limit(lim),
+      Activity.find(filter)
+        .populate("createdByTeacherId", "fullName")
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(lim),
       Activity.countDocuments(filter),
     ]);
 
@@ -360,8 +391,17 @@ export const updateActivity = async (req, res, next) => {
       });
     }
 
+    const previousQuizMedia = collectQuizMediaEntries(activity.quiz);
+
     Object.assign(activity, nextDoc);
     await activity.save();
+
+    const nextQuizMediaIds = new Set(collectQuizMediaEntries(activity.quiz).map((item) => item.publicId));
+    for (const media of previousQuizMedia) {
+      if (media.publicId && !nextQuizMediaIds.has(media.publicId)) {
+        await safeDestroyCloudinary(media.publicId, media.fileType);
+      }
+    }
 
     return successResponse(res, 200, "Activity updated", activity);
   } catch (err) {
@@ -551,6 +591,113 @@ export const replaceActivityResourceFile = async (req, res, next) => {
   }
 };
 
+export const uploadActivityQuizMedia = async (req, res, next) => {
+  try {
+    const activity = await Activity.findById(req.params.id);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own activities" });
+    }
+
+    if (activity.type !== "QUIZ") {
+      return res.status(400).json({ message: "Quiz media can only be uploaded for quiz activities" });
+    }
+
+    if (!req.file) return res.status(400).json({ message: "File is required" });
+
+    const questionIndex = Number(req.body.questionIndex);
+    const optionIndex =
+      req.body.optionIndex === undefined || req.body.optionIndex === "" ? null : Number(req.body.optionIndex);
+
+    if (!Number.isInteger(questionIndex) || questionIndex < 0) {
+      return res.status(400).json({ message: "Valid questionIndex is required" });
+    }
+
+    const question = activity.quiz?.questions?.[questionIndex];
+    if (!question) return res.status(404).json({ message: "Quiz question not found" });
+
+    if (!Array.isArray(question.media)) question.media = [];
+    let targetMedia = question.media;
+    if (optionIndex !== null) {
+      if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
+        return res.status(400).json({ message: "Valid optionIndex is required" });
+      }
+      const option = question.options?.[optionIndex];
+      if (!option) return res.status(404).json({ message: "Quiz option not found" });
+      if (!Array.isArray(option.media)) option.media = [];
+      targetMedia = option.media;
+    }
+
+    const result = await uploadBufferToCloudinary(req.file.buffer, "special-education/quiz-media", "auto");
+
+    targetMedia.push({
+      kind: mimeToQuizMediaKind(req.file.mimetype),
+      url: result.secure_url,
+      thumbnail: "",
+      filePublicId: result.public_id,
+      fileType: req.file.mimetype || "",
+    });
+
+    await activity.save();
+    return successResponse(res, 200, "Quiz media uploaded", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteActivityQuizMedia = async (req, res, next) => {
+  try {
+    const activity = await Activity.findById(req.params.id);
+    if (!activity || !activity.isActive) return res.status(404).json({ message: "Activity not found" });
+
+    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own activities" });
+    }
+
+    const questionIndex = Number(req.query.questionIndex);
+    const optionIndex =
+      req.query.optionIndex === undefined || req.query.optionIndex === "" ? null : Number(req.query.optionIndex);
+    const mediaIndex = Number(req.query.mediaIndex);
+
+    if (!Number.isInteger(questionIndex) || questionIndex < 0) {
+      return res.status(400).json({ message: "Valid questionIndex is required" });
+    }
+    if (!Number.isInteger(mediaIndex) || mediaIndex < 0) {
+      return res.status(400).json({ message: "Valid mediaIndex is required" });
+    }
+
+    const question = activity.quiz?.questions?.[questionIndex];
+    if (!question) return res.status(404).json({ message: "Quiz question not found" });
+
+    if (!Array.isArray(question.media)) question.media = [];
+    let targetMedia = question.media;
+    if (optionIndex !== null) {
+      if (!Number.isInteger(optionIndex) || optionIndex < 0 || optionIndex > 3) {
+        return res.status(400).json({ message: "Valid optionIndex is required" });
+      }
+      const option = question.options?.[optionIndex];
+      if (!option) return res.status(404).json({ message: "Quiz option not found" });
+      if (!Array.isArray(option.media)) option.media = [];
+      targetMedia = option.media;
+    }
+
+    const media = targetMedia?.[mediaIndex];
+    if (!media) return res.status(404).json({ message: "Quiz media not found" });
+
+    if (media.filePublicId) {
+      await safeDestroyCloudinary(media.filePublicId, media.fileType);
+    }
+
+    targetMedia.splice(mediaIndex, 1);
+    await activity.save();
+
+    return successResponse(res, 200, "Quiz media deleted", activity);
+  } catch (err) {
+    next(err);
+  }
+};
+
 
 // DELETE /api/activities/:id/permanent
 export const deleteActivityPermanently = async (req, res, next) => {
@@ -570,6 +717,12 @@ export const deleteActivityPermanently = async (req, res, next) => {
     for (const r of resources) {
       if (r.kind === "FILE" && r.filePublicId) {
         await safeDestroyCloudinary(r.filePublicId, r.fileType);
+      }
+    }
+
+    for (const media of collectQuizMediaEntries(activity.quiz)) {
+      if (media.publicId) {
+        await safeDestroyCloudinary(media.publicId, media.fileType);
       }
     }
 

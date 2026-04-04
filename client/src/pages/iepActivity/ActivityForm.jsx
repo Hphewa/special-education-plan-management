@@ -36,8 +36,23 @@ function Toggle({ checked, onChange, label, hint }) {
 }
 
 export default function ActivityForm({
+  activity = null,
   form,
   setForm,
+  quizMediaWorking = "",
+  onUploadQuizQuestionMedia = null,
+  onUploadQuizOptionMedia = null,
+  onDeleteQuizMedia = null,
+  quizQuestionFiles = {},
+  setQuizQuestionFiles = () => {},
+  quizOptionFiles = {},
+  setQuizOptionFiles = () => {},
+  pendingResourceFiles = [],
+  setPendingResourceFiles = () => {},
+  pendingQuizQuestionFiles = {},
+  setPendingQuizQuestionFiles = () => {},
+  pendingQuizOptionFiles = {},
+  setPendingQuizOptionFiles = () => {},
   onSubmit,
   submitting,
   submitLabel,
@@ -46,6 +61,81 @@ export default function ActivityForm({
   mode = "create",
 }) {
   const isQuiz = form.type === "QUIZ";
+  const isCreateMode = mode === "create";
+  const isEditMode = mode === "edit";
+
+  function getQuizMediaDisplayKind(media) {
+    const explicitKind = String(media?.kind || "").toUpperCase();
+    if (["IMAGE", "AUDIO", "VIDEO"].includes(explicitKind)) return explicitKind;
+
+    const fileType = String(media?.fileType || "").toLowerCase();
+    if (fileType.startsWith("image/")) return "IMAGE";
+    if (fileType.startsWith("audio/")) return "AUDIO";
+    if (fileType.startsWith("video/")) return "VIDEO";
+
+    const url = String(media?.url || "").toLowerCase();
+    if (/\.(png|jpe?g|gif|webp|bmp|svg)(\?|$)/.test(url)) return "IMAGE";
+    if (/\.(mp3|wav|ogg|m4a)(\?|$)/.test(url)) return "AUDIO";
+    if (/\.(mp4|webm|mov|m4v)(\?|$)/.test(url)) return "VIDEO";
+
+    return explicitKind || "FILE";
+  }
+
+  function QuizMediaPreview({ media }) {
+    if (!media?.url) return null;
+    const displayKind = getQuizMediaDisplayKind(media);
+
+    if (displayKind === "IMAGE") {
+      return (
+        <div className="overflow-hidden rounded-2xl border border-[color:var(--line)] bg-white/80">
+          <img src={media.url} alt="" className="h-32 w-full object-cover" />
+        </div>
+      );
+    }
+
+    if (displayKind === "AUDIO") {
+      return (
+        <div className="rounded-2xl border border-[color:var(--line)] bg-white/80 p-3">
+          <audio controls src={media.url} className="w-full" />
+        </div>
+      );
+    }
+
+    if (displayKind === "VIDEO") {
+      return (
+        <div className="rounded-2xl border border-[color:var(--line)] bg-white/80 p-3">
+          <video controls src={media.url} className="max-h-40 w-full rounded-xl" />
+        </div>
+      );
+    }
+
+    return (
+      <div className="rounded-2xl border border-[color:var(--line)] bg-white/80 p-3">
+        <a
+          href={media.url}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm font-semibold text-[color:var(--brand)]"
+        >
+          Open {titleize(displayKind)}
+        </a>
+      </div>
+    );
+  }
+
+  function setEditQuestionFile(questionIndex, file) {
+    setQuizQuestionFiles((current) => ({
+      ...current,
+      [questionIndex]: file,
+    }));
+  }
+
+  function setEditOptionFile(questionIndex, optionIndex, file) {
+    setQuizOptionFiles((current) => ({
+      ...current,
+      [`${questionIndex}-${optionIndex}`]: file,
+    }));
+  }
 
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -183,6 +273,54 @@ export default function ActivityForm({
             : current.quiz.questions.filter((_, questionIndex) => questionIndex !== index),
       },
     }));
+  }
+
+  function appendPendingResourceFiles(files) {
+    setPendingResourceFiles((current) => [...current, ...Array.from(files || [])]);
+  }
+
+  function removePendingResourceFile(index) {
+    setPendingResourceFiles((current) => current.filter((_, fileIndex) => fileIndex !== index));
+  }
+
+  function appendPendingQuestionMedia(questionIndex, files) {
+    if (!files?.length) return;
+    setPendingQuizQuestionFiles((current) => ({
+      ...current,
+      [questionIndex]: [...(current[questionIndex] || []), ...Array.from(files)],
+    }));
+  }
+
+  function removePendingQuestionMedia(questionIndex, fileIndex) {
+    setPendingQuizQuestionFiles((current) => {
+      const nextFiles = (current[questionIndex] || []).filter((_, index) => index !== fileIndex);
+      if (nextFiles.length === 0) {
+        const { [questionIndex]: _, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [questionIndex]: nextFiles };
+    });
+  }
+
+  function appendPendingOptionMedia(questionIndex, optionIndex, files) {
+    if (!files?.length) return;
+    const key = `${questionIndex}-${optionIndex}`;
+    setPendingQuizOptionFiles((current) => ({
+      ...current,
+      [key]: [...(current[key] || []), ...Array.from(files)],
+    }));
+  }
+
+  function removePendingOptionMedia(questionIndex, optionIndex, fileIndex) {
+    const key = `${questionIndex}-${optionIndex}`;
+    setPendingQuizOptionFiles((current) => {
+      const nextFiles = (current[key] || []).filter((_, index) => index !== fileIndex);
+      if (nextFiles.length === 0) {
+        const { [key]: _, ...rest } = current;
+        return rest;
+      }
+      return { ...current, [key]: nextFiles };
+    });
   }
 
   return (
@@ -379,6 +517,43 @@ export default function ActivityForm({
             ))
           )}
         </div>
+
+        {isCreateMode ? (
+          <div className="mt-5 rounded-[24px] border border-[color:var(--line)] bg-white/65 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h4 className="text-lg font-bold text-slate-900">File resources</h4>
+                <p className="mt-1 text-sm text-slate-600">
+                  Choose files now. They will upload automatically after the activity is created.
+                </p>
+              </div>
+              <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[color:var(--line-strong)] bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_8px_20px_rgba(102,95,76,0.08)]">
+                Select files
+                <input
+                  type="file"
+                  multiple
+                  onChange={(event) => appendPendingResourceFiles(event.target.files)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+
+            {pendingResourceFiles.length > 0 ? (
+              <div className="mt-4 space-y-3">
+                {pendingResourceFiles.map((file, index) => (
+                  <div key={`${file.name}-${index}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3">
+                    <p className="text-sm text-slate-700">{file.name}</p>
+                    <Button variant="ghost" onClick={() => removePendingResourceFile(index)}>
+                      Remove
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-4 text-sm text-slate-500">No file resources selected yet.</p>
+            )}
+          </div>
+        ) : null}
       </Card>
 
       {isQuiz ? (
@@ -422,6 +597,90 @@ export default function ActivityForm({
                     />
                   </Field>
 
+                  {isEditMode ? (
+                    <div className="rounded-2xl border border-[color:var(--line)] bg-white/55 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">Question media</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Upload or remove question media right here in the quiz builder.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            type="file"
+                            accept=".jpg,.jpeg,.png,.avif,.pdf,.mp3,.mp4,.zip,image/jpeg,image/png,image/avif,audio/mpeg,video/mp4,application/pdf,application/zip"
+                            onChange={(event) => setEditQuestionFile(index, event.target.files?.[0] || null)}
+                            className="block text-sm text-slate-600"
+                          />
+                          <Button
+                            variant="secondary"
+                            onClick={() => onUploadQuizQuestionMedia?.(index)}
+                            disabled={!onUploadQuizQuestionMedia || quizMediaWorking === `quiz-question-${index}`}
+                          >
+                            {quizMediaWorking === `quiz-question-${index}` ? "Uploading..." : "Upload media"}
+                          </Button>
+                        </div>
+                      </div>
+                      {(activity?.quiz?.questions?.[index]?.media?.length || 0) > 0 ? (
+                        <div className="mt-4 grid gap-3">
+                          {activity.quiz.questions[index].media.map((media, mediaIndex) => (
+                            <div key={`existing-question-media-${index}-${mediaIndex}`} className="space-y-3">
+                              <QuizMediaPreview media={media} />
+                              <Button
+                                variant="danger"
+                                onClick={() => onDeleteQuizMedia?.(index, mediaIndex)}
+                                disabled={!onDeleteQuizMedia || quizMediaWorking === `delete-quiz-question-${index}-${mediaIndex}`}
+                              >
+                                Delete media
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-4 text-sm text-slate-500">No question media attached yet.</p>
+                      )}
+                    </div>
+                  ) : null}
+
+                  {isCreateMode ? (
+                    <div className="rounded-2xl border border-[color:var(--line)] bg-white/55 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div>
+                          <p className="text-sm font-semibold text-slate-800">Question media</p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Choose image, audio, video, or file for this question. Upload happens after create.
+                          </p>
+                        </div>
+                        <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[color:var(--line-strong)] bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_8px_20px_rgba(102,95,76,0.08)]">
+                          Select files
+                          <input
+                            type="file"
+                            multiple
+                            accept=".jpg,.jpeg,.png,.avif,.pdf,.mp3,.mp4,.zip,image/jpeg,image/png,image/avif,audio/mpeg,video/mp4,application/pdf,application/zip"
+                            onChange={(event) => appendPendingQuestionMedia(index, event.target.files)}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
+
+                      {(pendingQuizQuestionFiles[index] || []).length > 0 ? (
+                        <div className="mt-4 space-y-3">
+                          {(pendingQuizQuestionFiles[index] || []).map((file, fileIndex) => (
+                            <div key={`${file.name}-${fileIndex}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3">
+                              <p className="text-sm text-slate-700">{file.name}</p>
+                              <Button variant="ghost" onClick={() => removePendingQuestionMedia(index, fileIndex)}>
+                                Remove
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-4 text-sm text-slate-500">No question media selected.</p>
+                      )}
+                    </div>
+                  ) : null}
+
                   <div className="grid gap-4 md:grid-cols-2">
                     {question.options.map((option, optionIndex) => (
                       <div key={`option-${optionIndex}`} className="rounded-2xl border border-[color:var(--line)] bg-white/70 p-4">
@@ -431,6 +690,107 @@ export default function ActivityForm({
                             onChange={(event) => updateOption(index, optionIndex, event.target.value)}
                           />
                         </Field>
+                        {isEditMode ? (
+                          <div className="rounded-2xl border border-[color:var(--line)] bg-white/55 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-semibold text-slate-800">
+                                  Option {optionIndex + 1} media
+                                </p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  Upload or remove option media here in the same builder.
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-3">
+                                <input
+                                  type="file"
+                                  accept=".jpg,.jpeg,.png,.avif,.pdf,.mp3,.mp4,.zip,image/jpeg,image/png,image/avif,audio/mpeg,video/mp4,application/pdf,application/zip"
+                                  onChange={(event) => setEditOptionFile(index, optionIndex, event.target.files?.[0] || null)}
+                                  className="block text-sm text-slate-600"
+                                />
+                                <Button
+                                  variant="secondary"
+                                  onClick={() => onUploadQuizOptionMedia?.(index, optionIndex)}
+                                  disabled={
+                                    !onUploadQuizOptionMedia ||
+                                    quizMediaWorking === `quiz-option-${index}-${optionIndex}`
+                                  }
+                                >
+                                  {quizMediaWorking === `quiz-option-${index}-${optionIndex}`
+                                    ? "Uploading..."
+                                    : "Upload media"}
+                                </Button>
+                              </div>
+                            </div>
+                            {(activity?.quiz?.questions?.[index]?.options?.[optionIndex]?.media?.length || 0) > 0 ? (
+                              <div className="mt-4 grid gap-3">
+                                {activity.quiz.questions[index].options[optionIndex].media.map((media, mediaIndex) => (
+                                  <div
+                                    key={`existing-option-media-${index}-${optionIndex}-${mediaIndex}`}
+                                    className="space-y-3"
+                                  >
+                                    <QuizMediaPreview media={media} />
+                                    <Button
+                                      variant="danger"
+                                      onClick={() => onDeleteQuizMedia?.(index, mediaIndex, optionIndex)}
+                                      disabled={
+                                        !onDeleteQuizMedia ||
+                                        quizMediaWorking ===
+                                          `delete-quiz-option-${index}-${optionIndex}-${mediaIndex}`
+                                      }
+                                    >
+                                      Delete media
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-4 text-sm text-slate-500">No option media attached yet.</p>
+                            )}
+                          </div>
+                        ) : null}
+                        {isCreateMode ? (
+                          <div className="mt-4 rounded-2xl border border-[color:var(--line)] bg-white/55 p-4">
+                            <div className="flex flex-wrap items-center justify-between gap-3">
+                              <div>
+                                <p className="text-sm font-semibold text-slate-800">
+                                  Option {optionIndex + 1} media
+                                </p>
+                                <p className="mt-1 text-xs text-slate-500">
+                                  Choose files now. They upload automatically after activity creation.
+                                </p>
+                              </div>
+                              <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-[color:var(--line-strong)] bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_8px_20px_rgba(102,95,76,0.08)]">
+                                Select files
+                                <input
+                                  type="file"
+                                  multiple
+                                  accept=".jpg,.jpeg,.png,.avif,.pdf,.mp3,.mp4,.zip,image/jpeg,image/png,image/avif,audio/mpeg,video/mp4,application/pdf,application/zip"
+                                  onChange={(event) => appendPendingOptionMedia(index, optionIndex, event.target.files)}
+                                  className="hidden"
+                                />
+                              </label>
+                            </div>
+
+                            {(pendingQuizOptionFiles[`${index}-${optionIndex}`] || []).length > 0 ? (
+                              <div className="mt-4 space-y-3">
+                                {(pendingQuizOptionFiles[`${index}-${optionIndex}`] || []).map((file, fileIndex) => (
+                                  <div key={`${file.name}-${fileIndex}`} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3">
+                                    <p className="text-sm text-slate-700">{file.name}</p>
+                                    <Button
+                                      variant="ghost"
+                                      onClick={() => removePendingOptionMedia(index, optionIndex, fileIndex)}
+                                    >
+                                      Remove
+                                    </Button>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="mt-4 text-sm text-slate-500">No option media selected.</p>
+                            )}
+                          </div>
+                        ) : null}
                         <div className="mt-3">
                           <Toggle
                             checked={question.correctIndexes.includes(optionIndex)}
@@ -451,7 +811,13 @@ export default function ActivityForm({
 
       {mode === "create" ? (
         <Notice>
-          File resources can be uploaded right after the activity is created from the detail page.
+          Selected file resources and quiz media will upload automatically after the activity is created.
+        </Notice>
+      ) : null}
+
+      {mode === "edit" && isQuiz ? (
+        <Notice>
+          Quiz media is now managed directly inside this edit-mode quiz builder.
         </Notice>
       ) : null}
 

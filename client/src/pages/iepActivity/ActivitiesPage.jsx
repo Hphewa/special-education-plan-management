@@ -15,10 +15,7 @@ import {
 import { formatDate, safeMessage } from "../../lib/utils.js";
 import {
   ACTIVITY_TYPES,
-  deactivateActivity,
-  deleteActivityPermanent,
   fetchActivities,
-  getActivityTypeTone,
   titleize,
 } from "./activityShared.js";
 
@@ -29,6 +26,20 @@ const defaultFilters = {
   limit: 9,
 };
 
+function getActivityTypeBadgeClass(type) {
+  const styles = {
+    READING: "bg-amber-100 text-amber-800",
+    LISTENING: "bg-sky-100 text-sky-800",
+    DRAWING: "bg-pink-100 text-pink-800",
+    SPEAKING: "bg-violet-100 text-violet-800",
+    QUIZ: "bg-indigo-100 text-indigo-800",
+    PRACTICE: "bg-emerald-100 text-emerald-800",
+    OTHER: "bg-slate-100 text-slate-700",
+  };
+
+  return styles[type] || "bg-slate-100 text-slate-700";
+}
+
 export default function ActivitiesPage() {
   const { user } = useAuth();
   const isTeacher = user?.role === "TEACHER";
@@ -36,9 +47,7 @@ export default function ActivitiesPage() {
   const [filters, setFilters] = useState(defaultFilters);
   const [data, setData] = useState({ items: [], total: 0, page: 1, pages: 1 });
   const [loading, setLoading] = useState(true);
-  const [workingId, setWorkingId] = useState("");
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -72,36 +81,6 @@ export default function ActivitiesPage() {
     };
   }, [data]);
 
-  async function handleDeactivate(id) {
-    if (!window.confirm("Deactivate this activity?")) return;
-    setWorkingId(id);
-    setNotice("");
-    try {
-      await deactivateActivity(id);
-      setNotice("Activity deactivated.");
-      await load();
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorkingId("");
-    }
-  }
-
-  async function handleDelete(id) {
-    if (!window.confirm("Permanently delete this activity and its file resources?")) return;
-    setWorkingId(id);
-    setNotice("");
-    try {
-      await deleteActivityPermanent(id);
-      setNotice("Activity permanently deleted.");
-      await load();
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorkingId("");
-    }
-  }
-
   return (
     <div className="space-y-6">
       <PageIntro
@@ -117,154 +96,131 @@ export default function ActivitiesPage() {
         }
       />
 
-      <div className="grid gap-4 xl:grid-cols-3">
-        <Card className="bg-gradient-to-br from-accent/70 to-white">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Library items</p>
-          <p className="mt-4 text-4xl font-extrabold text-text">{stats.total}</p>
-          <p className="mt-2 text-sm text-slate-600">Reusable activities available in the shared library.</p>
-        </Card>
-        <Card className="bg-gradient-to-br from-secondary/60 to-white">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Quiz activities</p>
-          <p className="mt-4 text-4xl font-extrabold text-text">{stats.quiz}</p>
-          <p className="mt-2 text-sm text-slate-600">Activities that use the quiz submission flow.</p>
-        </Card>
-        <Card className="bg-gradient-to-br from-primary/15 to-white">
-          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Upload required</p>
-          <p className="mt-4 text-4xl font-extrabold text-text">{stats.uploads}</p>
-          <p className="mt-2 text-sm text-slate-600">Activities that expect one or more student submissions.</p>
-        </Card>
-      </div>
-
-      <Card>
-        <div className="grid gap-4 md:grid-cols-[1fr_220px]">
-          <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Search title</p>
-            <Input
-              value={filters.search}
-              onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value, page: 1 }))}
-              placeholder="Search by activity title"
-            />
-          </div>
-          <div>
-            <p className="mb-2 text-sm font-semibold text-slate-800">Type</p>
-            <Select
-              value={filters.type}
-              onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value, page: 1 }))}
-            >
-              <option value="ALL">All activity types</option>
-              {ACTIVITY_TYPES.map((type) => (
-                <option key={type} value={type}>
-                  {titleize(type)}
-                </option>
-              ))}
-            </Select>
-          </div>
+      <Card
+        className="border-[color:var(--line-strong)] bg-[linear-gradient(180deg,rgba(247,244,255,0.97),rgba(255,255,255,0.95))] p-5 md:p-6 lg:p-7"
+        style={{ boxShadow: "0 24px 60px rgba(108, 138, 228, 0.12)" }}
+      >
+        <div className="grid gap-4 xl:grid-cols-3">
+          <Card className="bg-gradient-to-br from-accent/90 to-white">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Library items</p>
+            <p className="mt-4 text-4xl font-extrabold text-text">{stats.total}</p>
+            <p className="mt-2 text-sm text-slate-600">Reusable activities available in the shared library.</p>
+          </Card>
+          <Card className="bg-gradient-to-br from-secondary/88 to-white">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Quiz activities</p>
+            <p className="mt-4 text-4xl font-extrabold text-text">{stats.quiz}</p>
+            <p className="mt-2 text-sm text-slate-600">Activities that use the quiz submission flow.</p>
+          </Card>
+          <Card className="bg-gradient-to-br from-primary/30 to-white">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">Upload required</p>
+            <p className="mt-4 text-4xl font-extrabold text-text">{stats.uploads}</p>
+            <p className="mt-2 text-sm text-slate-600">Activities that expect one or more student submissions.</p>
+          </Card>
         </div>
-      </Card>
 
-      {notice ? <Notice tone="success">{notice}</Notice> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
-
-      {loading ? (
-        <LoadingBlock text="Loading activity library..." />
-      ) : data.items?.length === 0 ? (
-        <EmptyState
-          title="No activities found"
-          text="Create the first reusable activity, or adjust your filters to broaden the list."
-          showIcon={false}
-        />
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-          {data.items.map((activity) => {
-            const isOwner = String(activity.createdByTeacherId) === String(user?._id);
-            const uploadCount = activity.requirements?.filter((requirement) => requirement.needsUpload).length || 0;
-
-            return (
-              <Card key={activity._id} className="flex h-full flex-col">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-lg font-bold text-slate-900">{activity.title}</p>
-                    <p className="mt-2 text-sm text-slate-600">{activity.description}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge tone={getActivityTypeTone(activity.type)}>{titleize(activity.type)}</Badge>
-                    <Badge tone={activity.isActive ? "green" : "slate"}>
-                      {activity.isActive ? "Active" : "Inactive"}
-                    </Badge>
-                  </div>
-                </div>
-
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone="slate">{activity.requirements?.length || 0} requirements</Badge>
-                  <Badge tone="blue">{activity.resources?.length || 0} resources</Badge>
-                  <Badge tone={uploadCount > 0 ? "orange" : "green"}>
-                    {uploadCount > 0 ? `${uploadCount} upload steps` : "No uploads"}
-                  </Badge>
-                </div>
-
-                <p className="mt-4 text-sm text-slate-500">
-                  Created {formatDate(activity.createdAt)}
-                </p>
-
-                <div className="mt-5 flex flex-wrap gap-3">
-                  <Link to={`/activities/${activity._id}`}>
-                    <Button variant="secondary">View</Button>
-                  </Link>
-                  {isTeacher && isOwner ? (
-                    <>
-                      <Link to={`/activities/${activity._id}/edit`}>
-                        <Button>Edit</Button>
-                      </Link>
-                      {activity.isActive ? (
-                        <Button
-                          variant="ghost"
-                          onClick={() => handleDeactivate(activity._id)}
-                          disabled={workingId === activity._id}
-                        >
-                          {workingId === activity._id ? "Working..." : "Deactivate"}
-                        </Button>
-                      ) : null}
-                      <Button
-                        variant="danger"
-                        onClick={() => handleDelete(activity._id)}
-                        disabled={workingId === activity._id}
-                      >
-                        {workingId === activity._id ? "Deleting..." : "Delete"}
-                      </Button>
-                    </>
-                  ) : null}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-
-      {data.pages > 1 ? (
-        <Card>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-slate-600">
-              Page {data.page} of {data.pages}
-            </p>
-            <div className="flex gap-3">
-              <Button
-                variant="secondary"
-                onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
-                disabled={filters.page <= 1}
+        <Card className="mt-6 border-[color:var(--line-strong)] bg-white/97">
+          <div className="grid gap-4 md:grid-cols-[1fr_220px]">
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Search title</p>
+              <Input
+                value={filters.search}
+                onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value, page: 1 }))}
+                placeholder="Search by activity title"
+              />
+            </div>
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Type</p>
+              <Select
+                value={filters.type}
+                onChange={(event) => setFilters((current) => ({ ...current, type: event.target.value, page: 1 }))}
               >
-                Previous
-              </Button>
-              <Button
-                variant="secondary"
-                onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
-                disabled={filters.page >= data.pages}
-              >
-                Next
-              </Button>
+                <option value="ALL">All activity types</option>
+                {ACTIVITY_TYPES.map((type) => (
+                  <option key={type} value={type}>
+                    {titleize(type)}
+                  </option>
+                ))}
+              </Select>
             </div>
           </div>
         </Card>
-      ) : null}
+
+        {error ? <div className="mt-6"><Notice tone="error">{error}</Notice></div> : null}
+
+        <div className="mt-6">
+          {loading ? (
+            <LoadingBlock text="Loading activity library..." />
+          ) : data.items?.length === 0 ? (
+            <EmptyState
+              title="No activities found"
+              text="Create the first reusable activity, or adjust your filters to broaden the list."
+              showIcon={false}
+            />
+          ) : (
+            <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
+              {data.items.map((activity) => {
+                const teacherInfo = activity.createdByTeacherId;
+                const teacherName =
+                  typeof teacherInfo === "object" && teacherInfo !== null
+                    ? teacherInfo.fullName || "Unknown teacher"
+                    : "Unknown teacher";
+
+                return (
+                  <Card
+                    key={activity._id}
+                    className="flex h-full flex-col overflow-hidden border-[color:var(--line-strong)] bg-white/99 shadow-[0_18px_42px_rgba(108,138,228,0.08)]"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <p className="text-lg font-bold text-slate-900">{activity.title}</p>
+                        <p className="mt-2 text-sm leading-7 text-slate-600">{activity.description}</p>
+                      </div>
+                      <Badge className={`shrink-0 self-start ${getActivityTypeBadgeClass(activity.type)}`}>
+                        {titleize(activity.type)} Activity
+                      </Badge>
+                    </div>
+
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-4">
+                      <p className="text-sm text-slate-500">
+                        Created {formatDate(activity.createdAt)} by {teacherName}
+                      </p>
+                      <Link to={`/activities/${activity._id}`}>
+                        <Button variant="secondary">View</Button>
+                      </Link>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {data.pages > 1 ? (
+          <Card className="mt-6 border-[color:var(--line-strong)] bg-white/97">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-slate-600">
+                Page {data.page} of {data.pages}
+              </p>
+              <div className="flex gap-3">
+                <Button
+                  variant="secondary"
+                  onClick={() => setFilters((current) => ({ ...current, page: current.page - 1 }))}
+                  disabled={filters.page <= 1}
+                >
+                  Previous
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={() => setFilters((current) => ({ ...current, page: current.page + 1 }))}
+                  disabled={filters.page >= data.pages}
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+      </Card>
     </div>
   );
 }

@@ -283,3 +283,27 @@ export async function replaceActivityResourceFile(id, resourceId, file) {
   });
   return response.data.data;
 }
+
+export async function uploadActivityQuizMedia(id, file, { questionIndex, optionIndex } = {}) {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("questionIndex", String(questionIndex));
+  if (optionIndex !== undefined && optionIndex !== null) {
+    formData.append("optionIndex", String(optionIndex));
+  }
+  const response = await api.post(`/activities/${id}/quiz-media/upload`, formData, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return response.data.data;
+}
+
+export async function deleteActivityQuizMedia(id, { questionIndex, optionIndex, mediaIndex }) {
+  const response = await api.delete(`/activities/${id}/quiz-media`, {
+    params: {
+      questionIndex,
+      optionIndex,
+      mediaIndex,
+    },
+  });
+  return response.data.data;
+}
