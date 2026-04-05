@@ -21,7 +21,7 @@ describe("allowRoles middleware", () => {
     };
     const next = jest.fn();
 
-    expect(() => allowRoles("ADMIN")(req, res, next)).toThrow(
+    expect(() => allowRoles("ADMIN", "TEACHER")(req, res, next)).toThrow(
       "Forbidden: insufficient role"
     );
 

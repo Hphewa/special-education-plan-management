@@ -29,9 +29,16 @@ describe("validators", () => {
   });
 
   describe("isValidPhone", () => {
-    test("returns true for 9 to 12 digits", () => {
+    test("returns true for 9-digit phone", () => {
+      expect(isValidPhone("771234567")).toBe(true);
+    });
+
+    test("returns true for 10-digit phone", () => {
       expect(isValidPhone("0771234567")).toBe(true);
-      expect(isValidPhone("941234567890")).toBe(true);
+    });
+
+    test("returns true for 12-digit phone", () => {
+      expect(isValidPhone("947712345678")).toBe(true);
     });
 
     test("returns false for invalid phone", () => {
@@ -54,6 +61,7 @@ describe("validators", () => {
     test("returns false for invalid NIC", () => {
       expect(isValidNIC("12345")).toBe(false);
       expect(isValidNIC("abcdef")).toBe(false);
+      expect(isValidNIC("ABC123")).toBe(false);
     });
   });
 });

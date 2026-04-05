@@ -18,10 +18,14 @@ export const clearTestDB = async () => {
   }
 };
 
-export const closeTestDB = async () => {
+export const disconnectTestDB = async () => {
   await mongoose.connection.dropDatabase();
   await mongoose.connection.close();
+
   if (mongoServer) {
     await mongoServer.stop();
   }
 };
+
+// keep backward compatibility with your old name too
+export const closeTestDB = disconnectTestDB;
