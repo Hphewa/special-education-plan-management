@@ -4,11 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
-    "test:unit": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/unit --runInBand",
-    "test:integration": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
-    "test:coverage": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand",
-    "test:performance": "artillery run tests/performance/artillery.yml",
+     "test": "cross-env NODE_ENV=test jest --runInBand",
+  "test:unit": "cross-env NODE_ENV=test jest tests/unit --runInBand",
+  "test:integration": "cross-env NODE_ENV=test jest tests/integration --runInBand",
+  "test:coverage": "cross-env NODE_ENV=test jest --coverage --runInBand",
+  "test:performance": "artillery run tests/performance/artillery.yml",
     "dev": "nodemon src/index.js",
     "start": "node src/index.js"
   },
@@ -16,10 +16,6 @@
   "author": "",
   "license": "ISC",
   "type": "module",
-  "jest": {
-    "testEnvironment": "node",
-     "setupFilesAfterEnv": ["<rootDir>/jest.setup.js"]
-  },
   "dependencies": {
     "@google-cloud/translate": "^9.3.0",
     "bcryptjs": "^3.0.3",
@@ -41,11 +37,13 @@
     "pdfkit": "^0.17.2",
     "streamifier": "^0.1.1",
     "stripe": "^20.3.1",
-    "twilio": "^5.12.2"
+    "twilio": "^5.12.2",
+    "jest": {
+  "testEnvironment": "node"
+}
   },
   "devDependencies": {
     "artillery": "^2.0.30",
-    "cross-env": "^7.0.3",
     "jest": "^30.3.0",
     "mongodb-memory-server": "^11.0.1",
     "nodemon": "^3.1.11",
