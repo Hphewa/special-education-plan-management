@@ -1,0 +1,29 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 5
+      name: "Warm up"
+    - duration: 60
+      arrivalRate: 10
+      name: "Normal load"
+  variables:
+    teacherToken:
+      - "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2UwMThmMWFkYTliNDkxZjcwODI0NSIsInJvbGUiOiJURUFDSEVSIiwiaWF0IjoxNzc1MzgzMjk5LCJleHAiOjE3NzU5ODgwOTl9.NNLvMLVWjcdysHlOdFecyy4p4mvGemvm1Q5K69Sie9Y"
+    activityId:
+      - "69ce77f3357323c9f37f55c0"
+  defaults:
+    headers:
+      Authorization: "Bearer {{ teacherToken }}"
+      Content-Type: "application/json"
+
+scenarios:
+  - name: "List activities"
+    flow:
+      - get:
+          url: "/api/activities"
+
+  - name: "Get one activity"
+    flow:
+      - get:
+          url: "/api/activities/{{ activityId }}"
