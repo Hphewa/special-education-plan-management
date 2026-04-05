@@ -49,11 +49,7 @@ app.use(cors({
 
 // JSON parser AFTER webhook raw route
 app.use(express.json());
-res.cookie("token", token, {
-  httpOnly: true,
-  secure: true,
-  sameSite: "none"
-});
+app.use(cookieParser());
 
 app.get("/", (req, res) => res.send("API running"));
 
