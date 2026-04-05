@@ -39,11 +39,21 @@ app.use("/api/test-mail", testMailRoutes);
 
 app.use(helmet());
 app.use(morgan("dev"));
-app.use(cors({ origin: true, credentials: true }));
+app.use(cors({
+  origin: [
+    "http://localhost:5173",
+    "https://special-education-plan-management.vercel.app/"
+  ],
+  credentials: true
+}));
 
 // JSON parser AFTER webhook raw route
 app.use(express.json());
-app.use(cookieParser());
+res.cookie("token", token, {
+  httpOnly: true,
+  secure: true,
+  sameSite: "none"
+});
 
 app.get("/", (req, res) => res.send("API running"));
 
