@@ -40,7 +40,7 @@ describe("IEP Plan Controller Helper Functions", () => {
     });
 
     test("should reject past start date when enforceStartNotPast is true", () => {
-      jest.useFakeTimers().setSystemTime(new Date("2026-06-10"));
+      jest.useFakeTimers().setSystemTime(new Date("2026-06-10").getTime());
 
       expect(
         validatePlanDates("2026-06-01", "2026-12-31", { enforceStartNotPast: true })
@@ -127,7 +127,7 @@ describe("IEP Plan Controller Helper Functions", () => {
     });
 
     test("should reject ACTIVE plan before start date", () => {
-      jest.useFakeTimers().setSystemTime(new Date("2026-01-01"));
+      jest.useFakeTimers().setSystemTime(new Date("2026-01-01").getTime());
 
       expect(
         validateActivePlanRules({

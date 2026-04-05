@@ -1,0 +1,50 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 2
+      name: "Warm up"
+    - duration: 60
+      arrivalRate: 5
+      name: "Normal load"
+    - duration: 60
+      arrivalRate: 10
+      name: "Higher load"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+      Authorization: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2UwMThmMWFkYTliNDkxZjcwODI0NSIsInJvbGUiOiJURUFDSEVSIiwiaWF0IjoxNzc1Mzc4MDg1LCJleHAiOjE3NzU5ODI4ODV9.4EuxkLfjpQ0JJyMMTvV1bJ8jHg_59xTxENcMlvCcP08"
+
+scenarios:
+  - name: "Get IEP plans"
+    weight: 4
+    flow:
+      - get:
+          url: "/api/iep-plans"
+
+  - name: "Get IEP progress summary"
+    weight: 4
+    flow:
+      - get:
+          url: "/api/iep-progress/69cf68678e16fe4615de4587/summary"
+
+  - name: "Create IEP plan"
+    weight: 2
+    flow:
+      - post:
+          url: "/api/iep-plans"
+          json:
+            planTitle: "Performance Test Plan {{ $randomString() }}"
+            studentId: "69cf273958345f18fe0b67a5"
+            academicYear: "2099/2100"
+            startDate: "2099-01-01"
+            endDate: "2099-12-31"
+            planStatus: "DRAFT"
+            goals:
+              - goalTitle: "Reading Goal"
+                goalCategory: "Reading"
+                baselineValue: 10
+                targetValue: 20
+                measurementUnit: "Score"
+                measurementMethod: "Observation"
+                reviewDate: "2099-06-01"

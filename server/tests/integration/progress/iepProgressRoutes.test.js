@@ -4,11 +4,7 @@ import mongoose from "mongoose";
 import IEPPlan from "../../../src/models/iepPlanModel.js";
 import Student from "../../../src/models/studentModel.js";
 import { buildValidStudentPayload } from "../../setup/studentFixtures.js";
-import {
-  connectTestDB,
-  clearTestDB,
-  closeTestDB,
-} from "../../setup/testDb.js";
+
 
 jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
   protect: (req, res, next) => {
@@ -29,15 +25,6 @@ describe("IEP Progress Routes", () => {
 
   beforeAll(async () => {
     app = (await import("../../../src/app.js")).default;
-    await connectTestDB();
-  });
-
-  afterEach(async () => {
-    await clearTestDB();
-  });
-
-  afterAll(async () => {
-    await closeTestDB();
   });
 
   beforeEach(async () => {
@@ -88,7 +75,6 @@ describe("IEP Progress Routes", () => {
 
   test("GET /api/iep-progress/:iepId/summary should return 400 for invalid id", async () => {
     const res = await request(app).get("/api/iep-progress/123/summary");
-
     expect(res.statusCode).toBe(400);
     expect(res.body.message).toBe("Invalid iepId");
   });
