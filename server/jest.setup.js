@@ -6,6 +6,8 @@ import {
   closeTestDB,
 } from "./tests/setup/testDb.js";
 
+import mongoose from "mongoose";
+import { MongoMemoryServer } from "mongodb-memory-server";
 
 const cliArgs = process.argv.slice(2);
 const isUnitOnlyRun =
@@ -15,10 +17,7 @@ const isUnitOnlyRun =
 beforeAll(async () => {
   if (isUnitOnlyRun) return;
 
-import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
-import { jest } from "@jest/globals";
-
+  
 let mongoServer;
 const shouldUseTestDb = String(process.env.USE_TEST_DB || "false").toLowerCase() === "true";
 
