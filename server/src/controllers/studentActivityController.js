@@ -8,6 +8,11 @@ import { getCloudinary } from "../config/cloudinary.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { applyIEPProgress, revertIEPProgress } from "../services/iepProgressService.js";
+import {
+  markStudentActivityCompleteByTeacher,
+  markStudentActivityTickDone,
+  submitStudentActivityWork,
+} from "../services/studentActivityService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
@@ -236,7 +241,7 @@ export const assignToIEP = async (req, res, next) => {
         return res.status(400).json({ message: dueDateError });
       }
 
-    // ✅ fetch activity with requirements + type
+    // ? fetch activity with requirements + type
     const activity = await Activity.findById(activityId).select("isActive requirements type");
     if (!activity || !activity.isActive) {
       return res.status(404).json({ message: "Activity not found" });
@@ -384,7 +389,7 @@ export const getParentAssignments = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // ✅ FIX: support both parentId field and parentInfo.parentUser
+    // ? FIX: support both parentId field and parentInfo.parentUser
     const students = await Student.find({
       $or: [{ parentId }, { "parentInfo.parentUser": parentId }],
     }).select("_id");
@@ -444,7 +449,7 @@ export const tickDone = async (req, res, next) => {
     const activity = item.activityId;
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    // ✅ Mode-based actor control
+    // ? Mode-based actor control
     if (item.activityMode === "HOMEWORK") {
       // Parent only
       const own = await ensureParentOwnsActivity(item, req.user._id);
@@ -468,9 +473,7 @@ export const tickDone = async (req, res, next) => {
         });
       }
 
-      item.homeSupportTicked = true;
-      item.status = "COMPLETED";
-      await item.save();
+      await markStudentActivityTickDone({ item });
     } else {
       // SCHOOL mode: Teacher only
       if (req.user.role !== "TEACHER") {
@@ -494,30 +497,8 @@ export const tickDone = async (req, res, next) => {
         });
       }
 
-      // teacher completes directly
-      item.status = "COMPLETED";
-      await item.save();
+      await markStudentActivityTickDone({ item });
     }
-
-    // ✅ progress apply (once)
-if (!item.progressApplied) {
-  const progressNote =
-    item.activityMode === "SCHOOL" ? "Teacher marked school activity done" : "Parent ticked done";
-  const result = await applyIEPProgress({
-    iepId: item.iepId,
-    goalId: item.goalId,
-    delta: 5,
-    source: "TICK_DONE",
-    activityId: item.activityId?._id || item.activityId,
-    studentActivityId: item._id,
-    note: progressNote,
-  });
-
-  if (result.ok) {
-    item.progressApplied = true;
-    await item.save();
-  }
-}
 
     return successResponse(res, 200, "Marked done", item);
   } catch (err) {
@@ -538,7 +519,7 @@ export const submitQuizAttempt = async (req, res, next) => {
       return res.status(400).json({ message: "Not a quiz activity" });
     }
 
-    // ✅ actor control by mode
+    // ? actor control by mode
     if (item.activityMode === "HOMEWORK") {
       const own = await ensureParentOwnsActivity(item, req.user._id);
       if (!own.ok) return res.status(own.code).json({ message: own.message });
@@ -618,12 +599,12 @@ export const submitWork = async (req, res, next) => {
       return res.status(400).json({ message: "Quiz does not accept uploads. Use quiz-attempt." });
     }
 
-    // ✅ Do not allow changes after completion
+    // ? Do not allow changes after completion
     if (item.status === "COMPLETED") {
       return res.status(400).json({ message: "This activity is already completed" });
     }
 
-    // ✅ actor control by mode
+    // ? actor control by mode
     if (item.activityMode === "HOMEWORK") {
       if (req.user.role !== "PARENT") return res.status(403).json({ message: "Only parent can upload HOMEWORK" });
 
@@ -695,73 +676,20 @@ export const submitWork = async (req, res, next) => {
       }
     }
 
-    // ✅ Reject duplicate labels in same request (avoids confusion)
+    // ? Reject duplicate labels in same request (avoids confusion)
     const keySet = new Set(labels.map((x) => String(x || "").trim().toLowerCase()));
     if (keySet.size !== labels.length) {
       return res.status(400).json({ message: "Duplicate requirementLabels in the same request is not allowed" });
     }
 
-    // Normalize legacy -> submissions[]
-    normalizeExistingSubmissions(item);
-
-    // Map current submissions by label (for deletion later)
-    const existingByLabel = new Map(
-      (item.submissions || []).map((s) => [String(s.requirementLabel || "").trim(), s])
-    );
-
-    const folder = "special-education/submissions";
-
-    // Upload all new files first
-    const uploadedSubs = await Promise.all(
-      files.map(async (f, idx) => {
-        const requirementLabel = String(labels[idx] || "").trim();
-
-        const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
-        if (!reqObj) {
-          const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const uploadType = mimeToUploadType(f.mimetype || "");
-        const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
-        if (allowed.length > 0 && !allowed.includes(uploadType)) {
-          const e = new Error(`File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`);
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const result = await uploadBufferToCloudinary(f.buffer, folder, "auto");
-
-        return {
-          fileUrl: result.secure_url,
-          filePublicId: result.public_id,
-          fileType: f.mimetype || "",
-          requirementLabel,
-          note: String(notes[idx] || ""),
-          submittedAt: new Date(),
-        };
-      })
-    );
-
-    // Upsert into submissions[]
-    uploadedSubs.forEach((sub) => upsertSubmissionByLabel(item, sub));
-
-    // legacy (keep last)
-    item.submission = uploadedSubs[uploadedSubs.length - 1];
-
-    item.status = "SUBMITTED";
-    await item.save();
-
-    // ✅ IMPORTANT FIX: delete old Cloudinary files for replaced labels
-    await Promise.all(
-      uploadedSubs.map(async (sub) => {
-        const old = existingByLabel.get(String(sub.requirementLabel || "").trim());
-        if (old && old.filePublicId && old.filePublicId !== sub.filePublicId) {
-          await safeDestroyCloudinary(old.filePublicId, old.fileType);
-        }
-      })
-    );
+    await submitStudentActivityWork({
+      item,
+      activity,
+      files,
+      labels,
+      notes,
+      safeDestroyCloudinary,
+    });
 
     return successResponse(res, 200, "Submissions uploaded", item);
   } catch (err) {
@@ -838,25 +766,7 @@ export const markComplete = async (req, res, next) => {
       // SCHOOL mode: teacher can complete
     }
 
-    item.status = "COMPLETED";
-    await item.save();
-
-if (!item.progressApplied) {
-  const result = await applyIEPProgress({
-    iepId: item.iepId,
-    goalId: item.goalId,
-    delta: 5,
-    source: "TEACHER_COMPLETE",
-    activityId: item.activityId?._id || item.activityId,
-    studentActivityId: item._id,
-    note: "Teacher marked complete",
-  });
-
-  if (result.ok) {
-    item.progressApplied = true;
-    await item.save();
-  }
-}
+    await markStudentActivityCompleteByTeacher({ item });
 
     return successResponse(res, 200, "Marked completed", item);
   } catch (err) {
