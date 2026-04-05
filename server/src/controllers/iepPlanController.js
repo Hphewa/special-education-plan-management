@@ -624,3 +624,12 @@ export const deleteIEPPlanPermanent = async (req, res, next) => {
     next(err);
   }
 };
+
+export {
+  isValidAcademicYear,
+  validatePlanDates,
+  validateGoals,
+  validateActivePlanRules,
+  applyGoalAutoFields,
+  buildUpdatedGoalsOptionB,
+};
