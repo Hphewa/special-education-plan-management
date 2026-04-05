@@ -4,6 +4,12 @@ import mongoose from "mongoose";
 import Student from "../../../src/models/studentModel.js";
 import IEPPlan from "../../../src/models/iepPlanModel.js";
 import { buildValidStudentPayload } from "../../setup/studentFixtures.js";
+import {
+  connectTestDB,
+  clearTestDB,
+  closeTestDB,
+} from "../../setup/testDb.js";
+
 
 jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
   protect: (req, res, next) => {
@@ -23,6 +29,15 @@ describe("IEP Plan Routes", () => {
 
   beforeAll(async () => {
     app = (await import("../../../src/app.js")).default;
+    await connectTestDB();
+  });
+
+  afterEach(async () => {
+    await clearTestDB();
+  });
+
+  afterAll(async () => {
+    await closeTestDB();
   });
 
   beforeEach(async () => {
