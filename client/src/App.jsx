@@ -24,7 +24,9 @@ import ActivityDetailPage from "./pages/iepActivity/ActivityDetailPage.jsx";
 import ActivityEditPage from "./pages/iepActivity/ActivityEditPage.jsx";
 import AssignmentsPage from "./pages/iepStudentActivity/AssignmentsPage.jsx";
 import StudentActivityDetailPage from "./pages/iepStudentActivity/StudentActivityDetailPage.jsx";
-import MeetingsPage from "./pages/iepActivity/MeetingsPage.jsx";
+import MeetingListPage from "./pages/iepmeeting/MeetingListPage.jsx";
+import MeetingCreatePage from "./pages/iepmeeting/MeetingCreatePage.jsx";
+import MeetingEditPage from "./pages/iepmeeting/MeetingEditPage.jsx";
 import PaymentsPage from "./pages/iepStudent/PaymentsPage.jsx";
 import PaymentCancelPage from "./pages/iepStudent/PaymentCancelPage.jsx";
 import PaymentSuccessPage from "./pages/iepStudent/PaymentSuccessPage.jsx";
@@ -170,12 +172,20 @@ export default function App() {
         />
         <Route path="assignments" element={<AssignmentsPage />} />
         <Route path="assignments/:id" element={<StudentActivityDetailPage />} />
-        <Route path="meetings" element={<MeetingsPage />} />
+        <Route path="meetings" element={<MeetingListPage />} />
         <Route
           path="meetings/new"
           element={
             <RequireRole roles={["ADMIN", "TEACHER"]}>
-              <MeetingsPage />
+              <MeetingCreatePage />
+            </RequireRole>
+          }
+        />
+        <Route
+          path="meetings/:id/edit"
+          element={
+            <RequireRole roles={["ADMIN", "TEACHER"]}>
+              <MeetingEditPage />
             </RequireRole>
           }
         />

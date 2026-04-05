@@ -5,7 +5,12 @@ import IEPPlan from "../models/iepPlanModel.js";
 import Student from "../models/studentModel.js";
 import StudentActivity from "../models/studentActivityModel.js";
 import { successResponse } from "../utils/response.js";
-import { calcProgressPercent, calcGoalStatus } from "../utils/iepProgress.js";
+import {
+  calcProgressPercent,
+  calcGoalStatus,
+  syncGoalProgressFields,
+  syncPlanGoalProgressFields,
+} from "../utils/iepProgress.js";
 
 import { translateIEPPlanForParent } from "../utils/iepPlanTranslation.js";
 
@@ -23,16 +28,25 @@ const isValidAcademicYear = (year) => {
   return y2 === y1 + 1;
 };
 
-const validatePlanDates = (startDate, endDate) => {
-  const s = new Date(startDate);
-  const e = new Date(endDate);
+const startOfDay = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+};
 
-  if (isNaN(s.getTime()) || isNaN(e.getTime())) return "Invalid date format";
+const validatePlanDates = (startDate, endDate, options = {}) => {
+  const { enforceStartNotPast = false } = options;
+  const s = startOfDay(startDate);
+  const e = startOfDay(endDate);
+
+  if (!s || !e) return "Invalid date format";
   if (s > e) return "startDate must be before endDate";
 
-  const oneYearAgo = new Date();
-  oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1);
-  if (s < oneYearAgo) return "startDate is too far in the past";
+  if (enforceStartNotPast) {
+    const today = startOfDay(new Date());
+    if (s < today) return "startDate cannot be in the past";
+  }
 
   return null;
 };
@@ -42,12 +56,44 @@ const isValidStatusTransition = (current, next) => {
   return order.indexOf(next) >= order.indexOf(current);
 };
 
-const validateGoals = (goals = []) => {
+const validateGoals = (goals = [], startDate = null, endDate = null) => {
+  const planStart = startDate ? startOfDay(startDate) : null;
+  const planEnd = endDate ? startOfDay(endDate) : null;
+
   for (const g of goals) {
     if (g.targetValue <= g.baselineValue) {
       return "Each goal must have targetValue > baselineValue";
     }
+
+     if (g.reviewDate) {
+      const reviewDate = startOfDay(g.reviewDate);
+      if (!reviewDate) {
+        return `Invalid reviewDate for goal "${g.goalTitle || "Unknown goal"}"`;
+      }
+
+      if (planStart && reviewDate < planStart) {
+        return `reviewDate for goal "${g.goalTitle || "Unknown goal"}" must be on or after startDate`;
+      }
+
+      if (planEnd && reviewDate > planEnd) {
+        return `reviewDate for goal "${g.goalTitle || "Unknown goal"}" must be on or before endDate`;
+      }
+    }
   }
+  return null;
+};
+
+const validateActivePlanRules = ({ planStatus, goals = [], startDate }) => {
+  if (planStatus !== "ACTIVE") return null;
+
+  if (!Array.isArray(goals) || goals.length === 0) {
+    return "Cannot activate plan without goals";
+  }
+
+  if (new Date(startDate) > new Date()) {
+    return "Cannot activate plan before start date";
+  }
+
   return null;
 };
 
@@ -114,6 +160,66 @@ const applyGoalAutoFields = (goals = []) => {
   });
 };
 
+const goalHasStartedProgress = (goal) =>
+  Array.isArray(goal?.progressHistory) && goal.progressHistory.length > 0;
+
+const protectedGoalFieldsAfterProgress = [
+  "goalCategory",
+  "baselineValue",
+  "targetValue",
+  "measurementUnit",
+  "measurementMethod",
+];
+
+const buildUpdatedGoalsOptionB = (existingGoals = [], incomingGoals = []) => {
+  const incomingIds = new Set(
+    incomingGoals.filter((goal) => goal?._id).map((goal) => String(goal._id))
+  );
+
+  for (const existingGoal of existingGoals) {
+    if (goalHasStartedProgress(existingGoal) && !incomingIds.has(String(existingGoal._id))) {
+      const error = new Error(
+        `Cannot remove goal "${existingGoal.goalTitle}" after progress has started`
+      );
+      error.statusCode = 400;
+      throw error;
+    }
+  }
+
+  return incomingGoals.map((incomingGoal) => {
+    const existingGoal = incomingGoal._id
+      ? existingGoals.find((goal) => String(goal._id) === String(incomingGoal._id))
+      : null;
+
+    if (!existingGoal) {
+      return applyGoalAutoFields([incomingGoal])[0];
+    }
+
+    if (goalHasStartedProgress(existingGoal)) {
+      const changedProtectedField = protectedGoalFieldsAfterProgress.find(
+        (field) => String(existingGoal[field] ?? "") !== String(incomingGoal[field] ?? "")
+      );
+
+      if (changedProtectedField) {
+        const error = new Error(
+          `Cannot change ${changedProtectedField} for goal "${existingGoal.goalTitle}" after progress has started`
+        );
+        error.statusCode = 400;
+        throw error;
+      }
+    }
+
+    const mergedGoal = {
+      ...existingGoal.toObject(),
+      ...incomingGoal,
+      _id: existingGoal._id,
+      progressHistory: Array.isArray(existingGoal.progressHistory) ? existingGoal.progressHistory : [],
+    };
+
+    return syncGoalProgressFields(mergedGoal);
+  });
+};
+
 // Extract assigned teacher id from Student document
 // Adjust this if your Student model uses a different field name.
 const getStudentAssignedTeacherId = (studentDoc) => {
@@ -171,15 +277,18 @@ export const createIEPPlan = async (req, res, next) => {
       return res.status(400).json({ message: "academicYear must be like 2025/2026" });
     }
 
-    const dateErr = validatePlanDates(startDate, endDate);
+    const dateErr = validatePlanDates(startDate, endDate, { enforceStartNotPast: true });
     if (dateErr) return res.status(400).json({ message: dateErr });
 
-    if (planStatus === "ACTIVE" && dateErr) {
-      return res.status(400).json({ message: "Plan cannot be ACTIVE with invalid dates" });
-    }
-
-    const goalErr = validateGoals(goals);
+    const goalErr = validateGoals(goals, startDate, endDate);
     if (goalErr) return res.status(400).json({ message: goalErr });
+
+    const activePlanErr = validateActivePlanRules({
+      planStatus: planStatus || "DRAFT",
+      goals,
+      startDate,
+    });
+    if (activePlanErr) return res.status(400).json({ message: activePlanErr });
 
     // Fetch student and validate teacher assignment
     const student = await Student.findById(studentId).select(
@@ -228,13 +337,15 @@ export const getIEPPlans = async (req, res, next) => {
   try {
     const { studentId, status } = req.query;
 
-    const filter = { isActive: true };
+    const filter = {};
 
     if (req.user.role === "TEACHER") {
       filter.createdByTeacherId = req.user._id;
+      filter.isActive = true;
     } else if (req.user.role === "ADMIN") {
-      // admin sees all, no extra filter
+      // admin sees both active and archived plans
     } else if (req.user.role === "PARENT") {
+      filter.isActive = true;
       const studentDocs = await Student.find(buildParentStudentFilter(req.user._id)).select("_id");
       const studentIds = studentDocs.map((doc) => doc._id);
 
@@ -269,10 +380,15 @@ export const getIEPPlans = async (req, res, next) => {
       if (req.user.role === "PARENT" && status !== "ACTIVE") {
         return res.status(403).json({ message: "Parents can only view ACTIVE plans" });
       }
-      filter.planStatus = status;
+      if (req.user.role === "ADMIN" && status === "ARCHIVED") {
+        filter.isActive = false;
+      } else {
+        filter.planStatus = status;
+      }
     }
 
     const plans = await IEPPlan.find(filter).sort({ createdAt: -1 });
+    plans.forEach((plan) => syncPlanGoalProgressFields(plan));
     return successResponse(res, 200, "IEP Plans fetched", plans);
   } catch (err) {
     next(err);
@@ -293,13 +409,17 @@ export const getIEPPlanById = async (req, res, next) => {
     if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (req.user.role === "ADMIN") {
+      syncPlanGoalProgressFields(plan);
       return successResponse(res, 200, "IEP Plan fetched", plan);
     }
 
+    if (!plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+
     if (req.user.role === "TEACHER") {
+      syncPlanGoalProgressFields(plan);
       if (String(plan.createdByTeacherId) !== String(req.user._id)) {
         return res.status(403).json({ message: "Access denied" });
       }
@@ -322,6 +442,7 @@ export const getIEPPlanById = async (req, res, next) => {
   }
 
   //  NEW: translate based on requested language
+  syncPlanGoalProgressFields(plan);
   const lang = (req.lang || "en").toLowerCase();
   const translatedPlan = await translateIEPPlanForParent(plan, lang);
 
@@ -364,10 +485,10 @@ export const updateIEPPlan = async (req, res, next) => {
 
     const updates = req.body;
 
-    //  Block teacher manual editing of system-controlled fields
+    //  Block teacher manual editing of system-controlled fields from request payload
     if (updates.goals) {
       updates.goals = updates.goals.map((g) => {
-        const { currentValue, progressPercent, goalStatus, ...safeGoal } = g;
+        const { currentValue, progressPercent, goalStatus, progressHistory, ...safeGoal } = g;
         return safeGoal;
       });
     }
@@ -399,7 +520,9 @@ export const updateIEPPlan = async (req, res, next) => {
     const finalStartDate = updates.startDate || plan.startDate;
     const finalEndDate = updates.endDate || plan.endDate;
 
-    const dateErr = validatePlanDates(finalStartDate, finalEndDate);
+    const dateErr = validatePlanDates(finalStartDate, finalEndDate, {
+      enforceStartNotPast: Boolean(updates.startDate),
+    });
     if (dateErr) return res.status(400).json({ message: dateErr });
 
     // Status transition rule (if updating)
@@ -409,33 +532,24 @@ export const updateIEPPlan = async (req, res, next) => {
           message: `Invalid status transition: ${plan.planStatus} -> ${updates.planStatus}`,
         });
       }
-
-      //  EXTRA PROFESSIONAL RULE: Only allow ACTIVE if plan is ready
-      if (updates.planStatus === "ACTIVE") {
-        const finalGoals = updates.goals || plan.goals;
-
-        if (!finalGoals || finalGoals.length === 0) {
-          return res.status(400).json({
-            message: "Cannot activate plan without goals",
-          });
-        }
-
-        // Must not activate before startDate
-        if (new Date(finalStartDate) > new Date()) {
-          return res.status(400).json({
-            message: "Cannot activate plan before start date",
-          });
-        }
-      }
     }
 
     // Goals rule (if updating goals)
     if (updates.goals) {
-      const goalErr = validateGoals(updates.goals);
+      const goalErr = validateGoals(updates.goals, finalStartDate, finalEndDate);
       if (goalErr) return res.status(400).json({ message: goalErr });
 
-      updates.goals = applyGoalAutoFields(updates.goals);
+      updates.goals = buildUpdatedGoalsOptionB(plan.goals || [], updates.goals);
     }
+
+    const finalPlanStatus = updates.planStatus || plan.planStatus;
+    const finalGoals = updates.goals || plan.goals;
+    const activePlanErr = validateActivePlanRules({
+      planStatus: finalPlanStatus,
+      goals: finalGoals,
+      startDate: finalStartDate,
+    });
+    if (activePlanErr) return res.status(400).json({ message: activePlanErr });
 
     // studentId change rule + snapshot refresh
     if (updates.studentId) {
@@ -443,6 +557,7 @@ export const updateIEPPlan = async (req, res, next) => {
     }
 
     Object.assign(plan, updates);
+    syncPlanGoalProgressFields(plan);
     await plan.save();
 
     return successResponse(res, 200, "IEP Plan updated", plan);
@@ -463,20 +578,58 @@ export const deleteIEPPlan = async (req, res, next) => {
     if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
 
     const plan = await IEPPlan.findById(id);
-    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
+    if (!plan || !plan.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(plan.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // delete all assigned activities linked to this plan
-    await StudentActivity.deleteMany({ iepId: id });
+    plan.isActive = false;
+    await plan.save();
 
-    //  delete the plan
+    await StudentActivity.updateMany(
+      { iepId: id, isActive: { $ne: false } },
+      {
+        $set: {
+          isActive: false,
+          unassignedAt: new Date(),
+          unassignedByTeacherId: req.user._id,
+        },
+      }
+    );
+
+    return successResponse(res, 200, "IEP Plan archived with linked activities", { id });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ message: err.message });
+    }
+    next(err);
+  }
+};
+
+export const deleteIEPPlanPermanent = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!isValidObjectId(id)) return res.status(400).json({ message: "Invalid id" });
+
+    const plan = await IEPPlan.findById(id);
+    if (!plan) return res.status(404).json({ message: "IEP Plan not found" });
+
+    await StudentActivity.deleteMany({ iepId: id });
     await IEPPlan.findByIdAndDelete(id);
 
-    return successResponse(res, 200, "IEP Plan + assigned activities permanently deleted", { id });
+    return successResponse(res, 200, "IEP Plan permanently deleted", { id });
   } catch (err) {
     next(err);
   }
+};
+
+export {
+  isValidAcademicYear,
+  validatePlanDates,
+  validateGoals,
+  validateActivePlanRules,
+  applyGoalAutoFields,
+  buildUpdatedGoalsOptionB,
 };

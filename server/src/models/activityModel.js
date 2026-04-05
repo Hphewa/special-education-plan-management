@@ -54,6 +54,8 @@ const mediaSchema = new mongoose.Schema(
     kind: { type: String, enum: ["IMAGE", "AUDIO", "VIDEO", "FILE", "YOUTUBE", "LINK"], required: true },
     url: { type: String, required: true, trim: true },
     thumbnail: { type: String, default: "" }, // useful for youtube/link previews
+    filePublicId: { type: String, default: "" },
+    fileType: { type: String, default: "" },
   },
   { _id: false }
 );

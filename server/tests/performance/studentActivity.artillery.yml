@@ -1,0 +1,45 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 3
+      name: "Warm up"
+    - duration: 60
+      arrivalRate: 6
+      name: "Normal load"
+  variables:
+    parentToken:
+      - "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2YyNTljNTgzNDVmMThmZTBiNjc2NCIsInJvbGUiOiJQQVJFTlQiLCJpYXQiOjE3NzUzODM0OTMsImV4cCI6MTc3NTk4ODI5M30.WosWHy9dlgqcEruCdCT0s-STZG65IrYJNpbQOj3z-uI"
+    iepId:
+      - "69cf68678e16fe4615de4587"
+    studentActivityId:
+      - "69d2349cea2ade0c75e98757"
+    quizStudentActivityId:
+      - "69cf9dd9f0d7ade84d9f8305"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+
+scenarios:
+  - name: "Get student activities by IEP"
+    flow:
+      - get:
+          url: "/api/student-activities/by-iep/{{ iepId }}"
+          headers:
+            Authorization: "Bearer {{ parentToken }}"
+
+  - name: "Tick done student activity"
+    flow:
+      - patch:
+          url: "/api/student-activities/{{ studentActivityId }}/tick-done"
+          headers:
+            Authorization: "Bearer {{ parentToken }}"
+
+  - name: "Submit quiz attempt"
+    flow:
+      - post:
+          url: "/api/student-activities/{{ quizStudentActivityId }}/quiz-attempt"
+          headers:
+            Authorization: "Bearer {{ parentToken }}"
+          json:
+            answers: [1, 0]

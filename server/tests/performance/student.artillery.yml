@@ -1,0 +1,86 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 20
+      arrivalRate: 2
+      name: "Warm up"
+    - duration: 30
+      arrivalRate: 5
+      name: "Moderate load"
+    - duration: 20
+      arrivalRate: 10
+      name: "High load"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+
+scenarios:
+  - name: "Admin lists all students"
+    weight: 30
+    flow:
+      - get:
+          url: "/api/students"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2RmZjkwY2E1ZWU3N2M5NTc2NjkwOCIsInJvbGUiOiJBRE1JTiIsImlhdCI6MTc3NTM5MTI1OSwiZXhwIjoxNzc1OTk2MDU5fQ.sHNk77t2-H1zodGiHnPdOCftPKUJUCYKnkDl7-rUnIs"
+
+  - name: "Teacher lists assigned students"
+    weight: 20
+    flow:
+      - get:
+          url: "/api/students/my/teacher"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2UzNzk0YzNiZGFmOWE2YWQyYjM5MiIsInJvbGUiOiJURUFDSEVSIiwiaWF0IjoxNzc1Mzk1MzUzLCJleHAiOjE3NzYwMDAxNTN9.b7Bq8H-jOijRqBQiLpekDTxyAi2THX10RTm2jdK9knM"
+
+  - name: "Parent lists own children"
+    weight: 20
+    flow:
+      - get:
+          url: "/api/students/my/parent"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2UzYWNhYzNiZGFmOWE2YWQyYjQxNiIsInJvbGUiOiJQQVJFTlQiLCJpYXQiOjE3NzUzOTU0MTIsImV4cCI6MTc3NjAwMDIxMn0.q7ECXbvmtRxX6ff_5Czj3r6JnEze4_4M3vcMcsSBumc"
+
+  - name: "Get single student by id as admin"
+    weight: 15
+    flow:
+      - get:
+          url: "/api/students/69ce5b6613ed6fd83eeb0125"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2RmZjkwY2E1ZWU3N2M5NTc2NjkwOCIsInJvbGUiOiJBRE1JTiIsImlhdCI6MTc3NTM5MTI1OSwiZXhwIjoxNzc1OTk2MDU5fQ.sHNk77t2-H1zodGiHnPdOCftPKUJUCYKnkDl7-rUnIs"
+
+  - name: "Create student as admin"
+    weight: 10
+    flow:
+      - post:
+          url: "/api/students"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2RmZjkwY2E1ZWU3N2M5NTc2NjkwOCIsInJvbGUiOiJBRE1JTiIsImlhdCI6MTc3NTM5MTI1OSwiZXhwIjoxNzc1OTk2MDU5fQ.sHNk77t2-H1zodGiHnPdOCftPKUJUCYKnkDl7-rUnIs"
+          json:
+            fullName: "Performance Test Student"
+            dob: "2016-05-10"
+            gender: "MALE"
+            studentClass: "Grade 3"
+            assignedTeacher: "69ce3794c3bdaf9a6ad2b392"
+            parentInfo:
+              parentUser: "69ce3acac3bdaf9a6ad2b416"
+              name: "Parent Performance"
+              phone: "0771234567"
+              email: "performanceparent@example.com"
+              nic: "200012345678"
+              job: "Teacher"
+              address: "Colombo"
+            category: "OTHER"
+            categoryOther: "Performance testing"
+            primaryChallenges: "Reading difficulty"
+            strengths: "Drawing"
+            termFeeAmount: 5000
+
+  - name: "Update student as admin"
+    weight: 5
+    flow:
+      - put:
+          url: "/api/students/69ce5b6613ed6fd83eeb0125"
+          headers:
+            Authorization: "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjY5Y2RmZjkwY2E1ZWU3N2M5NTc2NjkwOCIsInJvbGUiOiJBRE1JTiIsImlhdCI6MTc3NTM5MTI1OSwiZXhwIjoxNzc1OTk2MDU5fQ.sHNk77t2-H1zodGiHnPdOCftPKUJUCYKnkDl7-rUnIs"
+          json:
+            fullName: "Updated Performance Student"
+            studentClass: "Grade 4"

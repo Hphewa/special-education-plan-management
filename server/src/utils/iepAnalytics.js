@@ -24,8 +24,12 @@ export function buildPlanAnalytics(plan) {
 
   const achievedCount = goalAnalytics.filter((g) => g.goalStatus === "Achieved").length;
   const total = goalAnalytics.length;
+  const totalProgress = goalAnalytics.reduce(
+    (sum, goal) => sum + Number(goal.progressPercent || 0),
+    0
+  );
 
-  const overallAchievedPercent = total === 0 ? 0 : Math.round((achievedCount / total) * 100);
+  const overallAchievedPercent = total === 0 ? 0 : Math.round(totalProgress / total);
 
   return {
     planId: plan._id,

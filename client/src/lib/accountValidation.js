@@ -33,63 +33,63 @@ export function isValidPhone(value) {
 
 export function validateLoginForm({ email, password }) {
   const errors = {};
-  if (!email.trim()) errors.email = "Email is required.";
-  else if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
-  if (!password) errors.password = "Password is required.";
+  if (!email.trim()) errors.email = "Please enter your email address.";
+  else if (!isValidEmail(email)) errors.email = "Please enter a valid email address.";
+  if (!password) errors.password = "Please enter your password.";
   return errors;
 }
 
 export function validateForgotPasswordForm({ email }) {
   const errors = {};
-  if (!email.trim()) errors.email = "Email is required.";
-  else if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
+  if (!email.trim()) errors.email = "Please enter your email address.";
+  else if (!isValidEmail(email)) errors.email = "Please enter a valid email address.";
   return errors;
 }
 
 export function validateResetPasswordForm({ email, token, newPassword, confirmPassword }) {
   const errors = {};
-  if (!email.trim()) errors.email = "Email is required.";
-  else if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
-  if (!token.trim()) errors.token = "Reset token is required.";
-  if (!newPassword) errors.newPassword = "New password is required.";
+  if (!email.trim()) errors.email = "Please enter your email address.";
+  else if (!isValidEmail(email)) errors.email = "Please enter a valid email address.";
+  if (!token.trim()) errors.token = "The password reset link is missing or incomplete.";
+  if (!newPassword) errors.newPassword = "Please enter a new password.";
   else if (!isStrongPassword(newPassword)) {
-    errors.newPassword = "Use 8+ characters with an uppercase letter, number, and special character.";
+    errors.newPassword = "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.";
   }
-  if (!confirmPassword) errors.confirmPassword = "Confirm the new password.";
-  else if (confirmPassword !== newPassword) errors.confirmPassword = "Passwords do not match.";
+  if (!confirmPassword) errors.confirmPassword = "Please confirm the new password.";
+  else if (confirmPassword !== newPassword) errors.confirmPassword = "The passwords do not match.";
   return errors;
 }
 
 export function validateChangePasswordForm({ currentPassword, newPassword, confirmPassword }) {
   const errors = {};
-  if (!currentPassword) errors.currentPassword = "Current password is required.";
-  if (!newPassword) errors.newPassword = "New password is required.";
+  if (!currentPassword) errors.currentPassword = "Please enter your current password.";
+  if (!newPassword) errors.newPassword = "Please enter a new password.";
   else if (!isStrongPassword(newPassword)) {
-    errors.newPassword = "Use 8+ characters with an uppercase letter, number, and special character.";
+    errors.newPassword = "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.";
   }
-  if (!confirmPassword) errors.confirmPassword = "Confirm the new password.";
-  else if (confirmPassword !== newPassword) errors.confirmPassword = "Passwords do not match.";
+  if (!confirmPassword) errors.confirmPassword = "Please confirm the new password.";
+  else if (confirmPassword !== newPassword) errors.confirmPassword = "The passwords do not match.";
   return errors;
 }
 
 export function validateCreateUserForm({ fullName, email, phone, password, role }) {
   const errors = {};
-  if (!fullName.trim()) errors.fullName = "Full name is required.";
-  if (!email.trim()) errors.email = "Email is required.";
-  else if (!isValidEmail(email)) errors.email = "Enter a valid email address.";
-  if (phone && !isValidPhone(phone)) errors.phone = "Phone must be 9 to 12 digits.";
-  if (!password) errors.password = "Password is required.";
+  if (!fullName.trim()) errors.fullName = "Please enter the full name.";
+  if (!email.trim()) errors.email = "Please enter the email address.";
+  else if (!isValidEmail(email)) errors.email = "Please enter a valid email address.";
+  if (phone && !isValidPhone(phone)) errors.phone = "Please enter a phone number with 9 to 12 digits.";
+  if (!password) errors.password = "Please enter a password.";
   else if (!isStrongPassword(password)) {
-    errors.password = "Use 8+ characters with an uppercase letter, number, and special character.";
+    errors.password = "Password must be at least 8 characters and include an uppercase letter, a number, and a special character.";
   }
-  if (!role) errors.role = "Role is required.";
+  if (!role) errors.role = "Please select a role.";
   return errors;
 }
 
 export function validateUpdateUserForm({ fullName, phone, role }) {
   const errors = {};
-  if (!fullName.trim()) errors.fullName = "Full name is required.";
-  if (phone && !isValidPhone(phone)) errors.phone = "Phone must be 9 to 12 digits.";
-  if (!role) errors.role = "Role is required.";
+  if (!fullName.trim()) errors.fullName = "Please enter the full name.";
+  if (phone && !isValidPhone(phone)) errors.phone = "Please enter a phone number with 9 to 12 digits.";
+  if (!role) errors.role = "Please select a role.";
   return errors;
 }

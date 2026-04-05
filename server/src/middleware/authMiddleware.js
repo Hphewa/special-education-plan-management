@@ -7,7 +7,7 @@ export const protect = async (req, res, next) => {
 
     if (!auth || !auth.startsWith("Bearer ")) {
       res.status(401);
-      throw new Error("Not authorized, no token");
+      throw new Error("Please sign in to continue.");
     }
 
     const token = auth.split(" ")[1];
@@ -16,25 +16,25 @@ export const protect = async (req, res, next) => {
     const user = await User.findById(decoded.id).select("-passwordHash");
     if (!user || !user.isActive) {
       res.status(401);
-      throw new Error("Not authorized");
+      throw new Error("Please sign in to continue.");
     }
 
     req.user = user;
     next();
   } catch (err) {
     res.status(401);
-    next(new Error("Not authorized, token failed"));
+    next(new Error("Your session has expired. Please sign in again."));
   }
 };
 
 export const authorize = (...roles) => {
   return (req, res, next) => {
     if (!req.user) {
-      return res.status(401).json({ message: "Not authenticated" });
+      return res.status(401).json({ message: "Please sign in to continue." });
     }
 
     if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ message: "Forbidden: Access denied" });
+      return res.status(403).json({ message: "You do not have permission to access this page." });
     }
 
     next();

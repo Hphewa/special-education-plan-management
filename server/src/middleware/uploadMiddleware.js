@@ -10,6 +10,7 @@ const fileFilter = (req, file, cb) => {
   const allowed = [
     "image/jpeg",
     "image/png",
+    "image/avif",
     "application/pdf",
 
     // audio
@@ -36,7 +37,7 @@ const fileFilter = (req, file, cb) => {
     return cb(null, true);
   }
 
-  return cb(new Error("Invalid file type. Allowed: jpg, png, pdf, mp3, mp4, zip"), false);
+  return cb(new Error("Invalid file type. Allowed: jpg, jpeg, png, avif, pdf, mp3, mp4, zip"), false);
 };
 
 // ✅ Single file (keep for activity resource upload etc.)

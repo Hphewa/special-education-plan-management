@@ -63,6 +63,73 @@ const validateLinkForPlatform = (platform, link) => {
   return true;
 };
 
+const validateReviewMeetingShape = (value, { req }) => {
+  const meetingType = req.body.meetingType;
+  const students = Array.isArray(req.body.students) ? req.body.students : [];
+
+  if (meetingType !== "REVIEW") {
+    return true;
+  }
+
+  if (req.user?.role !== "TEACHER") {
+    return false;
+  }
+
+  if (students.length !== 1 || !isObjectId(students[0])) {
+    return false;
+  }
+
+  if (!Array.isArray(value) || value.length !== 1) {
+    return false;
+  }
+
+  const [link] = value;
+  if (!link || !isObjectId(link.studentId)) {
+    return false;
+  }
+
+  if (String(link.studentId) !== String(students[0])) {
+    return false;
+  }
+
+  if (!Array.isArray(link.iepPlanIds) || link.iepPlanIds.length === 0) {
+    return false;
+  }
+
+  return link.iepPlanIds.every((id) => isObjectId(id));
+};
+
+const hasDuplicates = (items = []) => new Set(items.map((item) => String(item))).size !== items.length;
+
+const validateStudentSelection = (arr, { req }) => {
+  if (!Array.isArray(arr) || arr.length === 0) return false;
+
+  const isAll = arr.length === 1 && String(arr[0]).toUpperCase() === "ALL";
+
+  if (req.user?.role === "ADMIN") return isAll;
+  if (req.user?.role !== "TEACHER") return false;
+
+  if (!arr.every((id) => isObjectId(id))) return false;
+  if (hasDuplicates(arr)) return false;
+
+  return true;
+};
+
+const validateUniqueReviewPlanIds = (value, { req }) => {
+  if (req.body.meetingType !== "REVIEW") {
+    return true;
+  }
+
+  if (!Array.isArray(value)) {
+    return false;
+  }
+
+  return value.every((link) => {
+    const planIds = Array.isArray(link?.iepPlanIds) ? link.iepPlanIds : [];
+    return !hasDuplicates(planIds);
+  });
+};
+
 // LIST
 router.get("/", allowRoles("ADMIN", "TEACHER", "PARENT"), listMeetings);
 
@@ -74,7 +141,12 @@ router.post(
   "/",
   allowRoles("ADMIN", "TEACHER"),
   [
-    body("title").trim().notEmpty().withMessage("Meeting title required"),
+    body("title")
+      .trim()
+      .notEmpty()
+      .withMessage("Meeting title required")
+      .isLength({ max: 150 })
+      .withMessage("Meeting title too long (max 150)"),
 
     body("meetingType")
       .isIn([
@@ -89,18 +161,9 @@ router.post(
     body("students")
       .isArray({ min: 1 })
       .withMessage("Students array required")
-      .custom((arr, { req }) => {
-        if (!Array.isArray(arr) || arr.length === 0) return false;
-
-        const isAll = arr.length === 1 && String(arr[0]).toUpperCase() === "ALL";
-
-        if (req.user?.role === "ADMIN") return isAll;
-        if (req.user?.role === "TEACHER") return arr.every((id) => isObjectId(id));
-
-        return false;
-      })
+      .custom(validateStudentSelection)
       .withMessage(
-        "ADMIN must send students as ['ALL']. TEACHER must send an array of valid student IDs."
+        "ADMIN must send students as ['ALL']. TEACHER must send unique valid student IDs."
       ),
 
     body("startAt")
@@ -141,7 +204,18 @@ router.post(
       .isLength({ max: 500 })
       .withMessage("objectives too long (max 500)"),
 
-    body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
+    body("reviewLinks")
+      .optional()
+      .isArray()
+      .withMessage("reviewLinks must be an array")
+      .custom(validateReviewMeetingShape)
+      .withMessage(
+        "REVIEW meetings must use exactly one selected student and one reviewLinks item with valid IEP plan IDs."
+      )
+      .custom(validateUniqueReviewPlanIds)
+      .withMessage(
+        "REVIEW meetings cannot contain duplicate IEP plan IDs."
+      ),
   ],
   validate,
   createMeeting
@@ -155,6 +229,23 @@ router.put(
   "/:id",
   allowRoles("ADMIN", "TEACHER"),
   [
+    body("title")
+      .optional()
+      .trim()
+      .notEmpty()
+      .withMessage("Meeting title cannot be empty")
+      .isLength({ max: 150 })
+      .withMessage("Meeting title too long (max 150)"),
+
+    body("students")
+      .optional()
+      .isArray({ min: 1 })
+      .withMessage("Students must be a non-empty array")
+      .custom(validateStudentSelection)
+      .withMessage(
+        "ADMIN must send students as ['ALL']. TEACHER must send unique valid student IDs."
+      ),
+
     body("meetingType")
       .optional()
       .isIn([
@@ -199,7 +290,18 @@ router.put(
       .isLength({ max: 500 })
       .withMessage("objectives too long (max 500)"),
 
-    body("reviewLinks").optional().isArray().withMessage("reviewLinks must be an array"),
+    body("reviewLinks")
+      .optional()
+      .isArray()
+      .withMessage("reviewLinks must be an array")
+      .custom(validateReviewMeetingShape)
+      .withMessage(
+        "REVIEW meetings must use exactly one selected student and one reviewLinks item with valid IEP plan IDs."
+      )
+      .custom(validateUniqueReviewPlanIds)
+      .withMessage(
+        "REVIEW meetings cannot contain duplicate IEP plan IDs."
+      ),
   ],
   validate,
   updateMeeting

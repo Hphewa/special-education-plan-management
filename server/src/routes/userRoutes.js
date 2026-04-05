@@ -1,6 +1,7 @@
 // src/routes/userRoutes.js
 import express from "express";
-import { body } from "express-validator";
+import mongoose from "mongoose";
+import { body, param } from "express-validator";
 import { validate } from "../middleware/validateMiddleware.js";
 import { protect } from "../middleware/authMiddleware.js";
 import { allowRoles } from "../middleware/roleMiddleware.js";
@@ -10,13 +11,13 @@ import {
   listUsers,
   resetPassword,
   updateUser,
-  deleteUser, // NEW: allow admin to delete Teacher/Parent users
+  deleteUser,
 } from "../controllers/userController.js";
-
-//  CHANGE: custom validation helpers (you must create this file)
 import { isStrongPassword, isValidPhone } from "../utils/validators.js";
 
 const router = express.Router();
+
+const isObjectId = (value) => mongoose.Types.ObjectId.isValid(String(value || ""));
 
 // Admin-only access for all routes below
 router.use(protect, allowRoles("ADMIN"));
@@ -25,33 +26,35 @@ router.use(protect, allowRoles("ADMIN"));
 router.get("/", listUsers);
 
 // Get a single user by id
-router.get("/:id", getUserById);
+router.get(
+  "/:id",
+  [
+    param("id")
+      .custom((value) => isObjectId(value))
+      .withMessage("The selected user is not valid."),
+  ],
+  validate,
+  getUserById
+);
 
 // Create user (Teacher/Parent/Admin)
 router.post(
   "/",
   [
-    // CHANGE: trim + not empty
-    body("fullName").trim().notEmpty().withMessage("Full name required"),
-
-    body("email").isEmail().withMessage("Valid email required"),
-
-    // CHANGE: phone validation (only digits, 9–12 length)
+    body("fullName").trim().notEmpty().withMessage("Please enter the full name."),
+    body("email").isEmail().withMessage("Please enter a valid email address."),
     body("phone")
-      .optional()
-      .custom((v) => isValidPhone(v))
-      .withMessage("Phone must be numeric (9-12 digits)"),
-
-    // CHANGE: strong password rule
+      .optional({ values: "falsy" })
+      .custom((value) => isValidPhone(value))
+      .withMessage("Please enter a phone number with 9 to 12 digits."),
     body("password")
-      .custom((v) => isStrongPassword(v))
+      .custom((value) => isStrongPassword(value))
       .withMessage(
-        "Password must be 8+ chars, include uppercase, number, special char"
+        "Password must be at least 8 characters and include an uppercase letter, a number, and a special character."
       ),
-
     body("role")
       .isIn(["ADMIN", "TEACHER", "PARENT"])
-      .withMessage("Invalid role"),
+      .withMessage("Please select a valid role."),
   ],
   validate,
   createUser
@@ -61,21 +64,26 @@ router.post(
 router.put(
   "/:id",
   [
+    param("id")
+      .custom((value) => isObjectId(value))
+      .withMessage("The selected user is not valid."),
+    body("fullName")
+      .optional()
+      .trim()
+      .notEmpty()
+      .withMessage("Please enter the full name."),
     body("role")
       .optional()
       .isIn(["ADMIN", "TEACHER", "PARENT"])
-      .withMessage("Invalid role"),
-
+      .withMessage("Please select a valid role."),
     body("isActive")
       .optional()
       .isBoolean()
-      .withMessage("isActive must be boolean"),
-
-    // CHANGE: validate phone on update too
+      .withMessage("Please choose a valid account status."),
     body("phone")
-      .optional()
-      .custom((v) => isValidPhone(v))
-      .withMessage("Phone must be numeric (9-12 digits)"),
+      .optional({ values: "falsy" })
+      .custom((value) => isValidPhone(value))
+      .withMessage("Please enter a phone number with 9 to 12 digits."),
   ],
   validate,
   updateUser
@@ -85,18 +93,29 @@ router.put(
 router.put(
   "/:id/reset-password",
   [
-    // CHANGE: strong password for reset too
+    param("id")
+      .custom((value) => isObjectId(value))
+      .withMessage("The selected user is not valid."),
     body("newPassword")
-      .custom((v) => isStrongPassword(v))
+      .custom((value) => isStrongPassword(value))
       .withMessage(
-        "Password must be 8+ chars, include uppercase, number, special char"
+        "Password must be at least 8 characters and include an uppercase letter, a number, and a special character."
       ),
   ],
   validate,
   resetPassword
 );
 
-// NEW: Delete user (Teacher/Parent only; controller blocks ADMIN + linked users)
-router.delete("/:id", deleteUser);
+// Delete user (Teacher/Parent only; controller blocks ADMIN + linked users)
+router.delete(
+  "/:id",
+  [
+    param("id")
+      .custom((value) => isObjectId(value))
+      .withMessage("The selected user is not valid."),
+  ],
+  validate,
+  deleteUser
+);
 
 export default router;

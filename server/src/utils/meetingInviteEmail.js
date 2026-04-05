@@ -175,6 +175,12 @@ export const sendMeetingInviteEmails = async ({
   meetingId,
   sequence = 0,
 }) => {
+  if (process.env.NODE_ENV === "test") {
+    return [...new Set(recipients.map((email) => String(email || "").trim().toLowerCase()))]
+      .filter(Boolean)
+      .map((email) => ({ email, status: "skipped" }));
+  }
+
   const uniqueRecipients = [
     ...new Set(recipients.map((email) => String(email || "").trim().toLowerCase())),
   ];

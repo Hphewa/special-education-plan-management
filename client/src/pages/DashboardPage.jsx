@@ -330,8 +330,7 @@ function TeacherActionCard({ to, label, description, variant = "neutral" }) {
 export default function DashboardPage() {
   const { user } = useAuth();
   const [state, setState] = useState({ loading: true, error: "", data: null });
-  const [adminQuery, setAdminQuery] = useState("");
-  const [parentQuery, setParentQuery] = useState("");
+  const [adminQuery] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -455,36 +454,10 @@ export default function DashboardPage() {
     [state.data, user?.role]
   );
   const parentMeetings = useMemo(() => parentOverview.meetings || [], [parentOverview]);
-  const normalizedParentQuery = parentQuery.trim().toLowerCase();
   const parentUpcomingMeetings = useMemo(
     () => parentMeetings.filter((meeting) => meeting.listStatus === "UPCOMING"),
     [parentMeetings]
   );
-  const parentStudentPreview = useMemo(
-    () =>
-      parentStudents
-        .filter((student) =>
-          matchesDashboardSearch(
-            [student.fullName, student.studentCode, student.studentClass, student.category],
-            normalizedParentQuery
-          )
-        )
-        .slice(0, 4),
-    [parentStudents, normalizedParentQuery]
-  );
-  const parentMeetingPreview = useMemo(
-    () =>
-      parentUpcomingMeetings
-        .filter((meeting) =>
-          matchesDashboardSearch(
-            [meeting.title, meeting.meetingType, meeting.listStatus, formatDateTime(meeting.startAt)],
-            normalizedParentQuery
-          )
-        )
-        .slice(0, 4),
-    [parentUpcomingMeetings, normalizedParentQuery]
-  );
-
   if (state.loading) return <LoadingBlock text="Loading workspace overview..." />;
   if (state.error) return <EmptyState title="Dashboard unavailable" text={state.error} />;
 

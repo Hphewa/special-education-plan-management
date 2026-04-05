@@ -6,6 +6,7 @@ import StudentActivity from "../models/studentActivityModel.js";
 import { successResponse } from "../utils/response.js";
 import { buildPlanAnalytics } from "../utils/iepAnalytics.js";
 import { generateIEPProgressPdfBuffer } from "../utils/pdf/iepProgressReportPdf.js";
+import { syncPlanGoalProgressFields } from "../utils/iepProgress.js";
 
 const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
 
@@ -56,6 +57,9 @@ export const getIEPProgressSummary = async (req, res, next) => {
       return res.status(access.code).json({ message: access.message });
     }
 
+    syncPlanGoalProgressFields(plan);
+    await plan.save();
+
     const analytics = buildPlanAnalytics(plan);
     return successResponse(res, 200, "IEP progress summary", analytics);
   } catch (err) {
@@ -75,6 +79,9 @@ export const downloadIEPProgressPdf = async (req, res, next) => {
     if (!access.ok) {
       return res.status(access.code).json({ message: access.message });
     }
+
+    syncPlanGoalProgressFields(plan);
+    await plan.save();
 
     const activities = await StudentActivity.find({ iepId, isActive: { $ne: false } })
       .populate("activityId", "title type quiz requirements")

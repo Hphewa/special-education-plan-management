@@ -12,13 +12,13 @@ export const login = async (req, res, next) => {
     const user = await User.findOne({ email });
     if (!user || !user.isActive) {
       res.status(401);
-      throw new Error("Invalid credentials");
+      throw new Error("Invalid email address or password. Please try again.");
     }
 
     const ok = await bcrypt.compare(password, user.passwordHash);
     if (!ok) {
       res.status(401);
-      throw new Error("Invalid credentials");
+      throw new Error("Invalid email address or password. Please try again.");
     }
 
     const token = signToken({ id: user._id, role: user.role });
@@ -52,7 +52,7 @@ export const changeMyPassword = async (req, res, next) => {
     const ok = await bcrypt.compare(currentPassword, user.passwordHash);
     if (!ok) {
       res.status(400);
-      throw new Error("Current password is incorrect");
+      throw new Error("Your current password is incorrect. Please try again.");
     }
 
     const salt = await bcrypt.genSalt(10);
@@ -132,7 +132,7 @@ export const resetPassword = async (req, res, next) => {
 
     if (!user) {
       res.status(400);
-      throw new Error("Reset token is invalid or expired");
+      throw new Error("This password reset link is invalid or has expired.");
     }
 
     const salt = await bcrypt.genSalt(10);

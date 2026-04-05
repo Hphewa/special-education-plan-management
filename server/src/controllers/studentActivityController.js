@@ -8,6 +8,11 @@ import { getCloudinary } from "../config/cloudinary.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import { applyIEPProgress, revertIEPProgress } from "../services/iepProgressService.js";
+import {
+  markStudentActivityCompleteByTeacher,
+  markStudentActivityTickDone,
+  submitStudentActivityWork,
+} from "../services/studentActivityService.js";
 import { translateActivityForParent } from "../utils/activityTranslation.js";
 import { mapActivityEnum } from "../utils/activityDictionaries.js";
 
@@ -138,6 +143,26 @@ const safeDestroyCloudinary = async (publicId, mimetype) => {
   }
 };
 
+const normalizeDateOnly = (value) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+};
+
+const validateDueDateWithinIEP = (dueDate, iep) => {
+  const normalizedDueDate = normalizeDateOnly(dueDate);
+  const normalizedStartDate = normalizeDateOnly(iep?.startDate);
+  const normalizedEndDate = normalizeDateOnly(iep?.endDate);
+
+  if (!normalizedDueDate) return "Invalid dueDate";
+  if (!normalizedStartDate || !normalizedEndDate) return "IEP plan has invalid startDate or endDate";
+  if (normalizedDueDate < normalizedStartDate || normalizedDueDate > normalizedEndDate) {
+    return `dueDate must be between ${normalizedStartDate.toISOString().slice(0, 10)} and ${normalizedEndDate.toISOString().slice(0, 10)}`;
+  }
+
+  return "";
+};
+
 const ensureCanModifySubmissions = async (item, user) => {
   if (item.status === "COMPLETED") {
     return { ok: false, code: 400, message: "Cannot modify submissions after teacher marked complete" };
@@ -195,8 +220,8 @@ export const assignToIEP = async (req, res, next) => {
 
     const mode = activityMode || "HOMEWORK";
     
-    const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals");
-    if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
+      const iep = await IEPPlan.findById(iepId).select("studentId createdByTeacherId isActive goals startDate endDate");
+      if (!iep || !iep.isActive) return res.status(404).json({ message: "IEP Plan not found" });
 
     if (String(iep.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "Access denied: not your IEP plan" });
@@ -206,12 +231,17 @@ export const assignToIEP = async (req, res, next) => {
       return res.status(400).json({ message: "studentId does not match this IEP plan" });
     }
 
-    const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
-    if (!goalExists) {
-      return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
-    }
+      const goalExists = iep.goals.some((g) => String(g._id) === String(goalId));
+      if (!goalExists) {
+        return res.status(400).json({ message: "goalId does not belong to this IEP plan" });
+      }
 
-    // ✅ fetch activity with requirements + type
+      const dueDateError = validateDueDateWithinIEP(dueDate, iep);
+      if (dueDateError) {
+        return res.status(400).json({ message: dueDateError });
+      }
+
+    // ? fetch activity with requirements + type
     const activity = await Activity.findById(activityId).select("isActive requirements type");
     if (!activity || !activity.isActive) {
       return res.status(404).json({ message: "Activity not found" });
@@ -237,7 +267,7 @@ export const assignToIEP = async (req, res, next) => {
       studentId,
       activityId,
       goalId,
-      dueDate,
+        dueDate,
       activityMode: mode,
       assignedByTeacherId: req.user._id,
       status: "ASSIGNED",
@@ -359,7 +389,7 @@ export const getParentAssignments = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // ✅ FIX: support both parentId field and parentInfo.parentUser
+    // ? FIX: support both parentId field and parentInfo.parentUser
     const students = await Student.find({
       $or: [{ parentId }, { "parentInfo.parentUser": parentId }],
     }).select("_id");
@@ -419,7 +449,7 @@ export const tickDone = async (req, res, next) => {
     const activity = item.activityId;
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    // ✅ Mode-based actor control
+    // ? Mode-based actor control
     if (item.activityMode === "HOMEWORK") {
       // Parent only
       const own = await ensureParentOwnsActivity(item, req.user._id);
@@ -443,9 +473,7 @@ export const tickDone = async (req, res, next) => {
         });
       }
 
-      item.homeSupportTicked = true;
-      item.status = "COMPLETED";
-      await item.save();
+      await markStudentActivityTickDone({ item });
     } else {
       // SCHOOL mode: Teacher only
       if (req.user.role !== "TEACHER") {
@@ -469,30 +497,8 @@ export const tickDone = async (req, res, next) => {
         });
       }
 
-      // teacher completes directly
-      item.status = "COMPLETED";
-      await item.save();
+      await markStudentActivityTickDone({ item });
     }
-
-    // ✅ progress apply (once)
-if (!item.progressApplied) {
-  const progressNote =
-    item.activityMode === "SCHOOL" ? "Teacher marked school activity done" : "Parent ticked done";
-  const result = await applyIEPProgress({
-    iepId: item.iepId,
-    goalId: item.goalId,
-    delta: 5,
-    source: "TICK_DONE",
-    activityId: item.activityId?._id || item.activityId,
-    studentActivityId: item._id,
-    note: progressNote,
-  });
-
-  if (result.ok) {
-    item.progressApplied = true;
-    await item.save();
-  }
-}
 
     return successResponse(res, 200, "Marked done", item);
   } catch (err) {
@@ -513,7 +519,7 @@ export const submitQuizAttempt = async (req, res, next) => {
       return res.status(400).json({ message: "Not a quiz activity" });
     }
 
-    // ✅ actor control by mode
+    // ? actor control by mode
     if (item.activityMode === "HOMEWORK") {
       const own = await ensureParentOwnsActivity(item, req.user._id);
       if (!own.ok) return res.status(own.code).json({ message: own.message });
@@ -593,12 +599,12 @@ export const submitWork = async (req, res, next) => {
       return res.status(400).json({ message: "Quiz does not accept uploads. Use quiz-attempt." });
     }
 
-    // ✅ Do not allow changes after completion
+    // ? Do not allow changes after completion
     if (item.status === "COMPLETED") {
       return res.status(400).json({ message: "This activity is already completed" });
     }
 
-    // ✅ actor control by mode
+    // ? actor control by mode
     if (item.activityMode === "HOMEWORK") {
       if (req.user.role !== "PARENT") return res.status(403).json({ message: "Only parent can upload HOMEWORK" });
 
@@ -670,73 +676,20 @@ export const submitWork = async (req, res, next) => {
       }
     }
 
-    // ✅ Reject duplicate labels in same request (avoids confusion)
+    // ? Reject duplicate labels in same request (avoids confusion)
     const keySet = new Set(labels.map((x) => String(x || "").trim().toLowerCase()));
     if (keySet.size !== labels.length) {
       return res.status(400).json({ message: "Duplicate requirementLabels in the same request is not allowed" });
     }
 
-    // Normalize legacy -> submissions[]
-    normalizeExistingSubmissions(item);
-
-    // Map current submissions by label (for deletion later)
-    const existingByLabel = new Map(
-      (item.submissions || []).map((s) => [String(s.requirementLabel || "").trim(), s])
-    );
-
-    const folder = "special-education/submissions";
-
-    // Upload all new files first
-    const uploadedSubs = await Promise.all(
-      files.map(async (f, idx) => {
-        const requirementLabel = String(labels[idx] || "").trim();
-
-        const reqObj = findUploadRequirementByLabel(activity, requirementLabel);
-        if (!reqObj) {
-          const e = new Error(`Invalid requirementLabel: "${requirementLabel}"`);
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const uploadType = mimeToUploadType(f.mimetype || "");
-        const allowed = Array.isArray(reqObj.uploadTypes) ? reqObj.uploadTypes : [];
-        if (allowed.length > 0 && !allowed.includes(uploadType)) {
-          const e = new Error(`File type not allowed for "${requirementLabel}". Allowed: ${allowed.join(", ")}.`);
-          e.statusCode = 400;
-          throw e;
-        }
-
-        const result = await uploadBufferToCloudinary(f.buffer, folder, "auto");
-
-        return {
-          fileUrl: result.secure_url,
-          filePublicId: result.public_id,
-          fileType: f.mimetype || "",
-          requirementLabel,
-          note: String(notes[idx] || ""),
-          submittedAt: new Date(),
-        };
-      })
-    );
-
-    // Upsert into submissions[]
-    uploadedSubs.forEach((sub) => upsertSubmissionByLabel(item, sub));
-
-    // legacy (keep last)
-    item.submission = uploadedSubs[uploadedSubs.length - 1];
-
-    item.status = "SUBMITTED";
-    await item.save();
-
-    // ✅ IMPORTANT FIX: delete old Cloudinary files for replaced labels
-    await Promise.all(
-      uploadedSubs.map(async (sub) => {
-        const old = existingByLabel.get(String(sub.requirementLabel || "").trim());
-        if (old && old.filePublicId && old.filePublicId !== sub.filePublicId) {
-          await safeDestroyCloudinary(old.filePublicId, old.fileType);
-        }
-      })
-    );
+    await submitStudentActivityWork({
+      item,
+      activity,
+      files,
+      labels,
+      notes,
+      safeDestroyCloudinary,
+    });
 
     return successResponse(res, 200, "Submissions uploaded", item);
   } catch (err) {
@@ -813,25 +766,7 @@ export const markComplete = async (req, res, next) => {
       // SCHOOL mode: teacher can complete
     }
 
-    item.status = "COMPLETED";
-    await item.save();
-
-if (!item.progressApplied) {
-  const result = await applyIEPProgress({
-    iepId: item.iepId,
-    goalId: item.goalId,
-    delta: 5,
-    source: "TEACHER_COMPLETE",
-    activityId: item.activityId?._id || item.activityId,
-    studentActivityId: item._id,
-    note: "Teacher marked complete",
-  });
-
-  if (result.ok) {
-    item.progressApplied = true;
-    await item.save();
-  }
-}
+    await markStudentActivityCompleteByTeacher({ item });
 
     return successResponse(res, 200, "Marked completed", item);
   } catch (err) {
@@ -1143,8 +1078,20 @@ export const updateStudentActivityAssignment = async (req, res, next) => {
       return res.status(400).json({ message: "Cannot edit assignment after COMPLETED" });
     }
 
-    // dueDate update allowed anytime before completed
-    if (dueDate) item.dueDate = new Date(dueDate);
+      // dueDate update allowed anytime before completed, but must stay within the IEP plan range
+      if (dueDate) {
+        const iepForDueDate = await IEPPlan.findById(item.iepId).select("isActive startDate endDate");
+        if (!iepForDueDate || !iepForDueDate.isActive) {
+          return res.status(404).json({ message: "IEP Plan not found" });
+        }
+
+        const dueDateError = validateDueDateWithinIEP(dueDate, iepForDueDate);
+        if (dueDateError) {
+          return res.status(400).json({ message: dueDateError });
+        }
+
+        item.dueDate = new Date(dueDate);
+      }
 
     // For mode/goal changes, keep strict to avoid data inconsistency
     const hasAnyWork =

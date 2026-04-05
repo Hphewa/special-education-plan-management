@@ -5,6 +5,21 @@ export const goalCategories = ["Reading", "Math", "Behavior", "Communication", "
 export const measurementUnits = ["Words per minute", "Minutes", "Percentage", "Score"];
 export const measurementMethods = ["Observation", "Weekly assessment", "Quiz results"];
 
+export function getTodayDateInput() {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const timezoneOffsetMs = today.getTimezoneOffset() * 60 * 1000;
+  return new Date(today.getTime() - timezoneOffsetMs).toISOString().slice(0, 10);
+}
+
+function parseDateOnly(value) {
+  if (!value) return null;
+  const date = new Date(`${value}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return null;
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
 export const createPriorityArea = () => ({
   category: "Academic",
   description: "",
@@ -34,7 +49,7 @@ export const createInitialForm = () => ({
   planTitle: "",
   studentId: "",
   academicYear: "",
-  startDate: "",
+  startDate: getTodayDateInput(),
   endDate: "",
   planStatus: "DRAFT",
   strengths: "",
@@ -145,7 +160,7 @@ export function buildPlanPayload(form) {
   };
 }
 
-export function validatePlanForm(form, currentPlanStatus = null) {
+export function validatePlanForm(form, currentPlanStatus = null, originalStartDate = "") {
   if (!form.planTitle || !form.studentId || !form.academicYear || !form.startDate || !form.endDate) {
     return "Plan title, student, academic year, start date, and end date are required.";
   }
@@ -159,7 +174,21 @@ export function validatePlanForm(form, currentPlanStatus = null) {
     return "Academic year must be consecutive, for example 2025/2026.";
   }
 
-  if (new Date(form.startDate) > new Date(form.endDate)) {
+  const today = parseDateOnly(getTodayDateInput());
+  const startDate = parseDateOnly(form.startDate);
+  const endDate = parseDateOnly(form.endDate);
+  const initialStartDate = parseDateOnly(originalStartDate);
+
+  if (!startDate || !endDate) {
+    return "Please enter valid plan dates.";
+  }
+
+  const isStartDateChanged = !initialStartDate || startDate.getTime() !== initialStartDate.getTime();
+  if (isStartDateChanged && startDate < today) {
+    return "Start date cannot be in the past.";
+  }
+
+  if (startDate > endDate) {
     return "Start date must be before end date.";
   }
 
@@ -185,9 +214,18 @@ export function validatePlanForm(form, currentPlanStatus = null) {
     if (parseNumber(goal.targetValue) <= parseNumber(goal.baselineValue)) {
       return `Target value must be greater than baseline for "${goal.goalTitle || "each goal"}".`;
     }
+
+    const reviewDate = parseDateOnly(goal.reviewDate);
+    if (!reviewDate) {
+      return `Review date is invalid for "${goal.goalTitle || "a goal"}".`;
+    }
+
+    if (reviewDate < startDate || reviewDate > endDate) {
+      return `Review date for "${goal.goalTitle || "a goal"}" must be between the plan start date and end date.`;
+    }
   }
 
-  if (form.planStatus === "ACTIVE" && new Date(form.startDate) > new Date()) {
+  if (form.planStatus === "ACTIVE" && startDate > today) {
     return "An ACTIVE plan cannot start in the future.";
   }
 
@@ -203,8 +241,8 @@ export function validatePlanForm(form, currentPlanStatus = null) {
 }
 
 export function validateGoalActivityAssignments(form) {
-  const startDate = form.startDate ? new Date(form.startDate) : null;
-  const endDate = form.endDate ? new Date(form.endDate) : null;
+  const startDate = parseDateOnly(form.startDate);
+  const endDate = parseDateOnly(form.endDate);
 
   for (const { goal, index } of getValidGoalEntries(form)) {
     const seenActivityIds = new Set();
@@ -225,7 +263,11 @@ export function validateGoalActivityAssignments(form) {
       }
       seenActivityIds.add(activityId);
 
-      const due = new Date(dueDate);
+      const due = parseDateOnly(dueDate);
+      if (!due) {
+        return `Activity due date for Goal ${index + 1} is invalid.`;
+      }
+
       if (startDate && !Number.isNaN(startDate.getTime()) && due < startDate) {
         return `Activity due date for Goal ${index + 1} cannot be before the plan start date.`;
       }
