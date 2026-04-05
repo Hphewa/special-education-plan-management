@@ -3,23 +3,26 @@
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
-  "type": "module",
   "scripts": {
-    "test": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "test": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
     "test:unit": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/unit --runInBand",
-    "test:integration": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
-    "test:coverage": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand",
-    "test:performance": "artillery run tests/performance/artillery.yml",
+    "test:integration": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
+    "test:coverage": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand",
+    "test:performance": "artillery run tests/performance/meeting.artillery.yml",
     "dev": "nodemon src/index.js",
     "start": "node src/index.js"
-  },
-  "jest": {
-    "testEnvironment": "node",
-    "setupFilesAfterEnv": ["<rootDir>/jest.setup.js"]
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
+  "type": "module",
+  "jest": {
+    "testEnvironment": "node",
+    "setupFilesAfterEnv": [
+      "<rootDir>/jest.setup.js"
+    ],
+    "transform": {}
+  },
   "dependencies": {
     "@google-cloud/translate": "^9.3.0",
     "bcryptjs": "^3.0.3",
