@@ -15,7 +15,6 @@ export const listUsers = async (req, res, next) => {
 
     const filter = {};
     if (role) filter.role = role;
-    if (isActive !== undefined) filter.isActive === (isActive === "true");
     if (isActive !== undefined) filter.isActive = isActive === "true";
     if (q) {
       filter.$or = [
