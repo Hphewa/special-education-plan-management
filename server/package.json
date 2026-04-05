@@ -4,6 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+
     "test": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
     "test:unit": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/unit --runInBand",
     "test:integration": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
@@ -11,6 +12,10 @@
     "test:performance": "artillery run tests/performance/artillery.yml",
     "test:performance:activity": "artillery run tests/performance/activity.artillery.yml",
     "test:performance:studentActivity": "artillery run tests/performance/studentActivity.artillery.yml",
+    "test:meeting": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
+    "test:integration:meeting": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
+    "test:coverage:meeting": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand",
+    "test:performance:meeting": "artillery run tests/performance/meeting.artillery.yml",
     "dev": "nodemon src/index.js",
     "start": "node src/index.js"
   },
@@ -23,6 +28,7 @@
     "transform": {},
     "testTimeout": 30000,
     "setupFilesAfterEnv": ["<rootDir>/jest.setup.js"]
+
   },
   "dependencies": {
     "@google-cloud/translate": "^9.3.0",

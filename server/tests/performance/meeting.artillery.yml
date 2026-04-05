@@ -1,0 +1,13 @@
+config:
+  target: "http://localhost:5000"
+  phases:
+    - duration: 30
+      arrivalRate: 5
+
+scenarios:
+  - name: "Get meetings"
+    flow:
+      - get:
+          url: "/api/meetings"
+          headers:
+            Authorization: "Bearer {{ $processEnvironment.MEETING_TEST_TOKEN }}"
