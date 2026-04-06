@@ -39,11 +39,20 @@ app.use("/api/test-mail", testMailRoutes);
 
 app.use(helmet());
 app.use(morgan("dev"));
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://special-education-plan-management.vercel.app",
+  "https://special-education-plan-management-7xf048nja-hphewas-projects.vercel.app"
+];
+
 app.use(cors({
-  origin: [
-    "http://localhost:5173",
-    "https://special-education-plan-management.vercel.app/"
-  ],
+  origin: function (origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) {
+      callback(null, true);
+    } else {
+      callback(new Error("Not allowed by CORS"));
+    }
+  },
   credentials: true
 }));
 

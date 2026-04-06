@@ -10,7 +10,7 @@
     "test:unit": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/unit --runInBand",
     "test:integration": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest tests/integration --runInBand",
     "test:coverage": "cross-env NODE_ENV=test NODE_OPTIONS=--experimental-vm-modules jest --coverage --runInBand",
-    "test:performance": "artillery run tests/performance/artillery.yml",
+    "test:performance": "artillery run tests/performance",
     "test:performance:activity": "artillery run tests/performance/activity.artillery.yml",
     "test:performance:studentActivity": "artillery run tests/performance/studentActivity.artillery.yml",
     "test:meeting": "cross-env NODE_ENV=test USE_TEST_DB=true NODE_OPTIONS=--experimental-vm-modules jest --runInBand",
