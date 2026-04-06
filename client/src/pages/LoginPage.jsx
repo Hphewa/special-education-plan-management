@@ -9,9 +9,9 @@ import { safeMessage } from "../lib/utils.js";
 import loginBackgroundImage from "../images/login.jpg";
 
 const loginHighlights = [
-  "Keep the same secure backend login flow.",
-  "Teachers, parents, and admins use their existing accounts.",
-  "Passwords and permissions stay controlled by the backend.",
+  "Your account is set up by the BrightPath administration team.",
+  "Teachers, parents, and admins each have a personalised workspace based on their role.",
+  "If you have trouble signing in, contact the BrightPath office for account support.",
 ];
 
 export default function LoginPage() {
@@ -48,8 +48,8 @@ export default function LoginPage() {
   return (
     <AuthPageFrame
       eyebrow="Welcome back"
-      title="Sign in to continue supporting students with clarity."
-      subtitle="Use your existing BrightPath account to access the correct role-based workspace."
+      title="Sign in to your BrightPath account."
+      subtitle="Access your personalised portal to manage student plans, meetings, and progress updates."
       heroBackgroundImage={loginBackgroundImage}
       aside={loginHighlights.map((item) => (
         <div key={item} className="rounded-[24px] bg-white/76 px-4 py-4 text-sm leading-6 text-slate-700">
@@ -61,9 +61,9 @@ export default function LoginPage() {
         <p className="text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--accent-deep)]">
           Sign in
         </p>
-        <h2 className="section-title mt-4 text-3xl font-bold text-slate-900">Access your workspace</h2>
+        <h2 className="section-title mt-4 text-3xl font-bold text-slate-900">Sign in to BrightPath</h2>
         <p className="mt-2 text-sm leading-6 text-slate-600">
-          Enter the same email and password already managed by your backend system.
+          Enter the email address and password provided to you by the BrightPath team.
         </p>
 
         <form className="mt-8 space-y-5" onSubmit={handleSubmit}>
@@ -73,7 +73,7 @@ export default function LoginPage() {
               type="email"
               value={form.email}
               onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))}
-              placeholder="name@example.com"
+              placeholder="name@gmail.com"
               autoComplete="email"
               required
             />

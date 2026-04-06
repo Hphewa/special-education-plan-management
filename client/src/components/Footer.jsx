@@ -38,7 +38,7 @@ export default function Footer({ compact = false }) {
           <div className="mt-4 flex flex-col gap-3 text-sm text-[color:var(--muted)]">
             <a href="#home">Home</a>
             <a href="#about">About Us</a>
-            <a href="#contact">Contact</a>
+            <a href="#contact">Contact Us</a>
             <Link to="/login">Login</Link>
           </div>
         </div>
@@ -46,7 +46,7 @@ export default function Footer({ compact = false }) {
         <div>
           <p className="text-sm font-bold text-[color:var(--text)]">Contact</p>
           <div className="mt-4 space-y-3 text-sm leading-6 text-[color:var(--muted)]">
-            <p>BrightPath helps schools, teachers, and families work together with more clarity and confidence.</p>
+            <p>BrightPath has been dedicated to special education excellence since 2020. Founded by Mr. Kumara Samaranayake, we support students and families across Sri Lanka.</p>
             <p>&copy; {new Date().getFullYear()} {SYSTEM_NAME}</p>
           </div>
         </div>
