@@ -6,9 +6,10 @@ import StudentActivity from "../../../src/models/studentActivityModel.js";
 import Student from "../../../src/models/studentModel.js";
 import IEPPlan from "../../../src/models/iepPlanModel.js";
 import { buildValidIEP, buildValidStudent } from "../helpers/builders.js";
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
-await jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
-  protect: (req, res, next) => {
+jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
+  protect: (req, _res, next) => {
     req.user = {
       _id: req.headers["x-test-user-id"],
       role: req.headers["x-test-role"],
@@ -26,6 +27,18 @@ await jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () =
 const { default: app } = await import("../../../src/app.js");
 
 describe("StudentActivity API Integration Tests", () => {
+  beforeAll(async () => {
+    await connectTestDB();
+  });
+
+  afterAll(async () => {
+    await closeTestDB();
+  });
+
+  beforeEach(async () => {
+    await clearTestDB();
+  });
+
   it("PATCH /api/student-activities/:id/tick-done returns 400 when upload is required", async () => {
     const parentId = new mongoose.Types.ObjectId();
     const teacherId = new mongoose.Types.ObjectId();

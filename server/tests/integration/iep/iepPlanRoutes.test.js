@@ -4,22 +4,18 @@ import mongoose from "mongoose";
 import Student from "../../../src/models/studentModel.js";
 import IEPPlan from "../../../src/models/iepPlanModel.js";
 import { buildValidStudentPayload } from "../../setup/studentFixtures.js";
-import {
-  connectTestDB,
-  clearTestDB,
-  closeTestDB,
-} from "../../setup/testDb.js";
-
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
 jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
-  protect: (req, res, next) => {
+  protect: (req, _res, next) => {
+    const idHeader = req.headers["x-test-user-id"];
     req.user = {
-      _id: new mongoose.Types.ObjectId("64b000000000000000000010"),
-      role: "TEACHER",
+      _id: idHeader ? new mongoose.Types.ObjectId(idHeader) : new mongoose.Types.ObjectId(),
+      role: req.headers["x-test-role"] || "TEACHER",
     };
     next();
   },
-  authorize: () => (req, res, next) => next(),
+  authorize: () => (_req, _res, next) => next(),
 }));
 
 describe("IEP Plan Routes", () => {
@@ -32,16 +28,14 @@ describe("IEP Plan Routes", () => {
     await connectTestDB();
   });
 
-  afterEach(async () => {
-    await clearTestDB();
-  });
-
   afterAll(async () => {
     await closeTestDB();
   });
 
   beforeEach(async () => {
-    teacherId = new mongoose.Types.ObjectId("64b000000000000000000010");
+    await clearTestDB();
+
+    teacherId = new mongoose.Types.ObjectId();
     studentId = new mongoose.Types.ObjectId();
 
     await Student.create(buildValidStudentPayload({
@@ -72,7 +66,11 @@ describe("IEP Plan Routes", () => {
       ],
     };
 
-    const res = await request(app).post("/api/iep-plans").send(payload);
+    const res = await request(app)
+      .post("/api/iep-plans")
+      .set("x-test-user-id", teacherId.toString())
+      .set("x-test-role", "TEACHER")
+      .send(payload);
 
     expect(res.statusCode).toBe(201);
     expect(res.body.message).toBe("IEP Plan created");
@@ -91,7 +89,11 @@ describe("IEP Plan Routes", () => {
       endDate: "2099-12-31",
     };
 
-    const res = await request(app).post("/api/iep-plans").send(payload);
+    const res = await request(app)
+      .post("/api/iep-plans")
+      .set("x-test-user-id", teacherId.toString())
+      .set("x-test-role", "TEACHER")
+      .send(payload);
 
     expect(res.statusCode).toBe(400);
     expect(res.body.message).toBe("academicYear must be like 2025/2026");
@@ -110,7 +112,10 @@ describe("IEP Plan Routes", () => {
       goals: [],
     });
 
-    const res = await request(app).get("/api/iep-plans");
+    const res = await request(app)
+      .get("/api/iep-plans")
+      .set("x-test-user-id", teacherId.toString())
+      .set("x-test-role", "TEACHER");
 
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe("IEP Plans fetched");

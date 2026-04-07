@@ -4,17 +4,18 @@ import mongoose from "mongoose";
 import IEPPlan from "../../../src/models/iepPlanModel.js";
 import Student from "../../../src/models/studentModel.js";
 import { buildValidStudentPayload } from "../../setup/studentFixtures.js";
-
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
 jest.unstable_mockModule("../../../src/middleware/authMiddleware.js", () => ({
-  protect: (req, res, next) => {
+  protect: (req, _res, next) => {
+    const idHeader = req.headers["x-test-user-id"];
     req.user = {
-      _id: new mongoose.Types.ObjectId("64b000000000000000000001"),
-      role: "TEACHER",
+      _id: idHeader ? new mongoose.Types.ObjectId(idHeader) : new mongoose.Types.ObjectId(),
+      role: req.headers["x-test-role"] || "TEACHER",
     };
     next();
   },
-  authorize: () => (req, res, next) => next(),
+  authorize: () => (_req, _res, next) => next(),
 }));
 
 describe("IEP Progress Routes", () => {
@@ -24,11 +25,18 @@ describe("IEP Progress Routes", () => {
   let studentId;
 
   beforeAll(async () => {
+    await connectTestDB();
     app = (await import("../../../src/app.js")).default;
   });
 
+  afterAll(async () => {
+    await closeTestDB();
+  });
+
   beforeEach(async () => {
-    teacherId = new mongoose.Types.ObjectId("64b000000000000000000001");
+    await clearTestDB();
+
+    teacherId = new mongoose.Types.ObjectId();
     studentId = new mongoose.Types.ObjectId();
 
     await Student.create(buildValidStudentPayload({
@@ -65,7 +73,10 @@ describe("IEP Progress Routes", () => {
   });
 
   test("GET /api/iep-progress/:iepId/summary should return summary", async () => {
-    const res = await request(app).get(`/api/iep-progress/${planId}/summary`);
+    const res = await request(app)
+      .get(`/api/iep-progress/${planId}/summary`)
+      .set("x-test-user-id", teacherId.toString())
+      .set("x-test-role", "TEACHER");
 
     expect(res.statusCode).toBe(200);
     expect(res.body.message).toBe("IEP progress summary");
@@ -74,7 +85,11 @@ describe("IEP Progress Routes", () => {
   });
 
   test("GET /api/iep-progress/:iepId/summary should return 400 for invalid id", async () => {
-    const res = await request(app).get("/api/iep-progress/123/summary");
+    const res = await request(app)
+      .get("/api/iep-progress/123/summary")
+      .set("x-test-user-id", teacherId.toString())
+      .set("x-test-role", "TEACHER");
+
     expect(res.statusCode).toBe(400);
     expect(res.body.message).toBe("Invalid iepId");
   });
