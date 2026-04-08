@@ -267,7 +267,7 @@ export default function StudentsPage() {
 
     return (
       <>
-        <Link key={`${student._id}-payments`} to="/payments">
+        <Link key={`${student._id}-payments`} to={`/payments?studentId=${encodeURIComponent(student._id)}`}>
           <Button variant="ghost">Payments</Button>
         </Link>
         <Link key={`${student._id}-meetings`} to="/meetings">

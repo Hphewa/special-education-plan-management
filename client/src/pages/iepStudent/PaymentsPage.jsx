@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import PaymentOptionsSection from "../../components/students/PaymentOptionsSection.jsx";
 import api from "../../lib/api.js";
 import {
+  Button,
   EmptyState,
   Notice,
   PageIntro,
@@ -11,9 +13,25 @@ import { normalizeStudentRecord } from "../../lib/studentProfile.js";
 import { safeMessage } from "../../lib/utils.js";
 
 export default function PaymentsPage() {
+  const [searchParams] = useSearchParams();
   const [students, setStudents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const selectedStudentId = searchParams.get("studentId") || "";
+
+  const visibleStudents = useMemo(() => {
+    if (!selectedStudentId) return students;
+    return students.filter((student) => String(student._id) === String(selectedStudentId));
+  }, [selectedStudentId, students]);
+
+  const selectedStudent = useMemo(
+    () => visibleStudents.find((student) => String(student._id) === String(selectedStudentId)) || null,
+    [selectedStudentId, visibleStudents]
+  );
+
+  const subtitle = selectedStudentId
+    ? "Use the current backend payment rules for the selected child only."
+    : "Choose either the Stripe demo checkout or the existing slip upload flow for each linked child using the current backend payment rules.";
 
   async function load() {
     setLoading(true);
@@ -46,7 +64,14 @@ export default function PaymentsPage() {
       <PageIntro
         eyebrow="Parent"
         title="Payments"
-        subtitle="Choose either the Stripe demo checkout or the existing slip upload flow for each linked child using the current backend payment rules."
+        subtitle={subtitle}
+        actions={
+          selectedStudentId ? (
+            <Link to="/payments">
+              <Button variant="secondary">View all children</Button>
+            </Link>
+          ) : null
+        }
       />
 
       {error ? <Notice tone="error">{error}</Notice> : null}
@@ -59,9 +84,20 @@ export default function PaymentsPage() {
           text="Payment actions become available when your child account is linked to a student profile."
           showIcon={false}
         />
+      ) : selectedStudentId && !selectedStudent ? (
+        <EmptyState
+          title="Selected child not found"
+          text="That payment view is not available for this parent account. You can return to the full payments page and choose another child."
+          showIcon={false}
+          actions={
+            <Link to="/payments">
+              <Button>Open all payments</Button>
+            </Link>
+          }
+        />
       ) : (
         <div className="space-y-6">
-          {students.map((student) => (
+          {visibleStudents.map((student) => (
             <PaymentOptionsSection
               key={student._id}
               student={student}

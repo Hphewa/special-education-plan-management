@@ -114,4 +114,15 @@ describe('StudentsPage — Parent', () => {
     await act(async () => { renderPage(parentUser); });
     expect(screen.getByText('Linked children')).toBeInTheDocument();
   });
+
+  it('links parent payment actions to the selected child payment view', async () => {
+    api.get.mockResolvedValue({ data: mockStudents });
+    await act(async () => { renderPage(parentUser); });
+
+    await waitFor(() => {
+      const paymentLinks = screen.getAllByRole('link', { name: /payments/i });
+      expect(paymentLinks.some((link) => link.getAttribute('href') === '/payments?studentId=s1')).toBe(true);
+      expect(paymentLinks.some((link) => link.getAttribute('href') === '/payments?studentId=s2')).toBe(true);
+    });
+  });
 });
