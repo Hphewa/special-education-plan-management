@@ -31,7 +31,7 @@ Group: `SE45 - AF (SE3040)`
 - Backend: `https://special-education-backend.onrender.com/`
 
 ## Repository URL
-`https://github.com/<your-username>/special-education-plan-management`
+`https://github.com/Hphewa/special-education-plan-management.git`
 
 ## Technology Stack
 
