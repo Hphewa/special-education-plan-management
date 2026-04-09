@@ -28,14 +28,7 @@ export default function PaymentSlipUploadForm({
 
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
-      <div>
-        <p className="text-lg font-bold text-slate-900">Upload Bank Slip</p>
-        <p className="mt-1 text-sm leading-6 text-slate-600">
-          Upload your payment receipt for admin approval using the existing slip flow.
-        </p>
-      </div>
-
-      <Field label="Choose receipt file" hint="Accepted formats depend on the current backend upload settings.">
+      <Field label="Choose your receipt file" hint="You can upload a PDF or an image of your payment receipt.">
         <Input
           type="file"
           accept=".pdf,image/*"

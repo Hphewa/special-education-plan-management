@@ -29,6 +29,16 @@ function renderPage() {
   );
 }
 
+function renderPageAt(entry = '/payments') {
+  return render(
+    <MemoryRouter initialEntries={[entry]}>
+      <AuthContext.Provider value={{ user: parentUser, token: 'tok', isAuthenticated: true, booting: false }}>
+        <PaymentsPage />
+      </AuthContext.Provider>
+    </MemoryRouter>
+  );
+}
+
 describe('PaymentsPage', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -66,5 +76,22 @@ describe('PaymentsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Unauthorized access')).toBeInTheDocument();
     });
+  });
+
+  it('shows only the selected child when studentId is provided in the URL', async () => {
+    api.get.mockResolvedValue({
+      data: [
+        { _id: 's1', fullName: 'Alice Smith', enrolmentStatus: 'ACTIVE', paymentStatus: 'NOT_PAID' },
+        { _id: 's2', fullName: 'Bob Jones', enrolmentStatus: 'ACTIVE', paymentStatus: 'NOT_PAID' },
+      ],
+    });
+
+    await act(async () => { renderPageAt('/payments?studentId=s2'); });
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment options for Bob Jones')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Payment options for Alice Smith')).not.toBeInTheDocument();
   });
 });

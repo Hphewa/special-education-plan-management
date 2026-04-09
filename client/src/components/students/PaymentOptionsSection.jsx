@@ -80,7 +80,7 @@ export default function PaymentOptionsSection({
   );
 
   const slipUploadedText = useMemo(() => {
-    if (!student?.paymentSlip?.url) return "No bank slip has been uploaded yet.";
+    if (!student?.paymentSlip?.url) return "You have not uploaded a payment receipt yet.";
 
     return `${student.paymentSlip?.name || "Payment slip"} uploaded ${formatDateTime(
       student.paymentSlip?.uploadedAt
@@ -211,7 +211,7 @@ export default function PaymentOptionsSection({
 
       <div className="mt-5">
         <Notice tone="info">
-          Demo mode: use Stripe test payment details only. No real card is required for testing.
+          Demo mode: use Stripe test payment details only.
         </Notice>
       </div>
 
@@ -233,7 +233,7 @@ export default function PaymentOptionsSection({
 
           <OptionCard
             title="Upload Bank Slip"
-            subtitle="Upload your payment receipt for admin approval"
+            subtitle="Upload your payment receipt so the school can review and confirm it."
           >
             <PaymentSlipUploadForm
               onSubmit={handleSlipUpload}
@@ -247,7 +247,7 @@ export default function PaymentOptionsSection({
             <div className="mt-4 rounded-[22px] bg-[#F7F4ED] px-4 py-3 text-sm leading-6 text-slate-600">
               <p>{slipUploadedText}</p>
               <p className="mt-2">
-                After upload, the backend keeps enrolment pending until admin approval is completed.
+                Once you upload it, your child's payment will stay under review until the school approves it.
               </p>
             </div>
           </OptionCard>

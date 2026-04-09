@@ -65,7 +65,9 @@ describe('PaymentReturnPage — success mode', () => {
     api.get.mockResolvedValue({ data: mockStudent });
     await act(async () => { renderPage('success'); });
     await waitFor(() => {
-      expect(screen.getByRole('link', { name: /open payments/i })).toBeInTheDocument();
+      const link = screen.getByRole('link', { name: /open payments/i });
+      expect(link).toBeInTheDocument();
+      expect(link.getAttribute('href')).toBe('/payments?studentId=s1');
     });
   });
 

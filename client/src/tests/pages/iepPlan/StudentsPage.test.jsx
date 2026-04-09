@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../../../context/authContext.js';
-import StudentsPage from '../../../pages/iepPlan/StudentsPage.jsx';
+import StudentsPage from '../../../pages/iepStudent/StudentsPage.jsx';
 
 vi.mock('../../../lib/api.js', () => ({
   default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
@@ -113,5 +113,16 @@ describe('StudentsPage — Parent', () => {
     api.get.mockResolvedValue({ data: [] });
     await act(async () => { renderPage(parentUser); });
     expect(screen.getByText('Linked children')).toBeInTheDocument();
+  });
+
+  it('links parent payment actions to the selected child payment view', async () => {
+    api.get.mockResolvedValue({ data: mockStudents });
+    await act(async () => { renderPage(parentUser); });
+
+    await waitFor(() => {
+      const paymentLinks = screen.getAllByRole('link', { name: /payments/i });
+      expect(paymentLinks.some((link) => link.getAttribute('href') === '/payments?studentId=s1')).toBe(true);
+      expect(paymentLinks.some((link) => link.getAttribute('href') === '/payments?studentId=s2')).toBe(true);
+    });
   });
 });

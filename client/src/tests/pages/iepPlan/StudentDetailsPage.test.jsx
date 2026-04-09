@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { AuthContext } from '../../../context/authContext.js';
-import StudentDetailsPage from '../../../pages/iepPlan/StudentDetailsPage.jsx';
+import StudentDetailsPage from '../../../pages/iepStudent/StudentDetailsPage.jsx';
 
 vi.mock('../../../lib/api.js', () => ({
   default: { get: vi.fn(), put: vi.fn(), post: vi.fn(), delete: vi.fn() },
