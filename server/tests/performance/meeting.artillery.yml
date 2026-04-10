@@ -2,7 +2,14 @@ config:
   target: "http://localhost:5000"
   phases:
     - duration: 30
+      arrivalRate: 2
+      name: "Warm up"
+    - duration: 60
       arrivalRate: 5
+      name: "Normal load"
+    - duration: 30
+      arrivalRate: 8
+      name: "Peak load"
 
 scenarios:
   - name: "Get meetings"
