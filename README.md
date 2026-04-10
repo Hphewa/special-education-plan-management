@@ -61,13 +61,6 @@ Group: `SE45 - AF (SE3040)`
 - Supertest
 - Artillery
 
-## Repository Structure
-```text
-special-education-plan-management/
-├── client/   # React frontend
-├── server/   # Express backend
-└── README.md
-```
 
 ## Setup Instructions
 
