@@ -179,6 +179,20 @@ export function hasMeetingStarted(meeting) {
   return new Date() >= start;
 }
 
+export function hasMeetingCompleted(meeting) {
+  if (!meeting?.endAt) return false;
+  const end = new Date(meeting.endAt);
+  if (Number.isNaN(end.getTime())) return false;
+  return new Date() >= end;
+}
+
+export function canOpenMeetingLink(meeting) {
+  if (!meeting?.meetingLink) return false;
+  if (!hasMeetingStarted(meeting)) return false;
+  if (hasMeetingCompleted(meeting)) return false;
+  return true;
+}
+
 export function extractReviewPlanIds(reviewLinks, studentId) {
   const link = (reviewLinks || []).find((item) => String(item.studentId) === String(studentId));
   return Array.isArray(link?.iepPlanIds)
