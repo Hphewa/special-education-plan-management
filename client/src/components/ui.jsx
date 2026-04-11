@@ -140,7 +140,8 @@ export function Badge({ children, tone = "slate", className }) {
     orange: "bg-[#FFE9CB] text-[#8D6134]",
     rose: "bg-[#EEE7FF] text-[#6653A8]",
     blue: "bg-[#E4EAFF] text-[#435EA8]",
-  }[tone];
+    custom: "",
+  }[tone] || "";
 
   return (
     <span

@@ -227,10 +227,14 @@ export default function ActivitiesPage() {
                         <p className="mt-2 text-sm leading-7 text-slate-600">{activity.description}</p>
                       </div>
                       <div className="flex flex-wrap justify-end gap-2">
-                        <Badge className={`shrink-0 self-start shadow-sm ${getActivityTypeChipClass(activity.type)}`}>
+                        <Badge
+                          tone="custom"
+                          className={`shrink-0 self-start shadow-sm ${getActivityTypeChipClass(activity.type)}`}
+                        >
                           {titleize(activity.type)} Activity
                         </Badge>
                         <Badge
+                          tone="custom"
                           className={`shrink-0 self-start shadow-sm ${getUploadNeedChipClass(
                             activity.requirements?.some((requirement) => requirement.needsUpload)
                           )}`}
