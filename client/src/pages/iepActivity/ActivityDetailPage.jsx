@@ -359,14 +359,6 @@ export default function ActivityDetailPage() {
                     : "This activity can use the simple tick-done flow in the right role and mode."}
               </p>
             </div>
-
-            {canManage ? (
-              <div className="mt-5">
-                <Notice>
-                  This page is view-only. Use the edit page to manage quiz media, resources, uploaded files, or activity status.
-                </Notice>
-              </div>
-            ) : null}
           </Card>
 
           <Card>
