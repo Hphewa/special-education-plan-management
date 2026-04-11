@@ -521,7 +521,7 @@ export default function StudentDetailsPage() {
       <ConfirmDialog
         open={approveOpen}
         title="Approve this payment slip?"
-        message="Approving the slip will activate the student according to the existing backend enrolment flow."
+        message="Approving this payment slip will confirm the student’s enrolment and mark the student as active in the system."
         confirmLabel="Approve slip"
         onConfirm={() => handleApproval("approve")}
         onCancel={() => setApproveOpen(false)}
