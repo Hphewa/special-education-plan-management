@@ -9,6 +9,8 @@ export const APP_NAV_BY_ROLE = {
     { to: "/users", label: "Users", hint: "Accounts and roles" },
     { to: "/students", label: "Students", hint: "Learner records" },
     { to: "/iep-plans", label: "IEP Plans", hint: "Plan library" },
+    { to: "/activities", label: "Activities", hint: "Shared activity library" },
+    { to: "/assignments", label: "Assignments", hint: "Assignment audit" },
     { to: "/meetings", label: "Meetings", hint: "Schedules and follow-up" },
     { to: "/profile", label: "Profile", hint: "Account details" },
   ],

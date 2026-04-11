@@ -1,4 +1,5 @@
 import Activity from "../models/activityModel.js";
+import StudentActivity from "../models/studentActivityModel.js";
 import { successResponse } from "../utils/response.js";
 import { uploadBufferToCloudinary } from "../middleware/uploadMiddleware.js";
 import {
@@ -66,7 +67,7 @@ export const createActivity = async (req, res, next) => {
 // GET /api/activities?type=&tag=&search=&page=&limit=
 export const getActivities = async (req, res, next) => {
   try {
-    const { type, search, page = 1, limit = 10, includeInactive } = req.query;
+    const { type, search, teacherId, page = 1, limit = 10, includeInactive } = req.query;
 
     const filter = {};
 
@@ -77,6 +78,7 @@ export const getActivities = async (req, res, next) => {
 
     if (type) filter.type = type;
     if (search) filter.title = { $regex: search, $options: "i" };
+    if (teacherId) filter.createdByTeacherId = teacherId;
 
     const pg = Math.max(1, Number(page) || 1);
     const lim = Math.min(50, Math.max(1, Number(limit) || 10));
@@ -479,8 +481,13 @@ export const deleteActivityPermanently = async (req, res, next) => {
     const activity = await Activity.findById(id);
     if (!activity) return res.status(404).json({ message: "Activity not found" });
 
-    if (String(activity.createdByTeacherId) !== String(req.user._id)) {
+    if (req.user.role !== "ADMIN" && String(activity.createdByTeacherId) !== String(req.user._id)) {
       return res.status(403).json({ message: "You can only delete your own activities" });
+    }
+
+    const linkedAssignment = await StudentActivity.findOne({ activityId: id, isActive: { $ne: false } }).select("_id");
+    if (linkedAssignment) {
+      return res.status(400).json({ message: "This activity cannot be deleted because it is still linked to assignments." });
     }
 
     const resources = Array.isArray(activity.resources) ? activity.resources : [];

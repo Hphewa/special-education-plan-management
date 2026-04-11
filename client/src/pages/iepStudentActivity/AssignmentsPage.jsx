@@ -15,7 +15,7 @@ import {
   Select,
 } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
-import { fetchActivities, getActivityTypeTone, titleize as titleizeActivity } from "../iepActivity/activityShared.js";
+import { fetchActivities, getActivityTypeChipClass, getActivityTypeTone, titleize as titleizeActivity } from "../iepActivity/activityShared.js";
 import {
   ACTIVITY_MODES,
   ACTIVITY_STATUSES,
@@ -32,7 +32,6 @@ import {
   getStatusTone,
   tickDone,
   titleize,
-  unassignActivity,
   updateAssignment,
   validateAssignmentForm,
 } from "./studentActivityShared.js";
@@ -53,8 +52,10 @@ export default function AssignmentsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [filters, setFilters] = useState({
-    status: "ALL",
+    search: "",
     studentId: "ALL",
+    status: "ALL",
+    iepId: "ALL",
     activityMode: "ALL",
   });
   const [form, setForm] = useState(() => ({
@@ -87,13 +88,18 @@ export default function AssignmentsPage() {
         });
         setItems(assignmentsRes.items || []);
       } else if (isAdmin) {
-        const assignmentsRes = await fetchAdminAssignments({
-          status: filters.status === "ALL" ? undefined : filters.status,
-          studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
-          activityMode: filters.activityMode === "ALL" ? undefined : filters.activityMode,
-          limit: 50,
-        });
+        const [assignmentsRes, plansRes] = await Promise.all([
+          fetchAdminAssignments({
+            status: filters.status === "ALL" ? undefined : filters.status,
+            studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
+            iepId: filters.iepId === "ALL" ? undefined : filters.iepId,
+            activityMode: filters.activityMode === "ALL" ? undefined : filters.activityMode,
+            limit: 50,
+          }),
+          api.get("/iep-plans"),
+        ]);
         setItems(assignmentsRes.items || []);
+        setPlans(plansRes.data.data || []);
       }
       setError("");
     } catch (err) {
@@ -101,7 +107,7 @@ export default function AssignmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters.activityMode, filters.status, filters.studentId, isAdmin, isParent, isTeacher, user._id]);
+  }, [filters.activityMode, filters.iepId, filters.status, filters.studentId, isAdmin, isParent, isTeacher, user._id]);
 
   useEffect(() => {
     load();
@@ -136,6 +142,110 @@ export default function AssignmentsPage() {
     });
     return Array.from(map.values());
   }, [plans]);
+
+  const studentNameById = useMemo(() => {
+    const map = new Map();
+
+    plans.forEach((plan) => {
+      if (plan.studentId && plan.studentName) {
+        map.set(String(plan.studentId), plan.studentName);
+      }
+    });
+
+    items.forEach((item) => {
+      const studentId = item?.studentId?._id || item?.studentId;
+      const studentName = item?.studentId?.fullName;
+      if (studentId && studentName) {
+        map.set(String(studentId), studentName);
+      }
+    });
+
+    return map;
+  }, [items, plans]);
+
+  const planById = useMemo(() => {
+    const map = new Map();
+    plans.forEach((plan) => {
+      map.set(String(plan._id), plan);
+    });
+    return map;
+  }, [plans]);
+
+  const filterStudents = useMemo(() => {
+    if (isTeacher) return teacherStudents;
+
+    const map = new Map();
+
+    plans.forEach((plan) => {
+      if (plan.studentId && plan.studentName) {
+        map.set(String(plan.studentId), {
+          _id: String(plan.studentId),
+          fullName: plan.studentName,
+        });
+      }
+    });
+
+    items.forEach((item) => {
+      const studentId = item?.studentId?._id || item?.studentId;
+      const studentName = item?.studentId?.fullName || studentNameById.get(String(studentId));
+      if (studentId && studentName && !map.has(String(studentId))) {
+        map.set(String(studentId), {
+          _id: String(studentId),
+          fullName: studentName,
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [isTeacher, items, plans, studentNameById, teacherStudents]);
+
+  const filteredPlanOptions = useMemo(() => {
+    if (!(isTeacher || isAdmin)) return [];
+    if (filters.studentId === "ALL") return plans;
+    return plans.filter((plan) => String(plan.studentId) === String(filters.studentId));
+  }, [filters.studentId, isAdmin, isTeacher, plans]);
+
+  const filteredItems = useMemo(
+    () =>
+      items.filter((item) => {
+        const searchText = String(filters.search || "").trim().toLowerCase();
+        const activityTitle = String(item?.activityId?.title || "").toLowerCase();
+        const studentName = String(getStudentName(item) || "").toLowerCase();
+        const activityType = String(item?.activityId?.type || "").toLowerCase();
+
+        if (searchText) {
+          const matchesSearch =
+            activityTitle.includes(searchText) ||
+            studentName.includes(searchText) ||
+            activityType.includes(searchText);
+          if (!matchesSearch) return false;
+        }
+
+        if (filters.activityMode !== "ALL" && String(item?.activityMode || "") !== String(filters.activityMode)) {
+          return false;
+        }
+
+        if (filters.iepId !== "ALL" && String(item.iepId?._id || item.iepId) !== String(filters.iepId)) {
+          return false;
+        }
+        return true;
+      }),
+    [filters.activityMode, filters.iepId, filters.search, items]
+  );
+
+  useEffect(() => {
+    if (filters.iepId === "ALL") return;
+    const iepStillAvailable = filteredPlanOptions.some((plan) => String(plan._id) === String(filters.iepId));
+    if (!iepStillAvailable) {
+      setFilters((current) => ({ ...current, iepId: "ALL" }));
+    }
+  }, [filteredPlanOptions, filters.iepId]);
+
+  function getStudentName(item) {
+    const studentId = item?.studentId?._id || item?.studentId;
+    const plan = planById.get(String(item?.iepId?._id || item?.iepId));
+    return item?.studentId?.fullName || studentNameById.get(String(studentId)) || plan?.studentName || "";
+  }
 
   const selectedActivity = useMemo(
     () => activities.find((activity) => activity._id === form.activityId),
@@ -205,22 +315,8 @@ export default function AssignmentsPage() {
     }
   }
 
-  async function handleUnassign(id) {
-    if (!window.confirm("Unassign this activity?")) return;
-    setWorkingId(id);
-    try {
-      await unassignActivity(id);
-      setNotice("Assignment unassigned.");
-      await load();
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorkingId("");
-    }
-  }
-
   async function handleDelete(id) {
-    if (!window.confirm("Permanently delete this student activity record?")) return;
+    if (!window.confirm("Permanently delete this assignment? This is allowed only while it is still in Assigned status.")) return;
     setWorkingId(id);
     try {
       await deleteAssignmentPermanent(id);
@@ -354,7 +450,7 @@ export default function AssignmentsPage() {
                     <p className="mt-2 text-sm text-slate-600">{selectedActivity.description}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Badge tone={getActivityTypeTone(selectedActivity.type)}>
+                    <Badge className={`shadow-sm ${getActivityTypeChipClass(selectedActivity.type)}`}>
                       {titleizeActivity(selectedActivity.type)}
                     </Badge>
                     <Badge tone={selectedActivity.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
@@ -386,8 +482,40 @@ export default function AssignmentsPage() {
       ) : null}
 
       <Card>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div>
+        <div className={isParent ? "flex flex-col gap-4 md:flex-row md:items-end" : "grid gap-4 md:grid-cols-2 xl:grid-cols-4"}>
+          <div className={isParent ? "md:min-w-0 md:flex-1" : ""}>
+            <p className="mb-2 text-sm font-semibold text-slate-800">Search</p>
+            <Input
+              value={filters.search}
+              onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
+              placeholder="Search by activity, student, or type"
+            />
+          </div>
+
+          {(isTeacher || isAdmin) ? (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
+              <Select
+                value={filters.studentId}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    studentId: event.target.value,
+                    iepId: "ALL",
+                  }))
+                }
+              >
+                <option value="ALL">All students</option>
+                {filterStudents.map((student) => (
+                  <option key={student._id} value={student._id}>
+                    {student.fullName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : <div />}
+
+          <div className={isParent ? "md:w-[220px] lg:w-[260px]" : ""}>
             <p className="mb-2 text-sm font-semibold text-slate-800">Status</p>
             <Select
               value={filters.status}
@@ -404,23 +532,23 @@ export default function AssignmentsPage() {
 
           {(isTeacher || isAdmin) ? (
             <div>
-              <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
+              <p className="mb-2 text-sm font-semibold text-slate-800">IEP plan</p>
               <Select
-                value={filters.studentId}
-                onChange={(event) => setFilters((current) => ({ ...current, studentId: event.target.value }))}
+                value={filters.iepId}
+                onChange={(event) => setFilters((current) => ({ ...current, iepId: event.target.value }))}
               >
-                <option value="ALL">All students</option>
-                {(isTeacher ? teacherStudents : items.map((item) => item.studentId).filter(Boolean)).map((student) => (
-                  <option key={student._id} value={student._id}>
-                    {student.fullName}
+                <option value="ALL">All IEP plans</option>
+                {filteredPlanOptions.map((plan) => (
+                  <option key={plan._id} value={plan._id}>
+                    {plan.planTitle}
                   </option>
                 ))}
               </Select>
             </div>
           ) : <div />}
 
-          {isAdmin ? (
-            <div>
+          {(isAdmin || isParent) ? (
+            <div className={isParent ? "md:w-[220px] lg:w-[260px]" : ""}>
               <p className="mb-2 text-sm font-semibold text-slate-800">Mode</p>
               <Select
                 value={filters.activityMode}
@@ -442,7 +570,7 @@ export default function AssignmentsPage() {
 
       {loading ? (
         <LoadingBlock text="Loading assignments..." />
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <EmptyState
           title="No assignments found"
           text={isTeacher ? "Assign an activity to an IEP goal to get started." : "Assignments will appear here when they become available."}
@@ -450,8 +578,8 @@ export default function AssignmentsPage() {
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {items.map((item) => {
-            const student = item.studentId?.fullName || item.studentId || selectedPlan?.studentName || "";
+          {filteredItems.map((item) => {
+            const student = getStudentName(item);
             const canQuickTick = canTickDone({ item, role: user.role });
             const showQuizHint = canSubmitQuiz({ item, role: user.role });
             const showUploadHint = canSubmitWork({ item, role: user.role });
@@ -472,7 +600,9 @@ export default function AssignmentsPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone={getActivityTypeTone(item.activityId?.type)}>{titleizeActivity(item.activityId?.type)}</Badge>
+                  <Badge className={`shadow-sm ${getActivityTypeChipClass(item.activityId?.type)}`}>
+                    {titleizeActivity(item.activityId?.type)}
+                  </Badge>
                   <Badge tone={item.activityId?.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
                     {item.activityId?.requirements?.some((requirement) => requirement.needsUpload)
                       ? "Upload required"
@@ -495,15 +625,18 @@ export default function AssignmentsPage() {
                   <Link to={`/assignments/${item._id}`}>
                     <Button variant="secondary">View details</Button>
                   </Link>
-                  {isTeacher ? (
+                  {(isTeacher || isAdmin) ? (
                     <>
-                      <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
-                        Edit
-                      </Button>
-                      <Button variant="ghost" onClick={() => handleUnassign(item._id)} disabled={workingId === item._id || item.status === "COMPLETED"}>
-                        {workingId === item._id ? "Working..." : "Unassign"}
-                      </Button>
-                      <Button variant="danger" onClick={() => handleDelete(item._id)} disabled={workingId === item._id}>
+                      {isTeacher ? (
+                        <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
+                          Edit
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="danger"
+                        onClick={() => handleDelete(item._id)}
+                        disabled={workingId === item._id || item.status !== "ASSIGNED"}
+                      >
                         Delete
                       </Button>
                     </>

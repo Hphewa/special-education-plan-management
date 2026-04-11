@@ -6,6 +6,7 @@ import IEPPlan from "../../../src/models/iepPlanModel.js";
 import { tickDone, markComplete, submitQuizAttempt } from "../../../src/controllers/studentActivityController.js";
 import { buildValidIEP, buildValidStudent } from "../helpers/builders.js";
 import { jest } from "@jest/globals";
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
 function mockRes() {
   return {
@@ -23,6 +24,18 @@ function mockRes() {
 }
 
 describe("StudentActivity Controller Integration Tests", () => {
+  beforeAll(async () => {
+    await connectTestDB();
+  });
+
+  afterAll(async () => {
+    await closeTestDB();
+  });
+
+  beforeEach(async () => {
+    await clearTestDB();
+  });
+
   it("should not allow tick-done if upload is required", async () => {
     const parentId = new mongoose.Types.ObjectId();
     const teacherId = new mongoose.Types.ObjectId();
@@ -274,9 +287,7 @@ describe("StudentActivity Controller Integration Tests", () => {
         _id: studentId,
         fullName: "Quiz Student",
         assignedTeacher: teacherId,
-        parentInfo: {
-          parentUser: parentId,
-        },
+        parentInfo: { parentUser: parentId },
       })
     );
 
@@ -300,32 +311,17 @@ describe("StudentActivity Controller Integration Tests", () => {
         questions: [
           {
             q: "2 + 2",
-            options: [
-              { text: "3" },
-              { text: "4" },
-              { text: "5" },
-              { text: "6" },
-            ],
+            options: [{ text: "3" }, { text: "4" }, { text: "5" }, { text: "6" }],
             correctIndexes: [1],
           },
           {
             q: "Sky color",
-            options: [
-              { text: "Blue" },
-              { text: "Red" },
-              { text: "Green" },
-              { text: "Black" },
-            ],
+            options: [{ text: "Blue" }, { text: "Red" }, { text: "Green" }, { text: "Black" }],
             correctIndexes: [0],
           },
           {
             q: "Dog is a",
-            options: [
-              { text: "Bird" },
-              { text: "Fish" },
-              { text: "Animal" },
-              { text: "Tree" },
-            ],
+            options: [{ text: "Bird" }, { text: "Fish" }, { text: "Animal" }, { text: "Tree" }],
             correctIndexes: [2],
           },
         ],
@@ -370,9 +366,7 @@ describe("StudentActivity Controller Integration Tests", () => {
         _id: studentId,
         fullName: "Quiz Student 2",
         assignedTeacher: teacherId,
-        parentInfo: {
-          parentUser: parentId,
-        },
+        parentInfo: { parentUser: parentId },
       })
     );
 
@@ -396,32 +390,17 @@ describe("StudentActivity Controller Integration Tests", () => {
         questions: [
           {
             q: "1 + 1",
-            options: [
-              { text: "1" },
-              { text: "2" },
-              { text: "3" },
-              { text: "4" },
-            ],
+            options: [{ text: "1" }, { text: "2" }, { text: "3" }, { text: "4" }],
             correctIndexes: [1],
           },
           {
             q: "Sun rises from",
-            options: [
-              { text: "West" },
-              { text: "North" },
-              { text: "East" },
-              { text: "South" },
-            ],
+            options: [{ text: "West" }, { text: "North" }, { text: "East" }, { text: "South" }],
             correctIndexes: [2],
           },
           {
             q: "Water is",
-            options: [
-              { text: "Wet" },
-              { text: "Dry" },
-              { text: "Solid" },
-              { text: "Fire" },
-            ],
+            options: [{ text: "Wet" }, { text: "Dry" }, { text: "Solid" }, { text: "Fire" }],
             correctIndexes: [0],
           },
         ],

@@ -1,9 +1,10 @@
 import { jest } from "@jest/globals";
 import mongoose from "mongoose";
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
 const uploadMock = jest.fn();
 
-await jest.unstable_mockModule("../../../src/middleware/uploadMiddleware.js", () => ({
+jest.unstable_mockModule("../../../src/middleware/uploadMiddleware.js", () => ({
   uploadBufferToCloudinary: uploadMock,
 }));
 
@@ -30,6 +31,19 @@ function mockRes() {
 }
 
 describe("StudentActivity submitWork Integration Tests", () => {
+  beforeAll(async () => {
+    await connectTestDB();
+  });
+
+  afterAll(async () => {
+    await closeTestDB();
+  });
+
+  beforeEach(async () => {
+    await clearTestDB();
+    uploadMock.mockReset();
+  });
+
   it("should change status to SUBMITTED when upload is submitted", async () => {
     uploadMock.mockResolvedValue({
       secure_url: "https://cloudinary.com/test-file.pdf",

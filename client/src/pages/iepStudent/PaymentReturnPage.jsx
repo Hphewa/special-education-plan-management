@@ -32,6 +32,9 @@ export default function PaymentReturnPage({ mode = "success" }) {
   const [pendingSync, setPendingSync] = useState(false);
 
   const studentId = useMemo(() => getRememberedStripeReturnStudent(), []);
+  const paymentsPath = student?._id
+    ? `/payments?studentId=${encodeURIComponent(student._id)}`
+    : "/payments";
 
   useEffect(() => {
     let active = true;
@@ -158,7 +161,7 @@ export default function PaymentReturnPage({ mode = "success" }) {
           </div>
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link to="/payments">
+            <Link to={paymentsPath}>
               <Button>Open payments</Button>
             </Link>
             {student?._id ? (
@@ -176,7 +179,7 @@ export default function PaymentReturnPage({ mode = "success" }) {
             <Notice tone="info">
               Open the parent payments page to choose a student and continue the existing payment flow.
             </Notice>
-            <Link to="/payments">
+            <Link to={paymentsPath}>
               <Button>Go to payments</Button>
             </Link>
           </div>

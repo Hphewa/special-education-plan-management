@@ -6,9 +6,9 @@ import { SYSTEM_NAME, SYSTEM_TAGLINE } from "../lib/appMeta.js";
 import homePageImage from "../images/homePage.jpg";
 
 const aboutPoints = [
-  "BrightPath helps schools organize special education planning in one clear place.",
-  "Teachers, administrators, and parents can stay aligned with better visibility into plans, meetings, and student support.",
-  "The platform is designed to make everyday coordination easier, more professional, and less stressful.",
+  "Founded in 2020 by Mr. Kumara Samaranayake, BrightPath was built to give children with special educational needs the structured, compassionate support they truly deserve.",
+  "Our teachers, administrators, and parents work as one team - collaborating through shared IEP plans, progress updates, and meeting records so every child's journey is fully visible.",
+  "BrightPath serves students across a range of needs including Autism Spectrum Disorder, ADHD, Speech and Language Disorders, and Specific Learning Disabilities, with a tailored plan for every individual.",
 ];
 
 function HomeHeader({ isAuthenticated }) {
@@ -70,11 +70,12 @@ export default function HomePage() {
                 Welcome to BrightPath
               </span>
               <h1 className="section-title mt-6 max-w-2xl text-4xl font-bold leading-tight text-[color:var(--text)] md:text-6xl">
-                A better way to manage special education plans and school communication.
+                Supporting every child's journey with structured, compassionate education planning.
               </h1>
               <p className="mt-5 max-w-2xl text-base leading-8 text-[color:var(--muted)] md:text-lg">
-                {SYSTEM_TAGLINE} BrightPath gives schools and families a more professional way to manage planning,
-                meetings, and support information in one connected platform.
+                Founded in 2020 by Mr. Kumara Samaranayake, BrightPath is a dedicated special education school in Sri
+                Lanka. Our platform connects teachers, administrators, and families to manage IEP plans, track student
+                progress, and coordinate support — all in one place.
               </p>
             </div>
           </div>
@@ -87,11 +88,12 @@ export default function HomePage() {
           <div className="rounded-[34px] border border-[color:var(--line-strong)] bg-white/80 p-6 shadow-[0_18px_42px_rgba(108,138,228,0.1)] backdrop-blur-sm md:p-8">
             <p className="text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand-deep)]">About us</p>
             <h2 className="section-title mt-4 text-3xl font-bold text-[color:var(--text)]">
-              BrightPath supports schools with clearer, more human-centered planning.
+              Founded on the belief that every child deserves a clear path forward.
             </h2>
             <p className="mt-4 text-sm leading-7 text-[color:var(--muted)]">
-              We know that special education planning involves many people, many updates, and a lot of care. BrightPath
-              is built to help schools manage that work with more clarity, structure, and confidence.
+              Mr. Kumara Samaranayake established BrightPath in 2020 with a simple but powerful mission — to provide
+              children with special educational needs a nurturing environment where their individual strengths are
+              recognised, their challenges are supported, and their progress is celebrated every step of the way.
             </p>
           </div>
 
@@ -116,16 +118,48 @@ export default function HomePage() {
           id="contact"
           className="rounded-[34px] border border-[color:var(--line-strong)] bg-white/80 px-6 py-7 shadow-[0_18px_42px_rgba(108,138,228,0.1)] backdrop-blur-sm md:px-8"
         >
-          <div className="flex flex-col gap-4">
+          <div className="grid gap-8 lg:grid-cols-2">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.28em] text-[color:var(--brand-deep)]">Contact us</p>
               <h2 className="section-title mt-4 text-3xl font-bold text-[color:var(--text)]">
-                Ready to bring more clarity to your support process?
+                Join the BrightPath community and support your child's growth.
               </h2>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-[color:var(--muted)]">
-                BrightPath is designed for real schools, real teachers, and real families who need a cleaner way to
-                manage special education planning and communication.
+              <p className="mt-3 text-sm leading-7 text-[color:var(--muted)]">
+                Whether you are a parent seeking the right support for your child, a teacher dedicated to making a
+                difference, or an administrator overseeing a special education programme - BrightPath brings everyone
+                together. Contact us today to learn how we can build the right plan for your child.
               </p>
+            </div>
+
+            <div className="flex flex-col justify-center gap-4">
+              <div className="flex items-start gap-4 rounded-2xl border border-[color:var(--line-strong)] bg-[color:var(--page)] px-5 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-deep-soft)] text-lg">📍</div>
+                <div>
+                  <p className="text-sm font-semibold text-[color:var(--text)]">School Address</p>
+                  <p className="mt-1 text-sm leading-6 text-[color:var(--muted)]">No. 45, Flower Road, Colombo 07, Sri Lanka</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4 rounded-2xl border border-[color:var(--line-strong)] bg-[color:var(--page)] px-5 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-deep-soft)] text-lg">📞</div>
+                <div>
+                  <p className="text-sm font-semibold text-[color:var(--text)]">Phone</p>
+                  <p className="mt-1 text-sm leading-6 text-[color:var(--muted)]">+94 11 234 5678</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4 rounded-2xl border border-[color:var(--line-strong)] bg-[color:var(--page)] px-5 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-deep-soft)] text-lg">✉️</div>
+                <div>
+                  <p className="text-sm font-semibold text-[color:var(--text)]">Email</p>
+                  <p className="mt-1 text-sm leading-6 text-[color:var(--muted)]">info@brightpath.lk</p>
+                </div>
+              </div>
+              <div className="flex items-start gap-4 rounded-2xl border border-[color:var(--line-strong)] bg-[color:var(--page)] px-5 py-4">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[color:var(--accent-deep-soft)] text-lg">🕘</div>
+                <div>
+                  <p className="text-sm font-semibold text-[color:var(--text)]">School Hours</p>
+                  <p className="mt-1 text-sm leading-6 text-[color:var(--muted)]">Monday – Friday &nbsp;|&nbsp; 8.00 AM – 3.30 PM</p>
+                </div>
+              </div>
             </div>
           </div>
         </section>

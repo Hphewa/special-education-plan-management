@@ -4,8 +4,21 @@ import User from "../../../src/models/userModel.js";
 import Student from "../../../src/models/studentModel.js";
 import Meeting from "../../../src/models/meetingModel.js";
 import { signToken } from "../../../src/utils/jwt.js";
+import { connectTestDB, clearTestDB, closeTestDB } from "../../helpers/testDb.js";
 
 describe("Meeting Integration Tests", () => {
+  beforeAll(async () => {
+    await connectTestDB();
+  });
+
+  afterAll(async () => {
+    await closeTestDB();
+  });
+
+  beforeEach(async () => {
+    await clearTestDB();
+  });
+
   async function createTeacher() {
     const teacher = await User.create({
       username: "teacher.integration",

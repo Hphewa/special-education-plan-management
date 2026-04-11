@@ -6,7 +6,7 @@ import IEPPlanForm from "./IEPPlanForm.jsx";
 import { fetchActivities } from "../iepActivity/activityShared.js";
 import {
   assignActivity,
-  unassignActivity,
+  deleteAssignmentPermanent,
   updateAssignment,
 } from "../iepStudentActivity/studentActivityShared.js";
 import {
@@ -123,7 +123,7 @@ export default function IEPPlanEditPage() {
           const activityChanged = String(existingActivityId || "") !== String(desired.activityId);
 
           if (activityChanged) {
-            await unassignActivity(desired.assignmentId);
+            await deleteAssignmentPermanent(desired.assignmentId);
             await assignActivity({
               iepId: desired.iepId,
               studentId: desired.studentId,
@@ -163,7 +163,7 @@ export default function IEPPlanEditPage() {
 
       for (const assignment of existingAssignments) {
         if (!desiredIds.has(assignment._id)) {
-          await unassignActivity(assignment._id);
+          await deleteAssignmentPermanent(assignment._id);
         }
       }
 
