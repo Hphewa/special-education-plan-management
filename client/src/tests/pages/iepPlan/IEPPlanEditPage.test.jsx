@@ -19,7 +19,7 @@ vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
 }));
 vi.mock('../../../pages/iepStudentActivity/studentActivityShared.js', () => ({
   assignActivity: vi.fn(),
-  unassignActivity: vi.fn(),
+  deleteAssignmentPermanent: vi.fn(),
   updateAssignment: vi.fn(),
 }));
 vi.mock('../../../pages/iepPlan/iepPlanFormHelpers.js', () => ({

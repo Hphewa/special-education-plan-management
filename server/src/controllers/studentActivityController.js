@@ -884,6 +884,10 @@ export const deleteStudentActivityPermanent = async (req, res, next) => {
       return res.status(403).json({ message: "Access denied (not your assigned activity)" });
     }
 
+    if (item.status !== "ASSIGNED") {
+      return res.status(400).json({ message: "Only assignments in ASSIGNED status can be permanently deleted." });
+    }
+
     // delete all submission files from cloudinary
     normalizeExistingSubmissions(item);
     const publicIds = new Map(); // publicId -> mimetype

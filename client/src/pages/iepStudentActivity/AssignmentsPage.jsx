@@ -32,7 +32,6 @@ import {
   getStatusTone,
   tickDone,
   titleize,
-  unassignActivity,
   updateAssignment,
   validateAssignmentForm,
 } from "./studentActivityShared.js";
@@ -298,22 +297,8 @@ export default function AssignmentsPage() {
     }
   }
 
-  async function handleUnassign(id) {
-    if (!window.confirm("Unassign this activity?")) return;
-    setWorkingId(id);
-    try {
-      await unassignActivity(id);
-      setNotice("Assignment unassigned.");
-      await load();
-    } catch (err) {
-      setError(safeMessage(err));
-    } finally {
-      setWorkingId("");
-    }
-  }
-
   async function handleDelete(id) {
-    if (!window.confirm("Permanently delete this student activity record?")) return;
+    if (!window.confirm("Permanently delete this assignment? This is allowed only while it is still in Assigned status.")) return;
     setWorkingId(id);
     try {
       await deleteAssignmentPermanent(id);
@@ -616,10 +601,11 @@ export default function AssignmentsPage() {
                       <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
                         Edit
                       </Button>
-                      <Button variant="ghost" onClick={() => handleUnassign(item._id)} disabled={workingId === item._id || item.status === "COMPLETED"}>
-                        {workingId === item._id ? "Working..." : "Unassign"}
-                      </Button>
-                      <Button variant="danger" onClick={() => handleDelete(item._id)} disabled={workingId === item._id}>
+                      <Button
+                        variant="danger"
+                        onClick={() => handleDelete(item._id)}
+                        disabled={workingId === item._id || item.status !== "ASSIGNED"}
+                      >
                         Delete
                       </Button>
                     </>

@@ -145,11 +145,6 @@ export async function updateAssignment(id, data) {
   return response.data.data;
 }
 
-export async function unassignActivity(id) {
-  const response = await api.patch(`/student-activities/${id}/unassign`);
-  return response.data.data;
-}
-
 export async function deleteAssignmentPermanent(id) {
   const response = await api.delete(`/student-activities/${id}/permanent`);
   return response.data.data;

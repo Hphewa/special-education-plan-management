@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render, screen, waitFor, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../../../context/authContext.js';
 import AssignmentsPage from '../../../pages/iepStudentActivity/AssignmentsPage.jsx';
@@ -30,7 +29,6 @@ vi.mock('../../../pages/iepStudentActivity/studentActivityShared.js', () => ({
   getStatusTone: vi.fn(() => 'slate'),
   tickDone: vi.fn(),
   titleize: vi.fn((s) => s),
-  unassignActivity: vi.fn(),
   updateAssignment: vi.fn(),
   validateAssignmentForm: vi.fn(() => null),
 }));
@@ -134,8 +132,6 @@ describe('AssignmentsPage — Teacher', () => {
   });
 
   it('filters IEP plan options by the selected student', async () => {
-    const user = userEvent.setup();
-
     fetchAdminAssignments.mockResolvedValue({ items: [] });
     api.get.mockResolvedValue({
       data: {
@@ -161,11 +157,59 @@ describe('AssignmentsPage — Teacher', () => {
     await act(async () => { renderPage(adminUser); });
 
     const [studentSelect, , iepPlanSelect] = screen.getAllByRole('combobox');
-    await user.selectOptions(studentSelect, 'student-1');
+    fireEvent.change(studentSelect, { target: { value: 'student-1' } });
 
     expect(screen.getByRole('option', { name: 'Reading Support Plan' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'Math Intervention Plan' })).not.toBeInTheDocument();
     expect(iepPlanSelect).toHaveValue('ALL');
+  });
+
+  it('enables delete only for assignments still in assigned status', async () => {
+    fetchTeacherAssignments.mockResolvedValue([
+      {
+        _id: 'assignment-1',
+        iepId: 'plan-1',
+        studentId: 'student-1',
+        status: 'ASSIGNED',
+        activityMode: 'HOMEWORK',
+        dueDate: '2026-04-18T00:00:00.000Z',
+        activityId: { title: 'Activity One', type: 'QUIZ', requirements: [] },
+      },
+      {
+        _id: 'assignment-2',
+        iepId: 'plan-1',
+        studentId: 'student-1',
+        status: 'COMPLETED',
+        activityMode: 'HOMEWORK',
+        dueDate: '2026-04-19T00:00:00.000Z',
+        activityId: { title: 'Activity Two', type: 'QUIZ', requirements: [] },
+      },
+    ]);
+    fetchActivities.mockResolvedValue({ items: [] });
+    api.get.mockResolvedValue({
+      data: {
+        data: [
+          {
+            _id: 'plan-1',
+            studentId: 'student-1',
+            studentName: 'Alice',
+            planTitle: 'Reading Support Plan',
+            goals: [],
+          },
+        ],
+      },
+    });
+
+    await act(async () => { renderPage(); });
+
+    await waitFor(() => {
+      expect(screen.getByText('Activity One')).toBeInTheDocument();
+      expect(screen.getByText('Activity Two')).toBeInTheDocument();
+    });
+
+    const deleteButtons = screen.getAllByRole('button', { name: 'Delete' });
+    expect(deleteButtons[0]).toBeEnabled();
+    expect(deleteButtons[1]).toBeDisabled();
   });
 });
 

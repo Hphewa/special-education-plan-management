@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
@@ -12,6 +12,7 @@ import {
 } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
 import {
+  deleteActivityPermanent,
   fetchActivity,
   getActivityTypeTone,
   summarizeResource,
@@ -86,11 +87,13 @@ export default function ActivityDetailPage() {
   const { id } = useParams();
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const [activity, setActivity] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState(location.state?.notice || "");
   const [error, setError] = useState("");
   const [activeQuizIndex, setActiveQuizIndex] = useState(0);
+  const [working, setWorking] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -112,6 +115,19 @@ export default function ActivityDetailPage() {
   useEffect(() => {
     setActiveQuizIndex(0);
   }, [activity?._id]);
+
+  async function handleDelete() {
+    if (!window.confirm("Permanently delete this activity and all uploaded resources?")) return;
+    setWorking("delete");
+    setError("");
+    try {
+      await deleteActivityPermanent(id);
+      navigate("/activities", { replace: true, state: { notice: "Activity permanently deleted." } });
+    } catch (err) {
+      setError(safeMessage(err));
+      setWorking("");
+    }
+  }
 
   const isOwner = String(activity?.createdByTeacherId) === String(user?._id);
   const canManage = user?.role === "TEACHER" && isOwner;
@@ -147,6 +163,9 @@ export default function ActivityDetailPage() {
                 <Link to={`/assignments?activityId=${activity._id}`}>
                   <Button variant="accent">Assign activity</Button>
                 </Link>
+                <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
+                  {working === "delete" ? "Deleting..." : "Delete permanently"}
+                </Button>
               </>
             ) : null}
           </div>

@@ -16,7 +16,6 @@ import {
   deleteStudentActivityPermanent,
   getAdminAllStudentActivities,
   getAdminStudentActivitiesByStudent,
-  unassignStudentActivity,
   getStudentActivityById,
   updateStudentActivityAssignment
 } from "../controllers/studentActivityController.js";
@@ -57,15 +56,6 @@ router.delete(
   allowRoles("TEACHER"),
   validateObjectId("id", "params"),
   deleteStudentActivityPermanent
-);
-
-//unassigns that StudentActivity from the plan - remove assignment (but keep activity record and all submissions)
-router.patch(
-  "/:id/unassign",
-  protect,
-  allowRoles("TEACHER"),
-  validateObjectId("id", "params"),
-  unassignStudentActivity
 );
 
 //----- Admin routes (for auditing, data management, etc. - not for regular use) -----

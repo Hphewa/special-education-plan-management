@@ -5,6 +5,7 @@ import { AuthContext } from '../../../context/authContext.js';
 import ActivityDetailPage from '../../../pages/iepActivity/ActivityDetailPage.jsx';
 
 vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
+  deleteActivityPermanent: vi.fn(),
   fetchActivity: vi.fn(),
   getActivityTypeTone: vi.fn(() => 'slate'),
   summarizeResource: vi.fn(() => 'Resource'),
@@ -20,7 +21,7 @@ const mockActivity = {
   description: 'Read and answer questions',
   type: 'READING',
   createdAt: '2024-01-01',
-  createdByTeacherId: { _id: 't1', fullName: 'Jane Teacher' },
+  createdByTeacherId: 't1',
   requirements: [],
   quizQuestions: [],
   resourceFiles: [],
@@ -77,6 +78,14 @@ describe('ActivityDetailPage', () => {
     await act(async () => { renderPage(); });
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /back to library/i })).toBeInTheDocument();
+    });
+  });
+
+  it('shows Delete permanently button for teacher who created it', async () => {
+    fetchActivity.mockResolvedValue(mockActivity);
+    await act(async () => { renderPage(); });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /delete permanently/i })).toBeInTheDocument();
     });
   });
 });
