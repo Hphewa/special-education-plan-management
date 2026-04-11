@@ -302,7 +302,8 @@ export async function updateMeeting(id, payload) {
 }
 
 export async function deleteMeeting(id) {
-  await api.delete(`/meetings/${id}`);
+  const response = await api.delete(`/meetings/${id}`);
+  return response.data;
 }
 
 export async function addMeetingRecording(id, payload) {

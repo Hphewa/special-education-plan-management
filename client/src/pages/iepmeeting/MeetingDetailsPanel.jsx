@@ -33,16 +33,10 @@ export default function MeetingDetailsPanel({
   }, [meeting]);
 
   const currentMeeting = meeting?._id === selectedMeeting?._id ? selectedMeeting : meeting;
-
   const canAddRecording = canManageMeeting && currentMeeting?.listStatus === "COMPLETED";
-  const isMeetingLinkOpenable = (() => {
-    if (!currentMeeting?.meetingLink) return false;
-    const now = new Date();
-    const start = new Date(currentMeeting.startAt);
-    const end = new Date(currentMeeting.endAt);
-    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
-    return now >= start && now < end;
-  })();
+  const hasMeetingLink = Boolean(currentMeeting?.meetingLink);
+  const calendarSyncPending =
+    canManageMeeting && currentMeeting?.listStatus === "UPCOMING" && !currentMeeting?.googleEventLink;
 
   async function handleRecordingSubmit(event) {
     event.preventDefault();
@@ -119,6 +113,7 @@ export default function MeetingDetailsPanel({
                   {currentMeeting.listStatus}
                 </Badge>
                 {currentMeeting.googleEventLink ? <Badge tone="blue">Calendar synced</Badge> : null}
+                {calendarSyncPending ? <Badge tone="orange">Calendar sync pending</Badge> : null}
                 {currentMeeting.recordingUrl ? <Badge tone="orange">Recording ready</Badge> : null}
                 {!canEditMeeting && canManageMeeting ? <Badge tone="slate">Edit locked</Badge> : null}
               </div>
@@ -162,21 +157,15 @@ export default function MeetingDetailsPanel({
           <div className="rounded-[24px] bg-white/78 p-5">
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
             <div className="mt-4 flex flex-wrap gap-3">
-              {currentMeeting.meetingLink ? (
-                isMeetingLinkOpenable ? (
-                  <a
-                    href={currentMeeting.meetingLink}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
-                  >
-                    Open meeting link
-                  </a>
-                ) : (
-                  <span className="inline-flex cursor-not-allowed items-center justify-center rounded-full bg-slate-100 px-5 py-3 text-sm font-semibold text-slate-400 shadow-[0_10px_22px_rgba(111,110,92,0.04)]">
-                    Open meeting link
-                  </span>
-                )
+              {hasMeetingLink ? (
+                <a
+                  href={currentMeeting.meetingLink}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
+                >
+                  Open meeting link
+                </a>
               ) : (
                 <span className="text-sm text-slate-500">No meeting link attached.</span>
               )}

@@ -80,7 +80,12 @@ export default function MeetingCreatePage() {
       const created = await createMeeting(buildMeetingPayload(form, user.role));
       navigate("/meetings", {
         replace: true,
-        state: { success: "Meeting scheduled.", openMeetingId: created?._id || "" },
+        state: {
+          success:
+            created?.syncMessage ||
+            "Meeting scheduled. Calendar and email updates will continue in the background.",
+          openMeetingId: created?._id || "",
+        },
       });
     } catch (err) {
       setError(safeMessage(err));

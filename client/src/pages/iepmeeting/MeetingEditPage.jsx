@@ -83,10 +83,15 @@ export default function MeetingEditPage() {
     setSubmitting(true);
     setError("");
     try {
-      await updateMeeting(id, buildMeetingPayload(form, user.role, form.students));
+      const updated = await updateMeeting(id, buildMeetingPayload(form, user.role, form.students));
       navigate("/meetings", {
         replace: true,
-        state: { success: "Meeting updated.", openMeetingId: id },
+        state: {
+          success:
+            updated?.syncMessage ||
+            "Meeting updated. Calendar and email updates will continue in the background.",
+          openMeetingId: id,
+        },
       });
     } catch (err) {
       setError(safeMessage(err));
