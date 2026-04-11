@@ -1,4 +1,14 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip as RechartsTooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { Badge, Button, Card, EmptyState, Notice } from "../../components/ui.jsx";
 import { getIEPCopy, translateIEPEnum } from "../../lib/iepUiCopy.js";
 import { formatDate, formatDateTime } from "../../lib/utils.js";
@@ -37,11 +47,6 @@ function getGoalTone(status) {
   if (status === "Achieved") return "green";
   if (status === "In Progress") return "orange";
   return "slate";
-}
-
-function clampVisualValue(value, min, max) {
-  if (!Number.isFinite(value)) return min;
-  return Math.min(max, Math.max(min, value));
 }
 
 function buildGoalStepChartData(goal, planGoal) {
@@ -110,7 +115,7 @@ function GoalProgressChart({ goals, language, copy }) {
 
             <div className="mt-4 h-4 overflow-hidden rounded-full bg-slate-100">
               <div
-                className="h-full rounded-full bg-[linear-gradient(90deg,#7CC7B5,#B6D95D)]"
+                className="h-full rounded-full bg-[linear-gradient(90deg,#7CC7B5,#B6D95D)] transition-all duration-700"
                 style={{ width: `${width}%` }}
               />
             </div>
@@ -127,68 +132,118 @@ function GoalProgressChart({ goals, language, copy }) {
   );
 }
 
+function ChartTooltip({ active, payload, language, copy }) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+
+  const deltaNum = Number(point.delta);
+
+  return (
+    <div className="rounded-[16px] border border-slate-200/80 bg-white/98 p-3.5 shadow-[0_12px_32px_rgba(15,23,42,0.14)] backdrop-blur-sm">
+      <p className="text-sm font-semibold text-slate-900">
+        {point.date ? formatDateTime(point.date) : copy.start}
+      </p>
+      <div className="mt-2.5 space-y-1.5 text-xs">
+        <div className="flex items-center gap-2">
+          <span className="text-slate-500">{copy.source}:</span>
+          <span className="font-medium text-slate-800">
+            {translateIEPEnum(language, "progressSource", point.source)}
+          </span>
+        </div>
+        {point.isRecordedUpdate ? (
+          <div className="flex items-center gap-2">
+            <span className="text-slate-500">{copy.delta}:</span>
+            <span
+              className={[
+                "font-semibold",
+                deltaNum > 0 ? "text-emerald-600" : deltaNum < 0 ? "text-rose-500" : "text-slate-600",
+              ].join(" ")}
+            >
+              {deltaNum > 0 ? "+" : ""}
+              {deltaNum}
+            </span>
+          </div>
+        ) : null}
+        <div className="flex items-center gap-2">
+          <span className="text-slate-500">{copy.resultingValue}:</span>
+          <span className="text-base font-bold text-slate-900">{point.value}</span>
+        </div>
+        {point.note ? (
+          <div className="mt-1 border-t border-slate-100 pt-1.5 text-slate-500 italic">
+            {point.note}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function CustomDot(props) {
+  const { cx, cy, payload } = props;
+  if (cx == null || cy == null) return null;
+
+  if (payload.isRecordedUpdate) {
+    return (
+      <g key={`dot-update-${cx}-${cy}`}>
+        <circle cx={cx} cy={cy} r={7} fill="#2563EB" fillOpacity={0.15} />
+        <circle cx={cx} cy={cy} r={5} fill="#2563EB" stroke="#ffffff" strokeWidth={2} />
+      </g>
+    );
+  }
+
+  return (
+    <g key={`dot-baseline-${cx}-${cy}`}>
+      <circle cx={cx} cy={cy} r={7} fill="#7CC7B5" fillOpacity={0.2} />
+      <circle cx={cx} cy={cy} r={5} fill="#ffffff" stroke="#7CC7B5" strokeWidth={2.5} />
+    </g>
+  );
+}
+
+function CustomActiveDot(props) {
+  const { cx, cy } = props;
+  if (cx == null || cy == null) return null;
+  return (
+    <g>
+      <circle cx={cx} cy={cy} r={10} fill="#2563EB" fillOpacity={0.12} />
+      <circle cx={cx} cy={cy} r={6} fill="#2563EB" stroke="#ffffff" strokeWidth={2.5} />
+    </g>
+  );
+}
+
 function GoalStepChartCard({ goal, planGoal, language, copy }) {
-  const [activePoint, setActivePoint] = useState(null);
   const chartPoints = useMemo(() => buildGoalStepChartData(goal, planGoal), [goal, planGoal]);
   const goalTitle = goal.displayGoalTitle || goal.goalTitle;
   const targetValue = Number(goal.targetValue ?? goal.baselineValue ?? 0);
   const baselineValue = Number(goal.baselineValue ?? 0);
   const currentValue = Number(goal.currentValue ?? baselineValue);
-  const recordedUpdates = chartPoints.filter((point) => point.isRecordedUpdate).length;
-  const yValues = [...chartPoints.map((point) => Number(point.value || 0)), targetValue, currentValue];
-  const minValue = Math.min(...yValues);
-  const maxValue = Math.max(...yValues);
-  const valuePadding = Math.max(4, Math.ceil((maxValue - minValue || 10) * 0.15));
-  const domainMin = minValue - valuePadding;
-  const domainMax = maxValue + valuePadding;
+  const recordedUpdates = chartPoints.filter((p) => p.isRecordedUpdate).length;
   const remainingValue = targetValue - currentValue;
-  const width = 720;
-  const height = 250;
-  const paddingLeft = 54;
-  const paddingRight = 28;
-  const paddingTop = 24;
-  const paddingBottom = 42;
-  const innerWidth = width - paddingLeft - paddingRight;
-  const innerHeight = height - paddingTop - paddingBottom;
 
-  const pointsWithCoords = chartPoints.map((point, index) => {
-    const x =
-      paddingLeft + (index * innerWidth) / Math.max(chartPoints.length - 1, 1);
-    const safeValue = clampVisualValue(Number(point.value || 0), domainMin, domainMax);
-    const y =
-      paddingTop + ((domainMax - safeValue) / Math.max(domainMax - domainMin, 1)) * innerHeight;
+  const chartData = chartPoints.map((point, index) => ({
+    ...point,
+    xLabel: point.date
+      ? formatDate(point.date)
+      : index === 0
+        ? copy.start
+        : copy.currentPoint,
+  }));
 
-    return { ...point, x, y };
-  });
+  const yValues = chartData.map((p) => Number(p.value || 0));
+  const yMin = Math.min(...yValues, targetValue);
+  const yMax = Math.max(...yValues, targetValue);
+  const yPad = Math.max(5, Math.ceil((yMax - yMin || 10) * 0.18));
+  const domainMin = yMin - yPad;
+  const domainMax = yMax + yPad;
 
-  const stepPath = pointsWithCoords.reduce((segments, point, index) => {
-    if (index === 0) {
-      return `M ${point.x} ${point.y}`;
-    }
+  const areaGradientId = `area-fill-${goal.goalId}`;
+  const strokeGradientId = `area-stroke-${goal.goalId}`;
 
-    const previous = pointsWithCoords[index - 1];
-    return `${segments} L ${point.x} ${previous.y} L ${point.x} ${point.y}`;
-  }, "");
-  const finalPoint = pointsWithCoords[pointsWithCoords.length - 1];
-  const extendedStepPath = finalPoint
-    ? `${stepPath} L ${width - paddingRight} ${finalPoint.y}`
-    : "";
-
-  const targetY =
-    paddingTop +
-    ((domainMax - clampVisualValue(targetValue, domainMin, domainMax)) /
-      Math.max(domainMax - domainMin, 1)) *
-      innerHeight;
-
-  const yTicks = Array.from({ length: 4 }, (_, index) => {
-    const value = domainMin + ((domainMax - domainMin) * index) / 3;
-    const y =
-      paddingTop + ((domainMax - value) / Math.max(domainMax - domainMin, 1)) * innerHeight;
-    return { value: Math.round(value * 10) / 10, y };
-  });
+  const progressPct = clampPercent(goal.progressPercent);
 
   return (
     <div className="rounded-[28px] border border-white/70 bg-white/75 p-5 shadow-[0_14px_30px_rgba(148,163,184,0.08)]">
+      {/* ── Header ── */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-xl font-bold text-slate-900">{goalTitle}</p>
@@ -201,162 +256,143 @@ function GoalStepChartCard({ goal, planGoal, language, copy }) {
           <Badge tone={getGoalTone(goal.goalStatus)}>
             {translateIEPEnum(language, "goalStatus", goal.goalStatus)}
           </Badge>
-          <span className="text-sm font-semibold text-slate-700">{clampPercent(goal.progressPercent)}%</span>
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-sm font-bold text-slate-700">
+            {progressPct}%
+          </span>
         </div>
       </div>
 
-      <div className="mt-5 rounded-[24px] border border-slate-200/70 bg-[linear-gradient(180deg,rgba(248,250,252,0.96),rgba(255,255,255,0.92))] p-4">
-        <div className="mb-3 flex items-center justify-between gap-3">
+      {/* ── Chart card ── */}
+      <div className="mt-5 rounded-[24px] border border-slate-200/60 bg-gradient-to-b from-slate-50/95 to-white/90 p-5">
+        {/* Top bar: title + legend */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
             {copy.progressJourneyGraph}
           </p>
-          {recordedUpdates === 0 ? (
-            <p className="text-xs font-medium text-slate-500">{copy.noRecordedUpdates}</p>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-500">
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-full border-2 border-[#7CC7B5] bg-white" />
+              {copy.baseline}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#2563EB]" />
+              {copy.recordedUpdates}
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span
+                className="inline-block h-0 w-5 border-t-2 border-dashed"
+                style={{ borderColor: "#F59E0B" }}
+              />
+              {copy.target}
+            </span>
+          </div>
         </div>
 
-        <div className="relative overflow-x-auto">
-          <svg viewBox={`0 0 ${width} ${height}`} className="min-w-[680px]">
+        {recordedUpdates === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400">{copy.noRecordedUpdates}</p>
+        ) : null}
+
+        {/* Recharts Area Chart */}
+        <ResponsiveContainer width="100%" height={230}>
+          <AreaChart data={chartData} margin={{ top: 10, right: 16, left: -4, bottom: 24 }}>
+            {/* Gradient defs */}
             <defs>
-              <linearGradient id={`step-line-${goal.goalId}`} x1="0%" x2="100%" y1="0%" y2="0%">
+              <linearGradient id={areaGradientId} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#7CC7B5" stopOpacity={0.28} />
+                <stop offset="85%" stopColor="#7CC7B5" stopOpacity={0.03} />
+              </linearGradient>
+              <linearGradient id={strokeGradientId} x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#7CC7B5" />
                 <stop offset="100%" stopColor="#5B7BE0" />
               </linearGradient>
             </defs>
 
-            {yTicks.map((tick) => (
-              <g key={`${goal.goalId}-tick-${tick.value}`}>
-                <line
-                  x1={paddingLeft}
-                  y1={tick.y}
-                  x2={width - paddingRight}
-                  y2={tick.y}
-                  stroke="#E2E8F0"
-                  strokeWidth="1"
-                />
-                <text
-                  x={paddingLeft - 10}
-                  y={tick.y + 4}
-                  textAnchor="end"
-                  fontSize="11"
-                  fill="#64748B"
-                >
-                  {tick.value}
-                </text>
-              </g>
-            ))}
+            {/* Grid */}
+            <CartesianGrid
+              strokeDasharray="4 4"
+              stroke="#E2E8F0"
+              vertical={false}
+            />
 
-            <line
-              x1={paddingLeft}
-              y1={targetY}
-              x2={width - paddingRight}
-              y2={targetY}
+            {/* Axes */}
+            <XAxis
+              dataKey="xLabel"
+              tick={{ fontSize: 11, fill: "#94A3B8" }}
+              tickLine={false}
+              axisLine={{ stroke: "#E2E8F0" }}
+              dy={10}
+              interval="preserveStartEnd"
+            />
+            <YAxis
+              domain={[domainMin, domainMax]}
+              tick={{ fontSize: 11, fill: "#94A3B8" }}
+              tickLine={false}
+              axisLine={false}
+              width={40}
+              tickCount={5}
+            />
+
+            {/* Tooltip */}
+            <RechartsTooltip
+              content={<ChartTooltip language={language} copy={copy} />}
+              cursor={{ stroke: "#CBD5E1", strokeWidth: 1, strokeDasharray: "4 2" }}
+            />
+
+            {/* Target reference line */}
+            <ReferenceLine
+              y={targetValue}
               stroke="#F59E0B"
-              strokeWidth="1.5"
-              strokeDasharray="6 6"
+              strokeDasharray="7 4"
+              strokeWidth={1.8}
+              label={{
+                value: `${copy.target}: ${targetValue}`,
+                position: "insideTopRight",
+                fontSize: 11,
+                fill: "#B45309",
+                fontWeight: 600,
+                dy: -6,
+              }}
             />
-            <text
-              x={width - paddingRight}
-              y={targetY - 8}
-              textAnchor="end"
-              fontSize="11"
-              fill="#B45309"
+
+            {/* Area + Line */}
+            <Area
+              type="monotone"
+              dataKey="value"
+              stroke={`url(#${strokeGradientId})`}
+              strokeWidth={3}
+              fill={`url(#${areaGradientId})`}
+              dot={<CustomDot />}
+              activeDot={<CustomActiveDot />}
+              isAnimationActive
+              animationDuration={800}
+              animationEasing="ease-out"
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+
+        {/* ── 5 stat chips ── */}
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          {[
+            { label: copy.baseline, value: baselineValue, color: "text-teal-700" },
+            { label: copy.current, value: currentValue, color: "text-blue-700" },
+            { label: copy.target, value: targetValue, color: "text-amber-700" },
+            {
+              label: copy.remaining,
+              value: remainingValue,
+              color: remainingValue <= 0 ? "text-emerald-600" : "text-rose-600",
+            },
+            { label: copy.recordedUpdates, value: recordedUpdates, color: "text-slate-700" },
+          ].map(({ label, value, color }) => (
+            <div
+              key={label}
+              className="rounded-[20px] bg-white/80 px-4 py-3 shadow-[0_2px_8px_rgba(148,163,184,0.08)]"
             >
-              {copy.target}: {targetValue}
-            </text>
-
-            <line
-              x1={paddingLeft}
-              y1={paddingTop}
-              x2={paddingLeft}
-              y2={height - paddingBottom}
-              stroke="#CBD5E1"
-              strokeWidth="1.5"
-            />
-            <line
-              x1={paddingLeft}
-              y1={height - paddingBottom}
-              x2={width - paddingRight}
-              y2={height - paddingBottom}
-              stroke="#CBD5E1"
-              strokeWidth="1.5"
-            />
-
-            <path
-              d={extendedStepPath}
-              fill="none"
-              stroke={`url(#step-line-${goal.goalId})`}
-              strokeWidth="4"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-            />
-
-            {pointsWithCoords.map((point, index) => (
-              <g key={`${goal.goalId}-point-${index}`}>
-                <circle
-                  cx={point.x}
-                  cy={point.y}
-                  r={point.isRecordedUpdate ? 5.5 : 4}
-                  fill={point.isRecordedUpdate ? "#2563EB" : "#FFFFFF"}
-                  stroke={point.isRecordedUpdate ? "#FFFFFF" : "#7CC7B5"}
-                  strokeWidth="2.5"
-                  onMouseEnter={() => setActivePoint(point)}
-                  onMouseLeave={() => setActivePoint(null)}
-                />
-                <text
-                  x={point.x}
-                  y={height - 12}
-                  textAnchor="middle"
-                  fontSize="11"
-                  fill="#64748B"
-                >
-                  {point.date ? formatDate(point.date) : index === 0 ? copy.start : copy.currentPoint}
-                </text>
-              </g>
-            ))}
-          </svg>
-
-          {activePoint ? (
-            <div className="pointer-events-none absolute right-4 top-4 max-w-[240px] rounded-[18px] border border-slate-200 bg-white/95 p-3 shadow-[0_18px_40px_rgba(15,23,42,0.16)] backdrop-blur">
-              <p className="text-sm font-semibold text-slate-900">
-                {activePoint.date ? formatDateTime(activePoint.date) : copy.start}
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                {label}
               </p>
-              <div className="mt-2 space-y-1 text-xs text-slate-600">
-                <p>
-                  {copy.source}: {translateIEPEnum(language, "progressSource", activePoint.source)}
-                </p>
-                <p>
-                  {copy.delta}: {activePoint.delta > 0 ? "+" : ""}
-                  {activePoint.delta}
-                </p>
-                <p>{copy.resultingValue}: {activePoint.value}</p>
-                {activePoint.note ? <p>{copy.note}: {activePoint.note}</p> : null}
-              </div>
+              <p className={`mt-2 text-2xl font-bold ${color}`}>{value}</p>
             </div>
-          ) : null}
-        </div>
-
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <div className="rounded-[20px] bg-white/80 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{copy.baseline}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{baselineValue}</p>
-          </div>
-          <div className="rounded-[20px] bg-white/80 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{copy.current}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{currentValue}</p>
-          </div>
-          <div className="rounded-[20px] bg-white/80 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{copy.target}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{targetValue}</p>
-          </div>
-          <div className="rounded-[20px] bg-white/80 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{copy.remaining}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{remainingValue}</p>
-          </div>
-          <div className="rounded-[20px] bg-white/80 px-4 py-3">
-            <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">{copy.recordedUpdates}</p>
-            <p className="mt-2 text-2xl font-bold text-slate-900">{recordedUpdates}</p>
-          </div>
+          ))}
         </div>
       </div>
     </div>
