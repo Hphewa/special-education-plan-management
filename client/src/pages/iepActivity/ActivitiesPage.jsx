@@ -208,7 +208,7 @@ export default function ActivitiesPage() {
               showIcon={false}
             />
           ) : (
-            <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
+            <div className="grid gap-4 xl:grid-cols-2">
               {visibleItems.map((activity) => {
                 const teacherInfo = activity.createdByTeacherId;
                 const teacherName =
@@ -219,14 +219,34 @@ export default function ActivitiesPage() {
                 return (
                   <Card
                     key={activity._id}
-                    className="flex h-full flex-col overflow-hidden border-[color:var(--line-strong)] bg-white/99 shadow-[0_18px_42px_rgba(108,138,228,0.08)]"
+                    className="flex h-full min-h-[260px] flex-col overflow-hidden border-[color:var(--line-strong)] bg-white/99 shadow-[0_18px_42px_rgba(108,138,228,0.08)]"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
-                        <p className="text-lg font-bold text-slate-900">{activity.title}</p>
-                        <p className="mt-2 text-sm leading-7 text-slate-600">{activity.description}</p>
+                        <p
+                          className="text-lg font-bold text-slate-900"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitBoxOrient: "vertical",
+                            WebkitLineClamp: 2,
+                            overflow: "hidden",
+                          }}
+                        >
+                          {activity.title}
+                        </p>
+                        <p
+                          className="mt-2 text-sm leading-7 text-slate-600"
+                          style={{
+                            display: "-webkit-box",
+                            WebkitBoxOrient: "vertical",
+                            WebkitLineClamp: 3,
+                            overflow: "hidden",
+                          }}
+                        >
+                          {activity.description}
+                        </p>
                       </div>
-                      <div className="flex flex-wrap justify-end gap-2">
+                      <div className="flex shrink-0 flex-wrap justify-end gap-2">
                         <Badge
                           tone="custom"
                           className={`shrink-0 self-start shadow-sm ${getActivityTypeChipClass(activity.type)}`}
@@ -246,7 +266,7 @@ export default function ActivitiesPage() {
                       </div>
                     </div>
 
-                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-4">
+                    <div className="mt-auto flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-4">
                       <p className="text-sm text-slate-500">
                         Created {formatDate(activity.createdAt)} by {teacherName}
                       </p>
