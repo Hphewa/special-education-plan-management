@@ -3,6 +3,7 @@ import { Badge, Button, Card, EmptyState, Field, Input, SectionHeader, Textarea 
 import { formatDateTime, safeMessage } from "../../lib/utils.js";
 import {
   addMeetingRecording,
+  canOpenMeetingLink,
   deleteMeetingRecording,
   getMeetingTypeLabel,
   getParentNames,
@@ -35,6 +36,7 @@ export default function MeetingDetailsPanel({
   const currentMeeting = meeting?._id === selectedMeeting?._id ? selectedMeeting : meeting;
   const canAddRecording = canManageMeeting && currentMeeting?.listStatus === "COMPLETED";
   const hasMeetingLink = Boolean(currentMeeting?.meetingLink);
+  const meetingLinkEnabled = canOpenMeetingLink(currentMeeting);
   const calendarSyncPending =
     canManageMeeting && currentMeeting?.listStatus === "UPCOMING" && !currentMeeting?.googleEventLink;
 
@@ -158,14 +160,20 @@ export default function MeetingDetailsPanel({
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-slate-500">Links</p>
             <div className="mt-4 flex flex-wrap gap-3">
               {hasMeetingLink ? (
-                <a
-                  href={currentMeeting.meetingLink}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
-                >
-                  Open meeting link
-                </a>
+                meetingLinkEnabled ? (
+                  <a
+                    href={currentMeeting.meetingLink}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center justify-center rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_22px_rgba(111,110,92,0.08)]"
+                  >
+                    Open meeting link
+                  </a>
+                ) : (
+                  <Button variant="secondary" disabled title="Meeting link becomes available only while the meeting is in progress.">
+                    Open meeting link
+                  </Button>
+                )
               ) : (
                 <span className="text-sm text-slate-500">No meeting link attached.</span>
               )}
