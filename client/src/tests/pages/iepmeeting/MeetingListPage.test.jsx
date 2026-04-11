@@ -5,6 +5,8 @@ import { AuthContext } from '../../../context/authContext.js';
 import MeetingListPage from '../../../pages/iepmeeting/MeetingListPage.jsx';
 
 vi.mock('../../../lib/api.js', () => ({
+  cancelActiveRequests: vi.fn(),
+  isRequestCanceled: vi.fn(() => false),
   default: { get: vi.fn(), delete: vi.fn() },
 }));
 vi.mock('../../../pages/iepmeeting/meetingShared.js', () => ({

@@ -210,6 +210,25 @@ const sanitizeMeetingResponse = (meetingObj) => {
   return obj;
 };
 
+const scheduleBackgroundTask = async (label, task) => {
+  if (process.env.NODE_ENV === "test") {
+    try {
+      await task();
+    } catch (error) {
+      console.error(`${label} failed:`, error.message);
+    }
+    return;
+  }
+
+  setImmediate(async () => {
+    try {
+      await task();
+    } catch (error) {
+      console.error(`${label} failed:`, error.message);
+    }
+  });
+};
+
 const scopeMeetingResponseForUser = (meetingObj, reqUser) => {
   const obj = sanitizeMeetingResponse(meetingObj);
 
@@ -603,75 +622,95 @@ export const createMeeting = async (req, res, next) => {
       reviewLinks,
     });
 
-    // Google Calendar Integration
-    let parentEmails = [];
-    try {
-      parentEmails = await getParentEmailsByIds(parentUserIds);
-
-      const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
-
-      const eventDescription =
-        `Created By Role: ${req.user.role}\n` +
-        `Created By Email: ${req.user.email}\n` +
-        `Scope: ${isAll ? "ALL_STUDENTS" : "SELECTED_STUDENTS"}\n` +
-        `Student Count: ${studentDocs.length}\n` +
-        `Parent Count: ${parentEmails.length}\n\n` +
-        `Meeting Type: ${meetingType}\n` +
-        `Objectives: ${objectives || ""}\n` +
-        `Agenda: ${agendaNotes || ""}\n` +
-        `Platform: ${platform}\n` +
-        `Link: ${meetingLink || "N/A"}\n`;
-
-      const { googleEventId, googleEventLink } = await createCalendarEvent({
-        title: `SEP - ${meetingType} - ${title}`,
-        description: eventDescription,
-        startAt: meeting.startAt,
-        endAt: meeting.endAt,
-        attendees,
-        platform,
-        meetingLink: meetingLink || "",
-      });
-
-      meeting.googleEventId = googleEventId;
-      meeting.googleEventLink = googleEventLink;
-      await meeting.save();
-    } catch (e) {
-      console.error("Google Calendar create failed:", e.message);
-    }
-
-    try {
-      const inviteResults = await sendMeetingInviteEmails({
-        recipients: [req.user.email, ...parentEmails],
-        title: meeting.title,
-        meetingType: meeting.meetingType,
-        startAt: meeting.startAt,
-        endAt: meeting.endAt,
-        platform: meeting.platform,
-        meetingLink: meeting.meetingLink,
-        objectives: meeting.objectives,
-        agendaNotes: meeting.agendaNotes,
-        organizerName: req.user.fullName || req.user.email || "SEP System",
-        organizerEmail: req.user.email,
-        googleEventLink: meeting.googleEventLink,
-        meetingId: meeting._id,
-        sequence: Math.floor(new Date(meeting.updatedAt || meeting.createdAt || Date.now()).getTime() / 1000),
-      });
-
-      const failedInvites = inviteResults.filter((item) => item.status === "failed");
-      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
-
-      if (failedInvites.length) {
-        console.error("Meeting invite email failures:", failedInvites);
-      }
-      if (skippedInvites.length) {
-        console.warn("Meeting invite email skipped for placeholder/invalid addresses:", skippedInvites);
-      }
-    } catch (e) {
-      console.error("Meeting invite email send failed:", e.message);
-    }
-
     const obj = sanitizeMeetingResponse(meeting.toObject());
-    res.status(201).json({ ...obj, listStatus: computeListStatus(meeting) });
+    res.status(201).json({
+      ...obj,
+      listStatus: computeListStatus(meeting),
+      syncStatus: "PENDING",
+      syncMessage: "Meeting saved. Calendar and email updates will continue in the background.",
+    });
+
+    await scheduleBackgroundTask("Meeting create side effects", async () => {
+      let parentEmails = [];
+      let nextGoogleEventLink = meeting.googleEventLink || "";
+
+      try {
+        parentEmails = await getParentEmailsByIds(parentUserIds);
+
+        const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
+
+        const eventDescription =
+          `Created By Role: ${req.user.role}\n` +
+          `Created By Email: ${req.user.email}\n` +
+          `Scope: ${isAll ? "ALL_STUDENTS" : "SELECTED_STUDENTS"}\n` +
+          `Student Count: ${studentDocs.length}\n` +
+          `Parent Count: ${parentEmails.length}\n\n` +
+          `Meeting Type: ${meetingType}\n` +
+          `Objectives: ${objectives || ""}\n` +
+          `Agenda: ${agendaNotes || ""}\n` +
+          `Platform: ${platform}\n` +
+          `Link: ${meetingLink || "N/A"}\n`;
+
+        const { googleEventId, googleEventLink } = await createCalendarEvent({
+          title: `SEP - ${meetingType} - ${title}`,
+          description: eventDescription,
+          startAt: meeting.startAt,
+          endAt: meeting.endAt,
+          attendees,
+          platform,
+          meetingLink: meetingLink || "",
+        });
+
+        nextGoogleEventLink = googleEventLink || "";
+
+        if (googleEventId || googleEventLink) {
+          await Meeting.updateOne(
+            { _id: meeting._id },
+            {
+              $set: {
+                googleEventId,
+                googleEventLink,
+              },
+            }
+          );
+        }
+      } catch (e) {
+        console.error("Google Calendar create failed:", e.message);
+      }
+
+      try {
+        const inviteResults = await sendMeetingInviteEmails({
+          recipients: [req.user.email, ...parentEmails],
+          title: meeting.title,
+          meetingType: meeting.meetingType,
+          startAt: meeting.startAt,
+          endAt: meeting.endAt,
+          platform: meeting.platform,
+          meetingLink: meeting.meetingLink,
+          objectives: meeting.objectives,
+          agendaNotes: meeting.agendaNotes,
+          organizerName: req.user.fullName || req.user.email || "SEP System",
+          organizerEmail: req.user.email,
+          googleEventLink: nextGoogleEventLink,
+          meetingId: meeting._id,
+          sequence: Math.floor(
+            new Date(meeting.updatedAt || meeting.createdAt || Date.now()).getTime() / 1000
+          ),
+        });
+
+        const failedInvites = inviteResults.filter((item) => item.status === "failed");
+        const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+        if (failedInvites.length) {
+          console.error("Meeting invite email failures:", failedInvites);
+        }
+        if (skippedInvites.length) {
+          console.warn("Meeting invite email skipped for placeholder/invalid addresses:", skippedInvites);
+        }
+      } catch (e) {
+        console.error("Meeting invite email send failed:", e.message);
+      }
+    });
   } catch (err) {
     next(err);
   }
@@ -900,69 +939,75 @@ export const updateMeeting = async (req, res, next) => {
 
     await meeting.save();
 
-    const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
+    const obj = scopeMeetingResponseForUser(meeting.toObject(), req.user);
+    res.json({
+      ...obj,
+      listStatus: computeListStatus(meeting),
+      syncStatus: "PENDING",
+      syncMessage: "Meeting updated. Calendar and email updates will continue in the background.",
+    });
 
-    // Patch Google event
-    try {
-      if (meeting.googleEventId) {
-        const eventDescription =
-          `Created By Role: ${req.user.role}\n` +
-          `Created By Email: ${req.user.email}\n` +
-          `Scope: UPDATED_IN_SEP_SYSTEM\n\n` +
-          `Meeting Type: ${meeting.meetingType}\n` +
-          `Objectives: ${meeting.objectives || ""}\n` +
-          `Agenda: ${meeting.agendaNotes || ""}\n` +
-          `Platform: ${meeting.platform}\n` +
-          `Link: ${meeting.meetingLink || "N/A"}\n`;
+    await scheduleBackgroundTask("Meeting update side effects", async () => {
+      const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
 
-        await updateCalendarEvent({
-          googleEventId: meeting.googleEventId,
-          title: `SEP - ${meeting.meetingType} - ${meeting.title}`,
-          description: eventDescription,
+      try {
+        if (meeting.googleEventId) {
+          const eventDescription =
+            `Created By Role: ${req.user.role}\n` +
+            `Created By Email: ${req.user.email}\n` +
+            `Scope: UPDATED_IN_SEP_SYSTEM\n\n` +
+            `Meeting Type: ${meeting.meetingType}\n` +
+            `Objectives: ${meeting.objectives || ""}\n` +
+            `Agenda: ${meeting.agendaNotes || ""}\n` +
+            `Platform: ${meeting.platform}\n` +
+            `Link: ${meeting.meetingLink || "N/A"}\n`;
+
+          await updateCalendarEvent({
+            googleEventId: meeting.googleEventId,
+            title: `SEP - ${meeting.meetingType} - ${meeting.title}`,
+            description: eventDescription,
+            startAt: meeting.startAt,
+            endAt: meeting.endAt,
+            attendees: [req.user.email, ...parentEmails],
+            meetingLink: meeting.meetingLink || "",
+          });
+        }
+      } catch (e) {
+        console.error("Google Calendar update failed:", e.message);
+      }
+
+      try {
+        const inviteResults = await sendMeetingInviteEmails({
+          mode: "update",
+          recipients: [req.user.email, ...parentEmails],
+          title: meeting.title,
+          meetingType: meeting.meetingType,
           startAt: meeting.startAt,
           endAt: meeting.endAt,
-          attendees: [req.user.email, ...parentEmails],
-          meetingLink: meeting.meetingLink || "",
+          platform: meeting.platform,
+          meetingLink: meeting.meetingLink,
+          objectives: meeting.objectives,
+          agendaNotes: meeting.agendaNotes,
+          organizerName: req.user.fullName || req.user.email || "SEP System",
+          organizerEmail: req.user.email,
+          googleEventLink: meeting.googleEventLink,
+          meetingId: meeting._id,
+          sequence: Math.floor(new Date(meeting.updatedAt || Date.now()).getTime() / 1000),
         });
+
+        const failedInvites = inviteResults.filter((item) => item.status === "failed");
+        const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+        if (failedInvites.length) {
+          console.error("Meeting update email failures:", failedInvites);
+        }
+        if (skippedInvites.length) {
+          console.warn("Meeting update email skipped for placeholder/invalid addresses:", skippedInvites);
+        }
+      } catch (e) {
+        console.error("Meeting update email send failed:", e.message);
       }
-    } catch (e) {
-      console.error("Google Calendar update failed:", e.message);
-    }
-
-    try {
-      const inviteResults = await sendMeetingInviteEmails({
-        mode: "update",
-        recipients: [req.user.email, ...parentEmails],
-        title: meeting.title,
-        meetingType: meeting.meetingType,
-        startAt: meeting.startAt,
-        endAt: meeting.endAt,
-        platform: meeting.platform,
-        meetingLink: meeting.meetingLink,
-        objectives: meeting.objectives,
-        agendaNotes: meeting.agendaNotes,
-        organizerName: req.user.fullName || req.user.email || "SEP System",
-        organizerEmail: req.user.email,
-        googleEventLink: meeting.googleEventLink,
-        meetingId: meeting._id,
-        sequence: Math.floor(new Date(meeting.updatedAt || Date.now()).getTime() / 1000),
-      });
-
-      const failedInvites = inviteResults.filter((item) => item.status === "failed");
-      const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
-
-      if (failedInvites.length) {
-        console.error("Meeting update email failures:", failedInvites);
-      }
-      if (skippedInvites.length) {
-        console.warn("Meeting update email skipped for placeholder/invalid addresses:", skippedInvites);
-      }
-    } catch (e) {
-      console.error("Meeting update email send failed:", e.message);
-    }
-
-    const obj = scopeMeetingResponseForUser(meeting.toObject(), req.user);
-    res.json({ ...obj, listStatus: computeListStatus(meeting) });
+    });
   } catch (err) {
     next(err);
   }
@@ -985,54 +1030,62 @@ export const deleteMeeting = async (req, res, next) => {
     }
 
     const isCompleted = new Date(meeting.endAt) <= new Date();
+    const meetingSnapshot = meeting.toObject();
+    await meeting.deleteOne();
+    res.json({
+      message: "Meeting deleted.",
+      syncStatus: isCompleted ? "SKIPPED" : "PENDING",
+      syncMessage: isCompleted
+        ? "Meeting deleted."
+        : "Meeting deleted. Calendar and email updates will continue in the background.",
+    });
 
     if (!isCompleted) {
-      const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
+      await scheduleBackgroundTask("Meeting delete side effects", async () => {
+        const parentEmails = await getParentEmailsByIds(meetingSnapshot.parentUsers);
 
-      try {
-        await deleteCalendarEvent(meeting.googleEventId);
-      } catch (e) {
-        console.error("Google Calendar delete failed:", e.message);
-      }
-
-      try {
-        const inviteResults = await sendMeetingInviteEmails({
-          mode: "cancel",
-          recipients: [req.user.email, ...parentEmails],
-          title: meeting.title,
-          meetingType: meeting.meetingType,
-          startAt: meeting.startAt,
-          endAt: meeting.endAt,
-          platform: meeting.platform,
-          meetingLink: meeting.meetingLink,
-          objectives: meeting.objectives,
-          agendaNotes: meeting.agendaNotes,
-          organizerName: req.user.fullName || req.user.email || "SEP System",
-          organizerEmail: req.user.email,
-          googleEventLink: meeting.googleEventLink,
-          meetingId: meeting._id,
-          sequence: Math.floor(new Date(Date.now()).getTime() / 1000),
-        });
-
-        const failedInvites = inviteResults.filter((item) => item.status === "failed");
-        const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
-
-        if (failedInvites.length) {
-          console.error("Meeting cancellation email failures:", failedInvites);
+        try {
+          await deleteCalendarEvent(meetingSnapshot.googleEventId);
+        } catch (e) {
+          console.error("Google Calendar delete failed:", e.message);
         }
-        if (skippedInvites.length) {
-          console.warn(
-            "Meeting cancellation email skipped for placeholder/invalid addresses:",
-            skippedInvites
-          );
+
+        try {
+          const inviteResults = await sendMeetingInviteEmails({
+            mode: "cancel",
+            recipients: [req.user.email, ...parentEmails],
+            title: meetingSnapshot.title,
+            meetingType: meetingSnapshot.meetingType,
+            startAt: meetingSnapshot.startAt,
+            endAt: meetingSnapshot.endAt,
+            platform: meetingSnapshot.platform,
+            meetingLink: meetingSnapshot.meetingLink,
+            objectives: meetingSnapshot.objectives,
+            agendaNotes: meetingSnapshot.agendaNotes,
+            organizerName: req.user.fullName || req.user.email || "SEP System",
+            organizerEmail: req.user.email,
+            googleEventLink: meetingSnapshot.googleEventLink,
+            meetingId: meetingSnapshot._id,
+            sequence: Math.floor(new Date(Date.now()).getTime() / 1000),
+          });
+
+          const failedInvites = inviteResults.filter((item) => item.status === "failed");
+          const skippedInvites = inviteResults.filter((item) => item.status === "skipped");
+
+          if (failedInvites.length) {
+            console.error("Meeting cancellation email failures:", failedInvites);
+          }
+          if (skippedInvites.length) {
+            console.warn(
+              "Meeting cancellation email skipped for placeholder/invalid addresses:",
+              skippedInvites
+            );
+          }
+        } catch (e) {
+          console.error("Meeting cancellation email send failed:", e.message);
         }
-      } catch (e) {
-        console.error("Meeting cancellation email send failed:", e.message);
-      }
+      });
     }
-
-    await meeting.deleteOne();
-    res.json({ message: "Meeting deleted ✅" });
   } catch (err) {
     next(err);
   }
