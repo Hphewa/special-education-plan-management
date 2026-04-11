@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import StudentStatusBadges from "../../components/students/StudentStatusBadges.jsx";
 import { Button, Card, LoadingBlock, Notice, PageIntro } from "../../components/ui.jsx";
 import api from "../../lib/api.js";
@@ -26,12 +26,17 @@ function SummaryItem({ label, value }) {
 }
 
 export default function PaymentReturnPage({ mode = "success" }) {
+  const [searchParams] = useSearchParams();
   const [student, setStudent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [pendingSync, setPendingSync] = useState(false);
+  const successPopupShownRef = useRef(false);
 
-  const studentId = useMemo(() => getRememberedStripeReturnStudent(), []);
+  const studentId = useMemo(
+    () => getRememberedStripeReturnStudent() || searchParams.get("studentId") || "",
+    [searchParams]
+  );
   const paymentsPath = student?._id
     ? `/payments?studentId=${encodeURIComponent(student._id)}`
     : "/payments";
@@ -81,6 +86,21 @@ export default function PaymentReturnPage({ mode = "success" }) {
       if (timeoutId) window.clearTimeout(timeoutId);
     };
   }, [mode, studentId]);
+
+  useEffect(() => {
+    if (mode !== "success" || !student || loading || error || pendingSync || successPopupShownRef.current) {
+      return;
+    }
+
+    const paymentConfirmed =
+      student.paymentStatus === "PAID_AUTO" &&
+      student.enrolmentStatus === "ACTIVE";
+
+    if (!paymentConfirmed) return;
+
+    successPopupShownRef.current = true;
+    window.alert("Payment is successful.");
+  }, [error, loading, mode, pendingSync, student]);
 
   const title = mode === "success" ? "Payment submitted" : "Stripe checkout canceled";
   const subtitle =
