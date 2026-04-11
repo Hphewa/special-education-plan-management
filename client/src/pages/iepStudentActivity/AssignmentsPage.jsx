@@ -53,8 +53,9 @@ export default function AssignmentsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [filters, setFilters] = useState({
-    status: "ALL",
     studentId: "ALL",
+    status: "ALL",
+    iepId: "ALL",
     activityMode: "ALL",
   });
   const [form, setForm] = useState(() => ({
@@ -87,13 +88,18 @@ export default function AssignmentsPage() {
         });
         setItems(assignmentsRes.items || []);
       } else if (isAdmin) {
-        const assignmentsRes = await fetchAdminAssignments({
-          status: filters.status === "ALL" ? undefined : filters.status,
-          studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
-          activityMode: filters.activityMode === "ALL" ? undefined : filters.activityMode,
-          limit: 50,
-        });
+        const [assignmentsRes, plansRes] = await Promise.all([
+          fetchAdminAssignments({
+            status: filters.status === "ALL" ? undefined : filters.status,
+            studentId: filters.studentId === "ALL" ? undefined : filters.studentId,
+            iepId: filters.iepId === "ALL" ? undefined : filters.iepId,
+            activityMode: filters.activityMode === "ALL" ? undefined : filters.activityMode,
+            limit: 50,
+          }),
+          api.get("/iep-plans"),
+        ]);
         setItems(assignmentsRes.items || []);
+        setPlans(plansRes.data.data || []);
       }
       setError("");
     } catch (err) {
@@ -101,7 +107,7 @@ export default function AssignmentsPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters.activityMode, filters.status, filters.studentId, isAdmin, isParent, isTeacher, user._id]);
+  }, [filters.activityMode, filters.iepId, filters.status, filters.studentId, isAdmin, isParent, isTeacher, user._id]);
 
   useEffect(() => {
     load();
@@ -136,6 +142,93 @@ export default function AssignmentsPage() {
     });
     return Array.from(map.values());
   }, [plans]);
+
+  const studentNameById = useMemo(() => {
+    const map = new Map();
+
+    plans.forEach((plan) => {
+      if (plan.studentId && plan.studentName) {
+        map.set(String(plan.studentId), plan.studentName);
+      }
+    });
+
+    items.forEach((item) => {
+      const studentId = item?.studentId?._id || item?.studentId;
+      const studentName = item?.studentId?.fullName;
+      if (studentId && studentName) {
+        map.set(String(studentId), studentName);
+      }
+    });
+
+    return map;
+  }, [items, plans]);
+
+  const planById = useMemo(() => {
+    const map = new Map();
+    plans.forEach((plan) => {
+      map.set(String(plan._id), plan);
+    });
+    return map;
+  }, [plans]);
+
+  const filterStudents = useMemo(() => {
+    if (isTeacher) return teacherStudents;
+
+    const map = new Map();
+
+    plans.forEach((plan) => {
+      if (plan.studentId && plan.studentName) {
+        map.set(String(plan.studentId), {
+          _id: String(plan.studentId),
+          fullName: plan.studentName,
+        });
+      }
+    });
+
+    items.forEach((item) => {
+      const studentId = item?.studentId?._id || item?.studentId;
+      const studentName = item?.studentId?.fullName || studentNameById.get(String(studentId));
+      if (studentId && studentName && !map.has(String(studentId))) {
+        map.set(String(studentId), {
+          _id: String(studentId),
+          fullName: studentName,
+        });
+      }
+    });
+
+    return Array.from(map.values());
+  }, [isTeacher, items, plans, studentNameById, teacherStudents]);
+
+  const filteredPlanOptions = useMemo(() => {
+    if (!(isTeacher || isAdmin)) return [];
+    if (filters.studentId === "ALL") return plans;
+    return plans.filter((plan) => String(plan.studentId) === String(filters.studentId));
+  }, [filters.studentId, isAdmin, isTeacher, plans]);
+
+  const filteredItems = useMemo(
+    () =>
+      items.filter((item) => {
+        if (filters.iepId !== "ALL" && String(item.iepId?._id || item.iepId) !== String(filters.iepId)) {
+          return false;
+        }
+        return true;
+      }),
+    [filters.iepId, items]
+  );
+
+  useEffect(() => {
+    if (filters.iepId === "ALL") return;
+    const iepStillAvailable = filteredPlanOptions.some((plan) => String(plan._id) === String(filters.iepId));
+    if (!iepStillAvailable) {
+      setFilters((current) => ({ ...current, iepId: "ALL" }));
+    }
+  }, [filteredPlanOptions, filters.iepId]);
+
+  function getStudentName(item) {
+    const studentId = item?.studentId?._id || item?.studentId;
+    const plan = planById.get(String(item?.iepId?._id || item?.iepId));
+    return item?.studentId?.fullName || studentNameById.get(String(studentId)) || plan?.studentName || "";
+  }
 
   const selectedActivity = useMemo(
     () => activities.find((activity) => activity._id === form.activityId),
@@ -386,7 +479,30 @@ export default function AssignmentsPage() {
       ) : null}
 
       <Card>
-        <div className="grid gap-4 md:grid-cols-3">
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          {(isTeacher || isAdmin) ? (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
+              <Select
+                value={filters.studentId}
+                onChange={(event) =>
+                  setFilters((current) => ({
+                    ...current,
+                    studentId: event.target.value,
+                    iepId: "ALL",
+                  }))
+                }
+              >
+                <option value="ALL">All students</option>
+                {filterStudents.map((student) => (
+                  <option key={student._id} value={student._id}>
+                    {student.fullName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+          ) : <div />}
+
           <div>
             <p className="mb-2 text-sm font-semibold text-slate-800">Status</p>
             <Select
@@ -404,15 +520,15 @@ export default function AssignmentsPage() {
 
           {(isTeacher || isAdmin) ? (
             <div>
-              <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
+              <p className="mb-2 text-sm font-semibold text-slate-800">IEP plan</p>
               <Select
-                value={filters.studentId}
-                onChange={(event) => setFilters((current) => ({ ...current, studentId: event.target.value }))}
+                value={filters.iepId}
+                onChange={(event) => setFilters((current) => ({ ...current, iepId: event.target.value }))}
               >
-                <option value="ALL">All students</option>
-                {(isTeacher ? teacherStudents : items.map((item) => item.studentId).filter(Boolean)).map((student) => (
-                  <option key={student._id} value={student._id}>
-                    {student.fullName}
+                <option value="ALL">All IEP plans</option>
+                {filteredPlanOptions.map((plan) => (
+                  <option key={plan._id} value={plan._id}>
+                    {plan.planTitle}
                   </option>
                 ))}
               </Select>
@@ -442,7 +558,7 @@ export default function AssignmentsPage() {
 
       {loading ? (
         <LoadingBlock text="Loading assignments..." />
-      ) : items.length === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <EmptyState
           title="No assignments found"
           text={isTeacher ? "Assign an activity to an IEP goal to get started." : "Assignments will appear here when they become available."}
@@ -450,8 +566,8 @@ export default function AssignmentsPage() {
         />
       ) : (
         <div className="grid gap-4 xl:grid-cols-2">
-          {items.map((item) => {
-            const student = item.studentId?.fullName || item.studentId || selectedPlan?.studentName || "";
+          {filteredItems.map((item) => {
+            const student = getStudentName(item);
             const canQuickTick = canTickDone({ item, role: user.role });
             const showQuizHint = canSubmitQuiz({ item, role: user.role });
             const showUploadHint = canSubmitWork({ item, role: user.role });

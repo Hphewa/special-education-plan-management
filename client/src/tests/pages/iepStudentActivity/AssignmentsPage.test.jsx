@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { AuthContext } from '../../../context/authContext.js';
 import AssignmentsPage from '../../../pages/iepStudentActivity/AssignmentsPage.jsx';
@@ -92,6 +93,80 @@ describe('AssignmentsPage — Teacher', () => {
       expect(screen.getByText('Load failed')).toBeInTheDocument();
     });
   });
+
+  it('shows student name from the related IEP plan instead of the raw student id', async () => {
+    fetchTeacherAssignments.mockResolvedValue([
+      {
+        _id: 'assignment-1',
+        iepId: 'plan-1',
+        studentId: '69cf273958345f18fe0b67a5',
+        status: 'ASSIGNED',
+        activityMode: 'HOMEWORK',
+        dueDate: '2026-04-18T00:00:00.000Z',
+        activityId: {
+          title: 'Colors and Shapes Quiz',
+          type: 'QUIZ',
+          requirements: [],
+        },
+      },
+    ]);
+    fetchActivities.mockResolvedValue({ items: [] });
+    api.get.mockResolvedValue({
+      data: {
+        data: [
+          {
+            _id: 'plan-1',
+            studentId: '69cf273958345f18fe0b67a5',
+            studentName: 'Dayani Perera',
+            planTitle: 'Reading Support Plan',
+            goals: [],
+          },
+        ],
+      },
+    });
+
+    await act(async () => { renderPage(); });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Dayani Perera \| Due/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/69cf273958345f18fe0b67a5 \| Due/i)).not.toBeInTheDocument();
+  });
+
+  it('filters IEP plan options by the selected student', async () => {
+    const user = userEvent.setup();
+
+    fetchAdminAssignments.mockResolvedValue({ items: [] });
+    api.get.mockResolvedValue({
+      data: {
+        data: [
+          {
+            _id: 'plan-1',
+            studentId: 'student-1',
+            studentName: 'Alice',
+            planTitle: 'Reading Support Plan',
+            goals: [],
+          },
+          {
+            _id: 'plan-2',
+            studentId: 'student-2',
+            studentName: 'Bob',
+            planTitle: 'Math Intervention Plan',
+            goals: [],
+          },
+        ],
+      },
+    });
+
+    await act(async () => { renderPage(adminUser); });
+
+    const [studentSelect, , iepPlanSelect] = screen.getAllByRole('combobox');
+    await user.selectOptions(studentSelect, 'student-1');
+
+    expect(screen.getByRole('option', { name: 'Reading Support Plan' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Math Intervention Plan' })).not.toBeInTheDocument();
+    expect(iepPlanSelect).toHaveValue('ALL');
+  });
 });
 
 describe('AssignmentsPage — Parent', () => {
@@ -111,6 +186,7 @@ describe('AssignmentsPage — Admin', () => {
 
   it('renders Assignment audit heading for admin', async () => {
     fetchAdminAssignments.mockResolvedValue({ items: [] });
+    api.get.mockResolvedValue({ data: { data: [] } });
     await act(async () => { renderPage(adminUser); });
     await waitFor(() => {
       expect(screen.getByText('Assignment audit')).toBeInTheDocument();
