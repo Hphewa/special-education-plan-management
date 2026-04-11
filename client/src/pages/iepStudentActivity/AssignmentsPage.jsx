@@ -52,6 +52,7 @@ export default function AssignmentsPage() {
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [filters, setFilters] = useState({
+    search: "",
     studentId: "ALL",
     status: "ALL",
     iepId: "ALL",
@@ -207,12 +208,29 @@ export default function AssignmentsPage() {
   const filteredItems = useMemo(
     () =>
       items.filter((item) => {
+        const searchText = String(filters.search || "").trim().toLowerCase();
+        const activityTitle = String(item?.activityId?.title || "").toLowerCase();
+        const studentName = String(getStudentName(item) || "").toLowerCase();
+        const activityType = String(item?.activityId?.type || "").toLowerCase();
+
+        if (searchText) {
+          const matchesSearch =
+            activityTitle.includes(searchText) ||
+            studentName.includes(searchText) ||
+            activityType.includes(searchText);
+          if (!matchesSearch) return false;
+        }
+
+        if (filters.activityMode !== "ALL" && String(item?.activityMode || "") !== String(filters.activityMode)) {
+          return false;
+        }
+
         if (filters.iepId !== "ALL" && String(item.iepId?._id || item.iepId) !== String(filters.iepId)) {
           return false;
         }
         return true;
       }),
-    [filters.iepId, items]
+    [filters.activityMode, filters.iepId, filters.search, items]
   );
 
   useEffect(() => {
@@ -464,7 +482,16 @@ export default function AssignmentsPage() {
       ) : null}
 
       <Card>
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className={isParent ? "flex flex-col gap-4 md:flex-row md:items-end" : "grid gap-4 md:grid-cols-2 xl:grid-cols-4"}>
+          <div className={isParent ? "md:min-w-0 md:flex-1" : ""}>
+            <p className="mb-2 text-sm font-semibold text-slate-800">Search</p>
+            <Input
+              value={filters.search}
+              onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))}
+              placeholder="Search by activity, student, or type"
+            />
+          </div>
+
           {(isTeacher || isAdmin) ? (
             <div>
               <p className="mb-2 text-sm font-semibold text-slate-800">Student</p>
@@ -488,7 +515,7 @@ export default function AssignmentsPage() {
             </div>
           ) : <div />}
 
-          <div>
+          <div className={isParent ? "md:w-[220px] lg:w-[260px]" : ""}>
             <p className="mb-2 text-sm font-semibold text-slate-800">Status</p>
             <Select
               value={filters.status}
@@ -520,8 +547,8 @@ export default function AssignmentsPage() {
             </div>
           ) : <div />}
 
-          {isAdmin ? (
-            <div>
+          {(isAdmin || isParent) ? (
+            <div className={isParent ? "md:w-[220px] lg:w-[260px]" : ""}>
               <p className="mb-2 text-sm font-semibold text-slate-800">Mode</p>
               <Select
                 value={filters.activityMode}
