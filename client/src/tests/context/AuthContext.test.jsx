@@ -5,6 +5,8 @@ import { useAuth } from '../../context/useAuth.jsx';
 
 // Mock the api module so no real HTTP calls happen
 vi.mock('../../lib/api.js', () => ({
+  cancelActiveRequests: vi.fn(),
+  isRequestCanceled: vi.fn(() => false),
   default: {
     get: vi.fn(),
     post: vi.fn(),
@@ -12,6 +14,7 @@ vi.mock('../../lib/api.js', () => ({
 }));
 
 import api from '../../lib/api.js';
+import { cancelActiveRequests } from '../../lib/api.js';
 
 // A simple consumer component to read auth context values
 function AuthDisplay() {
@@ -106,5 +109,6 @@ describe('AuthContext', () => {
     expect(screen.getByTestId('authenticated').textContent).toBe('false');
     expect(screen.getByTestId('user').textContent).toBe('none');
     expect(localStorage.getItem('sep-token')).toBeNull();
+    expect(cancelActiveRequests).toHaveBeenCalled();
   });
 });

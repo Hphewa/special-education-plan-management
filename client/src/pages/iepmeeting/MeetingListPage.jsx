@@ -30,7 +30,7 @@ export default function MeetingListPage() {
   const [typeFilter, setTypeFilter] = useState("ALL");
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deletingId, setDeletingId] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -99,12 +99,15 @@ export default function MeetingListPage() {
     if (!meeting) return;
     if (!window.confirm(`Delete "${meeting.title}"?`)) return;
 
-    setDeleting(true);
+    setDeletingId(meeting._id);
     setError("");
     setSuccess("");
     try {
-      await deleteMeeting(meeting._id);
-      setSuccess("Meeting deleted.");
+      const response = await deleteMeeting(meeting._id);
+      setSuccess(
+        response?.syncMessage ||
+          "Meeting deleted. Calendar and email updates will continue in the background."
+      );
       if (selectedMeetingId === meeting._id) {
         setSelectedMeetingId("");
         setSelectedMeeting(null);
@@ -113,7 +116,7 @@ export default function MeetingListPage() {
     } catch (err) {
       setError(safeMessage(err));
     } finally {
-      setDeleting(false);
+      setDeletingId("");
     }
   }
 
@@ -253,9 +256,9 @@ export default function MeetingListPage() {
                           variant="danger"
                           className="min-w-[96px]"
                           onClick={() => handleDeleteMeeting(meeting)}
-                          disabled={deleting}
+                          disabled={Boolean(deletingId)}
                         >
-                          {deleting && selectedMeetingId === meeting._id ? "Deleting..." : "Delete"}
+                          {deletingId === meeting._id ? "Deleting..." : "Delete"}
                         </Button>
                       ) : null}
                     </div>

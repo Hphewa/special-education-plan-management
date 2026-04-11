@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import api from "../lib/api.js";
+import api, { cancelActiveRequests } from "../lib/api.js";
 import { AuthContext } from "./authContext.js";
 
 function normalizeUser(user) {
@@ -73,6 +73,7 @@ export function AuthProvider({ children }) {
         setUser(normalizedUser);
       },
       logout() {
+        cancelActiveRequests("Session ended.");
         localStorage.removeItem("sep-token");
         localStorage.removeItem("sep-user");
         setBooting(false);

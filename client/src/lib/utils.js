@@ -24,6 +24,10 @@ export function parseTags(input) {
 }
 
 export function safeMessage(error, fallback = "Something went wrong. Please try again.") {
+  if (error?.code === "ERR_CANCELED" || error?.name === "CanceledError") {
+    return "";
+  }
+
   return (
     error?.response?.data?.message ||
     error?.response?.data?.error ||
