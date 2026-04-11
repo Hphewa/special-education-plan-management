@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../context/useAuth.jsx";
 import {
   Badge,
@@ -20,6 +20,7 @@ import {
   canSubmitWork,
   canTeacherReview,
   canTickDone,
+  deleteAssignmentPermanent,
   deleteAllSubmissions,
   deleteSubmission,
   fetchStudentActivity,
@@ -102,8 +103,10 @@ function QuizMediaBlock({ media }) {
 
 export default function StudentActivityDetailPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const { user } = useAuth();
   const isParent = user?.role === "PARENT";
+  const isAdmin = user?.role === "ADMIN";
   const [item, setItem] = useState(null);
   const [canonicalItem, setCanonicalItem] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -193,6 +196,7 @@ export default function StudentActivityDetailPage() {
   const canUpload = actionItem ? canSubmitWork({ item: actionItem, role: user.role }) : false;
   const canQuiz = actionItem ? canSubmitQuiz({ item: actionItem, role: user.role }) : false;
   const canReview = actionItem ? canTeacherReview(actionItem, user.role) : false;
+  const canDeleteAssignment = (user?.role === "TEACHER" || isAdmin) && actionItem?.status === "ASSIGNED";
 
   function updateUploadRow(index, name, value) {
     setUploadRows((current) =>
@@ -339,6 +343,19 @@ export default function StudentActivityDetailPage() {
     }
   }
 
+  async function handleDeleteAssignment() {
+    if (!window.confirm("Permanently delete this assignment? This is allowed only while it is still in Assigned status.")) return;
+    setWorking("delete-assignment");
+    setError("");
+    try {
+      await deleteAssignmentPermanent(id);
+      navigate("/assignments", { replace: true });
+    } catch (err) {
+      setError(safeMessage(err));
+      setWorking("");
+    }
+  }
+
   if (loading) return <LoadingBlock text="Loading assigned activity..." />;
   if (!item) return <EmptyState title="Assignment not found" text={error || "This student activity is unavailable."} />;
 
@@ -353,6 +370,11 @@ export default function StudentActivityDetailPage() {
             <Link to="/assignments">
               <Button variant="secondary">Back to assignments</Button>
             </Link>
+            {canDeleteAssignment ? (
+              <Button variant="danger" onClick={handleDeleteAssignment} disabled={working === "delete-assignment"}>
+                {working === "delete-assignment" ? "Deleting..." : "Delete"}
+              </Button>
+            ) : null}
             {isParent ? (
               <div className="min-w-[170px]">
                 <Select value={language} onChange={(event) => setLanguage(event.target.value)}>

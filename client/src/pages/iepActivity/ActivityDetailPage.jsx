@@ -131,6 +131,8 @@ export default function ActivityDetailPage() {
 
   const isOwner = String(activity?.createdByTeacherId) === String(user?._id);
   const canManage = user?.role === "TEACHER" && isOwner;
+  const isAdmin = user?.role === "ADMIN";
+  const canDeleteActivity = canManage || isAdmin;
   const uploadRequirements = useMemo(
     () => activity?.requirements?.filter((requirement) => requirement.needsUpload) || [],
     [activity]
@@ -149,7 +151,11 @@ export default function ActivityDetailPage() {
       <PageIntro
         eyebrow={user?.role === "ADMIN" ? "Admin" : "Teacher"}
         title={activity.title}
-        subtitle="Review the full activity setup here. Use the edit page whenever you need to change quiz media, resources, or uploaded files."
+        subtitle={
+          isAdmin
+            ? "Review the full activity setup here and move into assignment audit when you need to inspect how it is being used."
+            : "Review the full activity setup here. Use the edit page whenever you need to change quiz media, resources, or uploaded files."
+        }
         actions={
           <div className="flex flex-wrap gap-3">
             <Link to="/activities">
@@ -163,10 +169,17 @@ export default function ActivityDetailPage() {
                 <Link to={`/assignments?activityId=${activity._id}`}>
                   <Button variant="accent">Assign activity</Button>
                 </Link>
-                <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
-                  {working === "delete" ? "Deleting..." : "Delete permanently"}
-                </Button>
               </>
+            ) : null}
+            {canDeleteActivity ? (
+              <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
+                {working === "delete" ? "Deleting..." : "Delete permanently"}
+              </Button>
+            ) : null}
+            {isAdmin ? (
+              <Link to="/assignments">
+                <Button variant="ghost">Open assignment audit</Button>
+              </Link>
             ) : null}
           </div>
         }

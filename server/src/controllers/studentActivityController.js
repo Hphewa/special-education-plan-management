@@ -879,8 +879,10 @@ export const deleteStudentActivityPermanent = async (req, res, next) => {
     const item = await StudentActivity.findById(req.params.id).populate("activityId");
     if (!item) return res.status(404).json({ message: "StudentActivity not found" });
 
-    // teacher only (route already enforces), and must own assignment
-    if (!ensureTeacherOwnsAssignment(item, req.user._id)) {
+    const isAdmin = req.user?.role === "ADMIN";
+
+    // teacher only (route already enforces), and must own assignment unless admin
+    if (!isAdmin && !ensureTeacherOwnsAssignment(item, req.user._id)) {
       return res.status(403).json({ message: "Access denied (not your assigned activity)" });
     }
 

@@ -14,6 +14,7 @@ vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
 import { fetchActivity } from '../../../pages/iepActivity/activityShared.js';
 
 const teacherUser = { id: 't1', _id: 't1', role: 'TEACHER', fullName: 'Teacher' };
+const adminUser = { id: 'a1', _id: 'a1', role: 'ADMIN', fullName: 'Admin' };
 
 const mockActivity = {
   _id: 'act1',
@@ -86,6 +87,14 @@ describe('ActivityDetailPage', () => {
     await act(async () => { renderPage(); });
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /delete permanently/i })).toBeInTheDocument();
+    });
+  });
+
+  it('shows Open assignment audit action for admin', async () => {
+    fetchActivity.mockResolvedValue(mockActivity);
+    await act(async () => { renderPage(adminUser); });
+    await waitFor(() => {
+      expect(screen.getByRole('link', { name: /open assignment audit/i })).toBeInTheDocument();
     });
   });
 });

@@ -22,6 +22,7 @@ import {
 const defaultFilters = {
   search: "",
   type: "ALL",
+  teacherId: "ALL",
   page: 1,
   limit: 9,
 };
@@ -46,6 +47,7 @@ export default function ActivitiesPage() {
   const isAdmin = user?.role === "ADMIN";
   const [filters, setFilters] = useState(defaultFilters);
   const [data, setData] = useState({ items: [], total: 0, page: 1, pages: 1 });
+  const [teachers, setTeachers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -55,6 +57,7 @@ export default function ActivitiesPage() {
       const response = await fetchActivities({
         search: filters.search || undefined,
         type: filters.type === "ALL" ? undefined : filters.type,
+        teacherId: isAdmin && filters.teacherId !== "ALL" ? filters.teacherId : undefined,
         page: filters.page,
         limit: filters.limit,
         includeInactive: isAdmin ? "true" : undefined,
@@ -66,11 +69,47 @@ export default function ActivitiesPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters.limit, filters.page, filters.search, filters.type, isAdmin]);
+  }, [filters.limit, filters.page, filters.search, filters.teacherId, filters.type, isAdmin]);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    if (!isAdmin) return;
+
+    async function loadTeachers() {
+      try {
+        const response = await fetchActivities({
+          page: 1,
+          limit: 100,
+          includeInactive: "true",
+        });
+        const teacherMap = new Map();
+
+        (response.items || []).forEach((activity) => {
+          const teacher = activity?.createdByTeacherId;
+          const teacherId = teacher?._id || teacher?.id;
+          const teacherName = String(teacher?.fullName || "").trim();
+          if (!teacherId || !teacherName) return;
+          if (!teacherMap.has(String(teacherId))) {
+            teacherMap.set(String(teacherId), {
+              _id: String(teacherId),
+              fullName: teacherName,
+            });
+          }
+        });
+
+        setTeachers(
+          Array.from(teacherMap.values()).sort((left, right) => left.fullName.localeCompare(right.fullName))
+        );
+      } catch {
+        setTeachers([]);
+      }
+    }
+
+    loadTeachers();
+  }, [isAdmin]);
 
   const stats = useMemo(() => {
     const items = data.items || [];
@@ -80,6 +119,14 @@ export default function ActivitiesPage() {
       uploads: items.filter((item) => item.requirements?.some((requirement) => requirement.needsUpload)).length,
     };
   }, [data]);
+
+  const visibleItems = useMemo(() => {
+    if (!isAdmin || filters.teacherId === "ALL") return data.items || [];
+    return (data.items || []).filter((activity) => {
+      const teacherId = activity?.createdByTeacherId?._id || activity?.createdByTeacherId?.id;
+      return String(teacherId || "") === String(filters.teacherId);
+    });
+  }, [data.items, filters.teacherId, isAdmin]);
 
   return (
     <div className="space-y-6">
@@ -119,7 +166,7 @@ export default function ActivitiesPage() {
         </div>
 
         <Card className="mt-6 border-[color:var(--line-strong)] bg-white/97">
-          <div className="grid gap-4 md:grid-cols-[1fr_220px]">
+          <div className={`grid gap-4 ${isAdmin ? "xl:grid-cols-[1fr_220px_260px]" : "md:grid-cols-[1fr_220px]"}`}>
             <div>
               <p className="mb-2 text-sm font-semibold text-slate-800">Search title</p>
               <Input
@@ -142,6 +189,22 @@ export default function ActivitiesPage() {
                 ))}
               </Select>
             </div>
+            {isAdmin ? (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-slate-800">Teacher</p>
+                <Select
+                  value={filters.teacherId}
+                  onChange={(event) => setFilters((current) => ({ ...current, teacherId: event.target.value, page: 1 }))}
+                >
+                  <option value="ALL">All teachers</option>
+                  {teachers.map((teacher) => (
+                    <option key={teacher._id || teacher.id} value={teacher._id || teacher.id}>
+                      {teacher.fullName}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            ) : null}
           </div>
         </Card>
 
@@ -150,7 +213,7 @@ export default function ActivitiesPage() {
         <div className="mt-6">
           {loading ? (
             <LoadingBlock text="Loading activity library..." />
-          ) : data.items?.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <EmptyState
               title="No activities found"
               text="Create the first reusable activity, or adjust your filters to broaden the list."
@@ -158,7 +221,7 @@ export default function ActivitiesPage() {
             />
           ) : (
             <div className="grid gap-5 xl:grid-cols-2 2xl:grid-cols-3">
-              {data.items.map((activity) => {
+              {visibleItems.map((activity) => {
                 const teacherInfo = activity.createdByTeacherId;
                 const teacherName =
                   typeof teacherInfo === "object" && teacherInfo !== null

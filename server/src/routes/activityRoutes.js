@@ -40,10 +40,10 @@ router.delete("/:id", protect, allowRoles("TEACHER"), validateObjectId("id", "pa
 router.delete(
   "/:id/permanent",
   protect,
-  allowRoles("TEACHER"),
+  allowRoles("TEACHER", "ADMIN"),
   validateObjectId("id", "params"),
   deleteActivityPermanently
-); // actual DB delete (only for admins or if activity is already deactivated)
+); // actual DB delete with role-aware safety checks
 
 // Resource CRUD
 router.post(

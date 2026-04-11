@@ -53,7 +53,7 @@ router.patch(
 router.delete(
   "/:id/permanent",
   protect,
-  allowRoles("TEACHER"),
+  allowRoles("TEACHER", "ADMIN"),
   validateObjectId("id", "params"),
   deleteStudentActivityPermanent
 );

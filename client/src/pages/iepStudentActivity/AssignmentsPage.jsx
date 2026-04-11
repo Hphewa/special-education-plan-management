@@ -596,11 +596,13 @@ export default function AssignmentsPage() {
                   <Link to={`/assignments/${item._id}`}>
                     <Button variant="secondary">View details</Button>
                   </Link>
-                  {isTeacher ? (
+                  {(isTeacher || isAdmin) ? (
                     <>
-                      <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
-                        Edit
-                      </Button>
+                      {isTeacher ? (
+                        <Button variant="ghost" onClick={() => startEdit(item)} disabled={item.status === "COMPLETED"}>
+                          Edit
+                        </Button>
+                      ) : null}
                       <Button
                         variant="danger"
                         onClick={() => handleDelete(item._id)}

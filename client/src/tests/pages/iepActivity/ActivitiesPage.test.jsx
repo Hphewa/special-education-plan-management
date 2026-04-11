@@ -15,8 +15,8 @@ const teacherUser = { id: 't1', _id: 't1', role: 'TEACHER', fullName: 'Teacher' 
 const adminUser   = { id: 'a1', _id: 'a1', role: 'ADMIN',   fullName: 'Admin' };
 
 const mockActivities = [
-  { _id: 'act1', title: 'Reading Comprehension', description: 'Read and answer', type: 'READING', createdAt: '2024-01-01', createdByTeacherId: { fullName: 'Jane Teacher' }, requirements: [] },
-  { _id: 'act2', title: 'Math Quiz',             description: 'Quiz on addition', type: 'QUIZ',    createdAt: '2024-01-02', createdByTeacherId: { fullName: 'Jane Teacher' }, requirements: [] },
+  { _id: 'act1', title: 'Reading Comprehension', description: 'Read and answer', type: 'READING', createdAt: '2024-01-01', createdByTeacherId: { _id: 'teacher-1', fullName: 'Jane Teacher' }, requirements: [] },
+  { _id: 'act2', title: 'Math Quiz',             description: 'Quiz on addition', type: 'QUIZ',    createdAt: '2024-01-02', createdByTeacherId: { _id: 'teacher-1', fullName: 'Jane Teacher' }, requirements: [] },
 ];
 
 function renderPage(user = teacherUser) {
@@ -116,10 +116,23 @@ describe('ActivitiesPage — Admin', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('does NOT show Create activity link for admin', async () => {
-    fetchActivities.mockResolvedValue({ items: [], total: 0, page: 1, pages: 1 });
+    fetchActivities
+      .mockResolvedValueOnce({ items: [], total: 0, page: 1, pages: 1 })
+      .mockResolvedValueOnce({ items: mockActivities, total: 2, page: 1, pages: 1 });
     await act(async () => { renderPage(adminUser); });
     await waitFor(() => {
       expect(screen.queryByRole('link', { name: /create activity/i })).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows Teacher filter options based on activity creators', async () => {
+    fetchActivities
+      .mockResolvedValueOnce({ items: [], total: 0, page: 1, pages: 1 })
+      .mockResolvedValueOnce({ items: mockActivities, total: 2, page: 1, pages: 1 });
+    await act(async () => { renderPage(adminUser); });
+    await waitFor(() => {
+      expect(screen.getByText('Teacher')).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Jane Teacher' })).toBeInTheDocument();
     });
   });
 });

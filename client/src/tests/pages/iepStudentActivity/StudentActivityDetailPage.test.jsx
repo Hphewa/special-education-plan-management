@@ -12,6 +12,7 @@ vi.mock('../../../pages/iepStudentActivity/studentActivityShared.js', () => ({
   canSubmitWork: vi.fn(() => false),
   canTeacherReview: vi.fn(() => false),
   canTickDone: vi.fn(() => false),
+  deleteAssignmentPermanent: vi.fn(),
   deleteAllSubmissions: vi.fn(),
   deleteSubmission: vi.fn(),
   fetchStudentActivity: vi.fn(),
