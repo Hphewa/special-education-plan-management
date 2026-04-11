@@ -259,7 +259,7 @@ describe('getPaymentStatusLabel and getPaymentStatusTone', () => {
   it('returns correct labels', () => {
     expect(getPaymentStatusLabel('NOT_PAID')).toBe('Not paid');
     expect(getPaymentStatusLabel('APPROVED')).toBe('Approved');
-    expect(getPaymentStatusLabel('PAID_AUTO')).toBe('Paid automatically');
+    expect(getPaymentStatusLabel('PAID_AUTO')).toBe('Payment confirmed online');
   });
 
   it('returns green tone for APPROVED', () => {

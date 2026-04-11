@@ -42,7 +42,7 @@ export default function NotifyParentModal({
     <ConfirmDialog
       open={open}
       title="Notify parent"
-      message={`Send an email update about ${studentName || "this student"} using the existing backend mail flow.`}
+      message={`Send an email update to ${studentName || "this student's"} parent.`}
       confirmLabel="Send message"
       onConfirm={handleSubmit}
       onCancel={handleCancel}

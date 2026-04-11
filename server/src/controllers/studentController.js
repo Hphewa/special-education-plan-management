@@ -374,7 +374,7 @@ export const notifyParentByEmail = async (req, res, next) => {
       html: `
         <p>Hello ${student.parentInfo.name},</p>
         <p><b>This is an important message regarding your child:</b> ${student.fullName} (${student.studentCode})</p>
-        <p><b>From:</b> ${teacherName}</p>
+        <p><b>From:</b> ${teacherName} (Teacher)</p>
         <p><b>Message:</b></p>
         <p>${String(message).replace(/\n/g, "<br/>")}</p>
         <hr/>

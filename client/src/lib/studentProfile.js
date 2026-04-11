@@ -87,7 +87,7 @@ const PAYMENT_STATUS_LABELS = {
   PENDING_APPROVAL: "Pending approval",
   APPROVED: "Approved",
   REJECTED: "Rejected",
-  PAID_AUTO: "Paid automatically",
+  PAID_AUTO: "Payment confirmed online",
 };
 
 const PAYMENT_METHOD_LABELS = {
