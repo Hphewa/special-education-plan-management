@@ -148,7 +148,7 @@ export const createCheckoutSession = async (req, res, next) => {
           quantity: 1,
         },
       ],
-      success_url: `${process.env.APP_URL}/payment-success`,
+      success_url: `${process.env.APP_URL}/payment-success?studentId=${student._id}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${process.env.APP_URL}/payment-cancel`,
       metadata: { studentId: String(student._id) },
     });
