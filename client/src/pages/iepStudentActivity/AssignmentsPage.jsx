@@ -450,7 +450,7 @@ export default function AssignmentsPage() {
                     <p className="mt-2 text-sm text-slate-600">{selectedActivity.description}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Badge className={`shadow-sm ${getActivityTypeChipClass(selectedActivity.type)}`}>
+                    <Badge tone="custom" className={`shadow-sm ${getActivityTypeChipClass(selectedActivity.type)}`}>
                       {titleizeActivity(selectedActivity.type)}
                     </Badge>
                     <Badge tone={selectedActivity.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
@@ -600,7 +600,7 @@ export default function AssignmentsPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge className={`shadow-sm ${getActivityTypeChipClass(item.activityId?.type)}`}>
+                  <Badge tone="custom" className={`shadow-sm ${getActivityTypeChipClass(item.activityId?.type)}`}>
                     {titleizeActivity(item.activityId?.type)}
                   </Badge>
                   <Badge tone={item.activityId?.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
