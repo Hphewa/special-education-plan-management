@@ -14,6 +14,7 @@ import { formatDate, safeMessage } from "../../lib/utils.js";
 import {
   deleteActivityPermanent,
   fetchActivity,
+  getActivityTypeChipClass,
   getActivityTypeTone,
   summarizeResource,
   titleize,
@@ -197,7 +198,7 @@ export default function ActivityDetailPage() {
                 <h2 className="section-title mt-2 text-2xl font-bold text-slate-900">Activity overview</h2>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Badge tone={getActivityTypeTone(activity.type)}>{titleize(activity.type)}</Badge>
+                <Badge className={`shadow-sm ${getActivityTypeChipClass(activity.type)}`}>{titleize(activity.type)}</Badge>
                 <Badge tone={activity.isActive ? "green" : "slate"}>
                   {activity.isActive ? "Active" : "Inactive"}
                 </Badge>

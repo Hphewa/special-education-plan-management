@@ -7,6 +7,8 @@ import ActivitiesPage from '../../../pages/iepActivity/ActivitiesPage.jsx';
 vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
   fetchActivities: vi.fn(),
   ACTIVITY_TYPES: ['READING', 'LISTENING', 'DRAWING', 'SPEAKING', 'QUIZ', 'PRACTICE', 'OTHER'],
+  getActivityTypeChipClass: vi.fn(() => 'chip-class'),
+  getUploadNeedChipClass: vi.fn(() => 'upload-chip-class'),
   titleize: vi.fn((str) => str.charAt(0) + str.slice(1).toLowerCase()),
 }));
 import { fetchActivities } from '../../../pages/iepActivity/activityShared.js';

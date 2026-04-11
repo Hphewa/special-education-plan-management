@@ -74,6 +74,26 @@ export function getActivityTypeTone(type) {
   return "orange";
 }
 
+export function getActivityTypeChipClass(type) {
+  const styles = {
+    READING: "border border-[#f4d7ab] bg-[#fdf0dc] text-[#a56a1f]",
+    LISTENING: "border border-[#bdddf6] bg-[#e8f4fd] text-[#2f6f9f]",
+    DRAWING: "border border-[#f3c7d9] bg-[#fdebf3] text-[#a74f78]",
+    SPEAKING: "border border-[#d8cdf7] bg-[#f1ecfd] text-[#6f4db5]",
+    QUIZ: "border border-[#cfd8fb] bg-[#e9efff] text-[#4967b8]",
+    PRACTICE: "border border-[#c7ead7] bg-[#e8f7ef] text-[#2f7b57]",
+    OTHER: "border border-[#d8dde8] bg-[#f1f4f9] text-[#5f6b82]",
+  };
+
+  return styles[type] || styles.OTHER;
+}
+
+export function getUploadNeedChipClass(needsUpload) {
+  return needsUpload
+    ? "border border-[#f4d7ab] bg-[#fdf0dc] text-[#a56a1f]"
+    : "border border-[#c7ead7] bg-[#e8f7ef] text-[#2f7b57]";
+}
+
 export function summarizeResource(resource) {
   if (resource.kind === "FILE") {
     const parts = String(resource.fileType || "").split("/");

@@ -9,6 +9,7 @@ vi.mock('../../../lib/api.js', () => ({
 }));
 vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
   fetchActivities: vi.fn(),
+  getActivityTypeChipClass: vi.fn(() => 'chip-class'),
   getActivityTypeTone: vi.fn(() => 'slate'),
   titleize: vi.fn((s) => s),
   ACTIVITY_TYPES: [],

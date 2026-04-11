@@ -16,6 +16,8 @@ import { formatDate, safeMessage } from "../../lib/utils.js";
 import {
   ACTIVITY_TYPES,
   fetchActivities,
+  getActivityTypeChipClass,
+  getUploadNeedChipClass,
   titleize,
 } from "./activityShared.js";
 
@@ -26,20 +28,6 @@ const defaultFilters = {
   page: 1,
   limit: 9,
 };
-
-function getActivityTypeBadgeClass(type) {
-  const styles = {
-    READING: "bg-amber-100 text-amber-800",
-    LISTENING: "bg-sky-100 text-sky-800",
-    DRAWING: "bg-pink-100 text-pink-800",
-    SPEAKING: "bg-violet-100 text-violet-800",
-    QUIZ: "bg-indigo-100 text-indigo-800",
-    PRACTICE: "bg-emerald-100 text-emerald-800",
-    OTHER: "bg-slate-100 text-slate-700",
-  };
-
-  return styles[type] || "bg-slate-100 text-slate-700";
-}
 
 export default function ActivitiesPage() {
   const { user } = useAuth();
@@ -238,9 +226,20 @@ export default function ActivitiesPage() {
                         <p className="text-lg font-bold text-slate-900">{activity.title}</p>
                         <p className="mt-2 text-sm leading-7 text-slate-600">{activity.description}</p>
                       </div>
-                      <Badge className={`shrink-0 self-start ${getActivityTypeBadgeClass(activity.type)}`}>
-                        {titleize(activity.type)} Activity
-                      </Badge>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <Badge className={`shrink-0 self-start shadow-sm ${getActivityTypeChipClass(activity.type)}`}>
+                          {titleize(activity.type)} Activity
+                        </Badge>
+                        <Badge
+                          className={`shrink-0 self-start shadow-sm ${getUploadNeedChipClass(
+                            activity.requirements?.some((requirement) => requirement.needsUpload)
+                          )}`}
+                        >
+                          {activity.requirements?.some((requirement) => requirement.needsUpload)
+                            ? "Upload needed"
+                            : "No upload"}
+                        </Badge>
+                      </div>
                     </div>
 
                     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[color:var(--line)] pt-4">

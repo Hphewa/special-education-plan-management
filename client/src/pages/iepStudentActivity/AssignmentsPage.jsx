@@ -15,7 +15,7 @@ import {
   Select,
 } from "../../components/ui.jsx";
 import { formatDate, safeMessage } from "../../lib/utils.js";
-import { fetchActivities, getActivityTypeTone, titleize as titleizeActivity } from "../iepActivity/activityShared.js";
+import { fetchActivities, getActivityTypeChipClass, getActivityTypeTone, titleize as titleizeActivity } from "../iepActivity/activityShared.js";
 import {
   ACTIVITY_MODES,
   ACTIVITY_STATUSES,
@@ -432,7 +432,7 @@ export default function AssignmentsPage() {
                     <p className="mt-2 text-sm text-slate-600">{selectedActivity.description}</p>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <Badge tone={getActivityTypeTone(selectedActivity.type)}>
+                    <Badge className={`shadow-sm ${getActivityTypeChipClass(selectedActivity.type)}`}>
                       {titleizeActivity(selectedActivity.type)}
                     </Badge>
                     <Badge tone={selectedActivity.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
@@ -573,7 +573,9 @@ export default function AssignmentsPage() {
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2">
-                  <Badge tone={getActivityTypeTone(item.activityId?.type)}>{titleizeActivity(item.activityId?.type)}</Badge>
+                  <Badge className={`shadow-sm ${getActivityTypeChipClass(item.activityId?.type)}`}>
+                    {titleizeActivity(item.activityId?.type)}
+                  </Badge>
                   <Badge tone={item.activityId?.requirements?.some((requirement) => requirement.needsUpload) ? "orange" : "green"}>
                     {item.activityId?.requirements?.some((requirement) => requirement.needsUpload)
                       ? "Upload required"

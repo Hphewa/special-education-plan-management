@@ -7,6 +7,7 @@ import ActivityDetailPage from '../../../pages/iepActivity/ActivityDetailPage.js
 vi.mock('../../../pages/iepActivity/activityShared.js', () => ({
   deleteActivityPermanent: vi.fn(),
   fetchActivity: vi.fn(),
+  getActivityTypeChipClass: vi.fn(() => 'chip-class'),
   getActivityTypeTone: vi.fn(() => 'slate'),
   summarizeResource: vi.fn(() => 'Resource'),
   titleize: vi.fn((s) => s),
