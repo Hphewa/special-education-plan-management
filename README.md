@@ -1170,19 +1170,11 @@ Create a new activity.
   "steps": "Show the image and ask the child to match the correct letter.",
   "type": "QUIZ",
   "resources": [],
-  "requirements": [
-    {
-      "label": "Draw the letter",
-      "mustDo": true,
-      "needsUpload": true,
-      "uploadTypes": ["image"],
-      "uploadHint": "Upload a photo of the drawing"
-    }
-  ],
+  "requirements": [],
   "quiz": {
     "questions": [
       {
-        "q": "Which image starts with the letter A?",
+        "q": "Which word starts with the letter A?",
         "options": [
           { "text": "Apple" },
           { "text": "Ball" },
@@ -1190,10 +1182,31 @@ Create a new activity.
           { "text": "Dog" }
         ],
         "correctIndexes": [0]
+      },
+      {
+        "q": "Which word starts with the letter B?",
+        "options": [
+          { "text": "Apple" },
+          { "text": "Ball" },
+          { "text": "Cat" },
+          { "text": "Dog" }
+        ],
+        "correctIndexes": [1]
+      },
+      {
+        "q": "Which word starts with the letter C?",
+        "options": [
+          { "text": "Apple" },
+          { "text": "Ball" },
+          { "text": "Cat" },
+          { "text": "Dog" }
+        ],
+        "correctIndexes": [2]
       }
     ]
   }
 }
+
 ```
 
 **Activity type values:** `READING`, `LISTENING`, `DRAWING`, `SPEAKING`, `QUIZ`, `PRACTICE`, `OTHER`
