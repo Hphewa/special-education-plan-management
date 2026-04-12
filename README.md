@@ -135,52 +135,46 @@ Create the following environment files using the examples below.
 
 ```env
 PORT=5000
-MONGO_URI=mongodb+srv://sep_app:A4NXoosLJAGtuXjU@cluster0.numcru3.mongodb.net/sep_management?appName=Cluster0
-JWT_SECRET=change_this_to_a_long_random_secret
+MONGO_URI=<your_mongodb_connection_string>
+JWT_SECRET=<your_long_random_secret>
 JWT_EXPIRES_IN=7d
-CLIENT_URL=https://special-education-plan-management.vercel.app/
-APP_URL=https://special-education-plan-management.vercel.app/
+CLIENT_URL=<your_frontend_url>
+APP_URL=<local_frontend_url>
 
-#General Email Configuration 
+# Email — Auth
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
+AUTH_SMTP_USER=<your_email>
+AUTH_SMTP_PASS=<your_app_password>
+AUTH_MAIL_FROM=SEP System <your_email>
 
-
-# Authentication Email Configuration 
-AUTH_SMTP_USER=pranee.ariyabandu@gmail.com
-AUTH_SMTP_PASS=ulglxlpnssbfxppq
-AUTH_MAIL_FROM=SEP System <pranee.ariyabandu@gmail.com>
-AUTH_MAIL_REDIRECT_TO=pranee.ariyabandu@gmail.com
-
-# Meeting Email Configuration 
-MEETING_SMTP_USER=sithmikumarasinhe147@gmail.com
-MEETING_SMTP_PASS=eaqgudmtveiasswi
-MEETING_MAIL_FROM=SEP System <sithmikumarasinhe147@gmail.com>
-MEETING_MAIL_REDIRECT_TO=sithmikumarasinhe147@gmail.com
+# Email — Meetings
+MEETING_SMTP_USER=<your_email>
+MEETING_SMTP_PASS=<your_app_password>
+MEETING_MAIL_FROM=SEP System <your_email>
 REMINDER_TEST_MODE=false
 
-# Google Integration Configuration 
-GOOGLE_CLIENT_ID=113388167858-vcp2igpkmio0s6ou6kh3junr0vstoojq.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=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
+# Google Calendar
+GOOGLE_CLIENT_ID=<your_google_client_id>
+GOOGLE_CLIENT_SECRET=<your_google_client_secret>
 GOOGLE_REDIRECT_URI=http://localhost:5000/api/google/oauth2callback
 GOOGLE_CALENDAR_ENABLED=true
-GOOGLE_REFRESH_TOKEN=1//0gik7yapcmqp3CgYIARAAGBASNwF-L9IrhTCwMnjGBtb32jqM6z_h5HLwd-IMjd4d5c0le1m4lj5aUsDmsVkhQCkNkt0zrxNNCBM
-# put YOUR custom calendar id here
+GOOGLE_REFRESH_TOKEN=<your_refresh_token>
 GOOGLE_CALENDAR_ID=primary
 GOOGLE_TIMEZONE=Asia/Colombo
 
-# Cloudinary Configuration
-CLOUDINARY_CLOUD_NAME=dswxk0w8g
-CLOUDINARY_API_KEY=867358385819265
-CLOUDINARY_API_SECRET=18GAbkq1WBNnMDsXcB6OD6NgXHc
+# Cloudinary
+CLOUDINARY_CLOUD_NAME=<your_cloud_name>
+CLOUDINARY_API_KEY=<your_api_key>
+CLOUDINARY_API_SECRET=<your_api_secret>
 
-# Google Integration Configuration - Translation
+# Google Translate
 GOOGLE_APPLICATION_CREDENTIALS=./secrets/translate-service-account.json
-GOOGLE_TRANSLATE_API_KEY=AQ.Ab8RN6J8O96QHeSeQArGJy6-qIN9MtDSVoYC7wG7kjBglisTcg
+GOOGLE_TRANSLATE_API_KEY=<your_translate_api_key>
 
-# Stripe (TEST MODE)
-STRIPE_SECRET_KEY=sk_test_51T4Hb7L4UJ4EpNLqs5B5LZ3YSN7LzfBGhD1RhzR80WdhiP64axTbSJALzk3b02nEN2ZuITt6HeWSbZIDICFngWMw00qCSd4LXa
-STRIPE_WEBHOOK_SECRET=whsec_521f5d07963aa074632ccefc5f14423478983db1ed1600d904c7d6d90377d73b
+# Stripe (use test keys during development)
+STRIPE_SECRET_KEY=<your_stripe_secret_key>
+STRIPE_WEBHOOK_SECRET=<your_stripe_webhook_secret>
 
 ```
 
@@ -189,7 +183,7 @@ STRIPE_WEBHOOK_SECRET=whsec_521f5d07963aa074632ccefc5f14423478983db1ed1600d904c7
 ```env
 VITE_API_URL=http://localhost:5000
 VITE_API_BASE_URL=https://special-education-backend.onrender.com
-VITE_STRIPE_PUBLISHABLE_KEY=pk_test_51T4Hb7L4UJ4EpNLqCS3hyugiF7Raelzy3yyvFeU5qsP2Df7NzujvvQ4QLUJTl1Z9QOxHN9SBSE3pg9RR7cDxpy2x00PZcGUBjv
+VITE_STRIPE_PUBLISHABLE_KEY=<your_stripe_publishable_key>
 ```
 
 ### 5. Start the Backend
@@ -1170,19 +1164,11 @@ Create a new activity.
   "steps": "Show the image and ask the child to match the correct letter.",
   "type": "QUIZ",
   "resources": [],
-  "requirements": [
-    {
-      "label": "Draw the letter",
-      "mustDo": true,
-      "needsUpload": true,
-      "uploadTypes": ["image"],
-      "uploadHint": "Upload a photo of the drawing"
-    }
-  ],
+  "requirements": [],
   "quiz": {
     "questions": [
       {
-        "q": "Which image starts with the letter A?",
+        "q": "Which word starts with the letter A?",
         "options": [
           { "text": "Apple" },
           { "text": "Ball" },
@@ -1190,10 +1176,31 @@ Create a new activity.
           { "text": "Dog" }
         ],
         "correctIndexes": [0]
+      },
+      {
+        "q": "Which word starts with the letter B?",
+        "options": [
+          { "text": "Apple" },
+          { "text": "Ball" },
+          { "text": "Cat" },
+          { "text": "Dog" }
+        ],
+        "correctIndexes": [1]
+      },
+      {
+        "q": "Which word starts with the letter C?",
+        "options": [
+          { "text": "Apple" },
+          { "text": "Ball" },
+          { "text": "Cat" },
+          { "text": "Dog" }
+        ],
+        "correctIndexes": [2]
       }
     ]
   }
 }
+
 ```
 
 **Activity type values:** `READING`, `LISTENING`, `DRAWING`, `SPEAKING`, `QUIZ`, `PRACTICE`, `OTHER`
