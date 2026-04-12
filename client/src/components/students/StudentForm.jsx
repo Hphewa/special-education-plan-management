@@ -48,7 +48,7 @@ export default function StudentForm({
     <form className="space-y-5" onSubmit={onSubmit}>
       <Section
         title="Basic student profile"
-        description="Enter the core learner information exactly as the backend expects."
+        description="Enter the student’s basic details to create the profile."
       >
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Student full name">
@@ -111,7 +111,7 @@ export default function StudentForm({
             </Select>
             <ErrorText>{errors.assignedTeacher}</ErrorText>
           </Field>
-          <Field label="Term fee amount" hint="Optional. The backend stores this on the student profile.">
+          <Field label="Term fee amount">
             <Input
               type="number"
               min="0"
@@ -135,7 +135,7 @@ export default function StudentForm({
 
       <Section
         title="Parent or guardian information"
-        description="Link the active parent account and store the profile fields already required by the backend."
+        description="Select the parent account and fill in the parent or guardian details for the student profile."
       >
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Linked parent account">

@@ -14,6 +14,9 @@ export default function UserForm({
   onCancel,
 }) {
   const isCreate = mode === "create";
+  const phoneHint = isCreate
+    ? "Optional. Must be 10 digits if provided."
+    : "Optional. Must be 9 to 12 digits if provided.";
 
   return (
     <form className="space-y-4" onSubmit={onSubmit}>
@@ -40,11 +43,14 @@ export default function UserForm({
         </Field>
       ) : null}
 
-      <Field label="Phone" hint={!errors.phone ? "Optional. Must be 9 to 12 digits if provided." : undefined}>
+      <Field label="Phone" hint={!errors.phone ? phoneHint : undefined}>
         <Input
           value={form.phone}
           onChange={(event) => onChange("phone", event.target.value)}
           placeholder="0771234567"
+          inputMode={isCreate ? "numeric" : undefined}
+          pattern={isCreate ? "[0-9]*" : undefined}
+          maxLength={isCreate ? 10 : undefined}
         />
         {errors.phone ? <span className="mt-2 block text-xs leading-5 text-[#a04d66]">{errors.phone}</span> : null}
       </Field>

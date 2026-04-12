@@ -34,6 +34,27 @@ function createStudentFormState(student = null) {
   };
 }
 
+const CREATE_STUDENT_FULL_NAME_REGEX = /^[\p{L}\s]+$/u;
+const CREATE_PARENT_NAME_REGEX = /^[\p{L}\s]+$/u;
+const CREATE_PARENT_JOB_REGEX = /^[\p{L}\s]+$/u;
+const CREATE_PARENT_PHONE_REGEX = /^\d{10}$/;
+
+function normalizeCreateStudentFullName(value) {
+  return String(value || "").replace(/[^\p{L}\s]/gu, "");
+}
+
+function normalizeCreateParentName(value) {
+  return String(value || "").replace(/[^\p{L}\s]/gu, "");
+}
+
+function normalizeCreateParentJob(value) {
+  return String(value || "").replace(/[^\p{L}\s]/gu, "");
+}
+
+function normalizeCreateParentPhone(value) {
+  return String(value || "").replace(/\D/g, "").slice(0, 10);
+}
+
 const INITIAL_FILTERS = {
   query: "",
   enrolmentStatus: "ALL",
@@ -195,6 +216,18 @@ export default function StudentsPage() {
   async function handleCreateSubmit(event) {
     event.preventDefault();
     const validationErrors = validateStudentForm(createForm);
+    if (createForm.fullName.trim() && !CREATE_STUDENT_FULL_NAME_REGEX.test(createForm.fullName.trim())) {
+      validationErrors.fullName = "Please enter the student's full name using letters only.";
+    }
+    if (createForm.parentName.trim() && !CREATE_PARENT_NAME_REGEX.test(createForm.parentName.trim())) {
+      validationErrors.parentName = "Please enter the parent or guardian name using letters only.";
+    }
+    if (createForm.parentJob.trim() && !CREATE_PARENT_JOB_REGEX.test(createForm.parentJob.trim())) {
+      validationErrors.parentJob = "Please enter the parent job using letters only.";
+    }
+    if (createForm.parentPhone.trim() && !CREATE_PARENT_PHONE_REGEX.test(createForm.parentPhone.trim())) {
+      validationErrors.parentPhone = "Please enter a parent phone number using numbers only and 10 digits.";
+    }
     setCreateErrors(validationErrors);
     setCreateError("");
     if (Object.keys(validationErrors).length > 0) return;
@@ -402,7 +435,21 @@ export default function StudentsPage() {
           submitting={createSubmitting}
           teachers={teachers}
           parents={parents}
-          onChange={(field, value) => handleFormChange(setCreateForm, field, value)}
+          onChange={(field, value) =>
+            handleFormChange(
+              setCreateForm,
+              field,
+              field === "fullName"
+                ? normalizeCreateStudentFullName(value)
+                : field === "parentName"
+                  ? normalizeCreateParentName(value)
+                : field === "parentJob"
+                  ? normalizeCreateParentJob(value)
+                : field === "parentPhone"
+                  ? normalizeCreateParentPhone(value)
+                  : value
+            )
+          }
           onEmergencyFilesChange={(files) =>
             setCreateForm((current) => ({ ...current, emergencyFiles: Array.from(files || []) }))
           }

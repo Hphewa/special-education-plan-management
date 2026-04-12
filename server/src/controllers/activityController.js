@@ -15,6 +15,20 @@ import {
   validateResources,
 } from "../utils/activityValidation.js";
 
+const withAssignmentMeta = async (activityDoc) => {
+  if (!activityDoc) return activityDoc;
+
+  const hasLinkedAssignments = !!(await StudentActivity.exists({
+    activityId: activityDoc._id,
+    isActive: { $ne: false },
+  }));
+
+  return {
+    ...activityDoc.toObject(),
+    hasLinkedAssignments,
+  };
+};
+
 // POST /api/activities
 export const createActivity = async (req, res, next) => {
   try {
@@ -116,7 +130,8 @@ export const getActivityById = async (req, res, next) => {
       return res.status(404).json({ message: "Activity not found" });
     }
 
-    return successResponse(res, 200, "Activity fetched", activity);
+    const hydratedActivity = await withAssignmentMeta(activity);
+    return successResponse(res, 200, "Activity fetched", hydratedActivity);
   } catch (err) {
     next(err);
   }

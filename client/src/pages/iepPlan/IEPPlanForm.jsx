@@ -24,6 +24,7 @@ export default function IEPPlanForm({
   activities = [],
   loadingActivities = false,
   lockedGoalIds = new Set(),
+  isActivePlan = false,
 }) {
   function updateField(name, value) {
     setForm((current) => {
@@ -210,13 +211,17 @@ export default function IEPPlanForm({
               ))}
             </Select>
           </Field>
-          <Field label="Start date">
+          <Field
+            label="Start date"
+            hint={isActivePlan ? "Locked — cannot be changed after activation" : undefined}
+          >
             <Input
               type="date"
               min={startDateMin}
               value={form.startDate}
               onChange={(e) => updateField("startDate", e.target.value)}
               required
+              disabled={isActivePlan}
             />
           </Field>
           <Field label="End date">
