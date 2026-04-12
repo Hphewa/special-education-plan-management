@@ -30,6 +30,17 @@ const initialCreateForm = {
   role: "TEACHER",
 };
 
+const CREATE_FULL_NAME_REGEX = /^[\p{L}\s]+$/u;
+const CREATE_PHONE_REGEX = /^\d{10}$/;
+
+function normalizeCreateFullName(value) {
+  return String(value || "").replace(/[^\p{L}\s]/gu, "");
+}
+
+function normalizeCreatePhone(value) {
+  return String(value || "").replace(/\D/g, "").slice(0, 10);
+}
+
 const initialFilters = {
   q: "",
   role: "ALL",
@@ -138,6 +149,12 @@ export default function UsersPage() {
   async function handleCreateSubmit(event) {
     event.preventDefault();
     const validationErrors = validateCreateUserForm(createForm);
+    if (createForm.fullName.trim() && !CREATE_FULL_NAME_REGEX.test(createForm.fullName.trim())) {
+      validationErrors.fullName = "Please enter a full name using letters only.";
+    }
+    if (createForm.phone.trim() && !CREATE_PHONE_REGEX.test(createForm.phone.trim())) {
+      validationErrors.phone = "Please enter a 10-digit phone number using numbers only.";
+    }
     setCreateErrors(validationErrors);
     setCreateError("");
     if (Object.keys(validationErrors).length > 0) return;
@@ -351,7 +368,17 @@ export default function UsersPage() {
           formError={createError}
           submitting={creating}
           submitLabel="Create user"
-          onChange={(field, value) => setCreateForm((current) => ({ ...current, [field]: value }))}
+          onChange={(field, value) =>
+            setCreateForm((current) => ({
+              ...current,
+              [field]:
+                field === "fullName"
+                  ? normalizeCreateFullName(value)
+                  : field === "phone"
+                    ? normalizeCreatePhone(value)
+                    : value,
+            }))
+          }
           onSubmit={handleCreateSubmit}
           onCancel={() => {
             setCreateOpen(false);
@@ -427,7 +454,7 @@ export default function UsersPage() {
       <ConfirmDialog
         open={Boolean(deleteUser)}
         title={`Delete ${deleteUser?.fullName || "this user"}?`}
-        message="The backend may block this action if the account is an admin or linked to a student record."
+        message="This account may not be deleted if it belongs to an admin or is already linked to a student profile."
         confirmLabel="Delete user"
         confirmVariant="danger"
         onConfirm={handleDeleteUser}
