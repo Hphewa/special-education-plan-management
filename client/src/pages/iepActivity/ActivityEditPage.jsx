@@ -309,6 +309,10 @@ export default function ActivityEditPage() {
   }
 
   async function handleDelete() {
+    if (activity?.hasLinkedAssignments) {
+      setError("This activity cannot be deleted because it is still linked to assignments.");
+      return;
+    }
     if (!window.confirm("Permanently delete this activity and all uploaded resources?")) return;
     setWorking("delete");
     setError("");
@@ -324,6 +328,7 @@ export default function ActivityEditPage() {
   if (loading) return <LoadingBlock text="Loading activity..." />;
 
   const isOwner = String(activity?.createdByTeacherId) === String(user?._id);
+  const deleteBlockedByAssignments = activity?.hasLinkedAssignments === true;
   if (!isOwner) {
     return (
       <div className="space-y-6">
@@ -356,8 +361,21 @@ export default function ActivityEditPage() {
             <Link to={`/activities/${id}`}>
               <Button variant="ghost">View details</Button>
             </Link>
-            <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
-              {working === "delete" ? "Deleting..." : "Delete permanently"}
+            <Button
+              variant="danger"
+              onClick={handleDelete}
+              disabled={working === "delete" || deleteBlockedByAssignments}
+              title={
+                deleteBlockedByAssignments
+                  ? "This activity cannot be permanently deleted while it is linked to assignments."
+                  : undefined
+              }
+            >
+              {working === "delete"
+                ? "Deleting..."
+                : deleteBlockedByAssignments
+                  ? "Cannot delete"
+                  : "Delete permanently"}
             </Button>
           </div>
         }
@@ -575,8 +593,21 @@ export default function ActivityEditPage() {
                   {working === "deactivate" ? "Working..." : "Deactivate"}
                 </Button>
               ) : null}
-              <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
-                {working === "delete" ? "Deleting..." : "Delete permanently"}
+              <Button
+                variant="danger"
+                onClick={handleDelete}
+                disabled={working === "delete" || deleteBlockedByAssignments}
+                title={
+                  deleteBlockedByAssignments
+                    ? "This activity cannot be permanently deleted while it is linked to assignments."
+                    : undefined
+                }
+              >
+                {working === "delete"
+                  ? "Deleting..."
+                  : deleteBlockedByAssignments
+                    ? "Cannot delete"
+                    : "Delete permanently"}
               </Button>
             </div>
           </Card>

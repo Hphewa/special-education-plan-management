@@ -91,6 +91,14 @@ describe('ActivityDetailPage', () => {
     });
   });
 
+  it('disables delete when the activity is linked to assignments', async () => {
+    fetchActivity.mockResolvedValue({ ...mockActivity, hasLinkedAssignments: true });
+    await act(async () => { renderPage(); });
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /cannot delete/i })).toBeDisabled();
+    });
+  });
+
   it('shows Open assignment audit action for admin', async () => {
     fetchActivity.mockResolvedValue(mockActivity);
     await act(async () => { renderPage(adminUser); });

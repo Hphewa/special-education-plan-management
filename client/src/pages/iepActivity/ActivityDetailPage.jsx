@@ -118,6 +118,10 @@ export default function ActivityDetailPage() {
   }, [activity?._id]);
 
   async function handleDelete() {
+    if (activity?.hasLinkedAssignments) {
+      setError("This activity cannot be deleted because it is still linked to assignments.");
+      return;
+    }
     if (!window.confirm("Permanently delete this activity and all uploaded resources?")) return;
     setWorking("delete");
     setError("");
@@ -134,6 +138,7 @@ export default function ActivityDetailPage() {
   const canManage = user?.role === "TEACHER" && isOwner;
   const isAdmin = user?.role === "ADMIN";
   const canDeleteActivity = canManage || isAdmin;
+  const deleteBlockedByAssignments = activity?.hasLinkedAssignments === true;
   const uploadRequirements = useMemo(
     () => activity?.requirements?.filter((requirement) => requirement.needsUpload) || [],
     [activity]
@@ -173,8 +178,21 @@ export default function ActivityDetailPage() {
               </>
             ) : null}
             {canDeleteActivity ? (
-              <Button variant="danger" onClick={handleDelete} disabled={working === "delete"}>
-                {working === "delete" ? "Deleting..." : "Delete permanently"}
+              <Button
+                variant="danger"
+                onClick={handleDelete}
+                disabled={working === "delete" || deleteBlockedByAssignments}
+                title={
+                  deleteBlockedByAssignments
+                    ? "This activity cannot be permanently deleted while it is linked to assignments."
+                    : undefined
+                }
+              >
+                {working === "delete"
+                  ? "Deleting..."
+                  : deleteBlockedByAssignments
+                    ? "Cannot delete"
+                    : "Delete permanently"}
               </Button>
             ) : null}
             {isAdmin ? (
