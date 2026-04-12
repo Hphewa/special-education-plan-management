@@ -91,7 +91,7 @@ router.post(
   validateObjectId("id", "params"),
   uploadSingle,
   uploadActivityQuizMedia
-);
+); // Upload media (image) for a quiz question or option.
 
 router.delete(
   "/:id/quiz-media",
@@ -99,6 +99,6 @@ router.delete(
   allowRoles("TEACHER"),
   validateObjectId("id", "params"),
   deleteActivityQuizMedia
-);
+); // Delete quiz media (image) from an activity (and delete file from cloud)
 
 export default router;
