@@ -15,6 +15,7 @@ import {
 } from "../../components/ui.jsx";
 import { formatDate, formatDateTime, safeMessage } from "../../lib/utils.js";
 import { getActivityTypeTone } from "../iepActivity/activityShared.js";
+import { getIEPCopy, LANGUAGE_OPTIONS } from "../../lib/iepUiCopy.js";
 import {
   canSubmitQuiz,
   canSubmitWork,
@@ -52,7 +53,7 @@ function getQuizMediaDisplayKind(media) {
   return explicitKind || "FILE";
 }
 
-function QuizMediaBlock({ media }) {
+function QuizMediaBlock({ media, openLabel = "Open" }) {
   if (!media?.url) return null;
   const displayKind = getQuizMediaDisplayKind(media);
 
@@ -90,7 +91,7 @@ function QuizMediaBlock({ media }) {
         rel="noreferrer"
         className="text-sm font-semibold text-[color:var(--brand)]"
       >
-        Open {titleize(displayKind)}
+        {openLabel} {titleize(displayKind)}
       </a>
       {media.thumbnail ? (
         <div className="mt-3 overflow-hidden rounded-xl border border-[color:var(--line)] bg-white">
@@ -119,6 +120,10 @@ export default function StudentActivityDetailPage() {
   const [activeQuizIndex, setActiveQuizIndex] = useState(0);
   const [submissionNotes, setSubmissionNotes] = useState({});
   const [uploadRows, setUploadRows] = useState([]);
+
+  const copy = getIEPCopy(language);
+  const common = copy.common;
+  const c = copy.activity;
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -209,7 +214,7 @@ export default function StudentActivityDetailPage() {
     setError("");
     try {
       await tickDone(id);
-      setNotice("Activity updated.");
+      setNotice(c.activityUpdated);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -220,14 +225,14 @@ export default function StudentActivityDetailPage() {
 
   async function handleSubmitQuiz() {
     if (quizAnswers.some((answer) => typeof answer !== "number")) {
-      setError("Select one answer for each quiz question before submitting.");
+      setError(c.selectAllAnswers);
       return;
     }
     setWorking("quiz");
     setError("");
     try {
       await submitQuizAttempt(id, quizAnswers);
-      setNotice("Quiz submitted.");
+      setNotice(c.quizSubmitted);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -239,7 +244,7 @@ export default function StudentActivityDetailPage() {
   async function handleSubmitWork() {
     const rowsWithFiles = uploadRows.filter((row) => row.file);
     if (rowsWithFiles.length === 0) {
-      setError("Choose at least one file before submitting.");
+      setError(c.chooseFile);
       return;
     }
 
@@ -259,7 +264,7 @@ export default function StudentActivityDetailPage() {
           notes: rowsWithFiles.map((row) => row.note),
         });
       }
-      setNotice("Submission uploaded.");
+      setNotice(c.submissionUploaded);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -273,7 +278,7 @@ export default function StudentActivityDetailPage() {
     setError("");
     try {
       await saveFeedback(id, feedback);
-      setNotice("Feedback saved.");
+      setNotice(c.feedbackSaved);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -287,7 +292,7 @@ export default function StudentActivityDetailPage() {
     setError("");
     try {
       await markComplete(id);
-      setNotice("Assignment marked complete.");
+      setNotice(c.assignmentComplete);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -304,7 +309,7 @@ export default function StudentActivityDetailPage() {
         requirementLabel,
         note: submissionNotes[requirementLabel] || "",
       });
-      setNotice("Submission note updated.");
+      setNotice(c.submissionNoteUpdated);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -314,12 +319,12 @@ export default function StudentActivityDetailPage() {
   }
 
   async function handleDeleteSubmission(requirementLabel) {
-    if (!window.confirm("Delete this submission?")) return;
+    if (!window.confirm(c.confirmDeleteSubmission)) return;
     setWorking(`delete-${requirementLabel}`);
     setError("");
     try {
       await deleteSubmission(id, requirementLabel);
-      setNotice("Submission deleted.");
+      setNotice(c.submissionDeleted);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -329,12 +334,12 @@ export default function StudentActivityDetailPage() {
   }
 
   async function handleDeleteAll() {
-    if (!window.confirm("Delete all submissions for this activity?")) return;
+    if (!window.confirm(c.confirmDeleteAll)) return;
     setWorking("delete-all");
     setError("");
     try {
       await deleteAllSubmissions(id);
-      setNotice("All submissions deleted.");
+      setNotice(c.allSubmissionsDeleted);
       await load();
     } catch (err) {
       setError(safeMessage(err));
@@ -344,7 +349,7 @@ export default function StudentActivityDetailPage() {
   }
 
   async function handleDeleteAssignment() {
-    if (!window.confirm("Permanently delete this assignment? This is allowed only while it is still in Assigned status.")) return;
+    if (!window.confirm(c.confirmDeleteAssignment)) return;
     setWorking("delete-assignment");
     setError("");
     try {
@@ -356,31 +361,37 @@ export default function StudentActivityDetailPage() {
     }
   }
 
-  if (loading) return <LoadingBlock text="Loading assigned activity..." />;
-  if (!item) return <EmptyState title="Assignment not found" text={error || "This student activity is unavailable."} />;
+  if (loading) return <LoadingBlock text={c.loadingActivity} />;
+  if (!item) return <EmptyState title={c.assignmentNotFound} text={error || c.activityUnavailable} />;
 
   return (
     <div className="space-y-6">
       <PageIntro
-        eyebrow={user.role === "TEACHER" ? "Teacher" : user.role === "PARENT" ? "Parent" : "Admin"}
-        title={activity?.title || "Assigned activity"}
-        subtitle="Follow the backend rules for the exact completion path, whether this is homework, school work, uploads, or a quiz."
+        eyebrow={
+          user.role === "TEACHER"
+            ? common.teacherEyebrow
+            : user.role === "PARENT"
+              ? common.parentEyebrow
+              : common.adminEyebrow
+        }
+        title={activity?.title || c.assignedActivity}
+        subtitle={c.subtitle}
         actions={
           <>
             <Link to="/assignments">
-              <Button variant="secondary">Back to assignments</Button>
+              <Button variant="secondary">{c.backToAssignments}</Button>
             </Link>
             {canDeleteAssignment ? (
               <Button variant="danger" onClick={handleDeleteAssignment} disabled={working === "delete-assignment"}>
-                {working === "delete-assignment" ? "Deleting..." : "Delete"}
+                {working === "delete-assignment" ? c.deleting : c.delete}
               </Button>
             ) : null}
             {isParent ? (
               <div className="min-w-[170px]">
                 <Select value={language} onChange={(event) => setLanguage(event.target.value)}>
-                  <option value="en">English</option>
-                  <option value="si">Sinhala</option>
-                  <option value="ta">Tamil</option>
+                  {LANGUAGE_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
                 </Select>
               </div>
             ) : null}
@@ -397,9 +408,9 @@ export default function StudentActivityDetailPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="text-sm text-slate-500">
-                  Due {formatDate(actionItem?.dueDate)} | Student {actionItem?.studentId?.fullName || "-"}
+                  {c.due} {formatDate(actionItem?.dueDate)} | {c.student} {actionItem?.studentId?.fullName || "-"}
                 </p>
-                <h2 className="section-title mt-2 text-2xl font-bold text-slate-900">Activity information</h2>
+                <h2 className="section-title mt-2 text-2xl font-bold text-slate-900">{c.activityInformation}</h2>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Badge tone={getActivityTypeTone(activity?.type)}>{titleize(activity?.type)}</Badge>
@@ -410,18 +421,18 @@ export default function StudentActivityDetailPage() {
 
             <div className="mt-5 space-y-5">
               <div>
-                <p className="text-sm font-semibold text-slate-800">Description</p>
+                <p className="text-sm font-semibold text-slate-800">{c.description}</p>
                 <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{activity?.description}</p>
               </div>
               <div>
-                <p className="text-sm font-semibold text-slate-800">Steps</p>
+                <p className="text-sm font-semibold text-slate-800">{c.steps}</p>
                 <p className="mt-2 whitespace-pre-wrap text-sm text-slate-600">{activity?.steps}</p>
               </div>
             </div>
           </Card>
 
           <Card>
-            <h2 className="section-title text-2xl font-bold text-slate-900">Requirements and resources</h2>
+            <h2 className="section-title text-2xl font-bold text-slate-900">{c.requirementsAndResources}</h2>
             <div className="mt-5 space-y-4">
               {displayUploadRequirements.length ? (
                 displayUploadRequirements.map((requirement, index) => (
@@ -429,14 +440,14 @@ export default function StudentActivityDetailPage() {
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <p className="font-bold text-slate-900">{requirement.label}</p>
                       <Badge tone={requirement.needsUpload ? "orange" : "green"}>
-                        {requirement.needsUpload ? "Upload required" : "No upload"}
+                        {requirement.needsUpload ? c.uploadRequired : c.noUpload}
                       </Badge>
                     </div>
                     {requirement.uploadHint ? <p className="mt-3 text-sm text-slate-600">{requirement.uploadHint}</p> : null}
                   </div>
                 ))
               ) : (
-                <p className="text-sm text-slate-500">No requirement records were attached to this activity.</p>
+                <p className="text-sm text-slate-500">{c.noRequirements}</p>
               )}
 
               {activity?.resources?.length ? (
@@ -452,7 +463,7 @@ export default function StudentActivityDetailPage() {
                         rel="noreferrer"
                         className="text-sm font-semibold text-[color:var(--brand)]"
                       >
-                        Open resource
+                        {c.openResource}
                       </a>
                     </div>
                   </div>
@@ -465,10 +476,10 @@ export default function StudentActivityDetailPage() {
             <Card>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="section-title text-2xl font-bold text-slate-900">Quiz</h2>
+                  <h2 className="section-title text-2xl font-bold text-slate-900">{c.quiz}</h2>
                   {currentQuizQuestion ? (
                     <p className="mt-2 text-sm text-slate-600">
-                      Question {activeQuizIndex + 1} of {quizQuestions.length}
+                      {c.questionLabel} {activeQuizIndex + 1} {c.of} {quizQuestions.length}
                     </p>
                   ) : null}
                 </div>
@@ -479,7 +490,7 @@ export default function StudentActivityDetailPage() {
                       onClick={() => setActiveQuizIndex((current) => Math.max(0, current - 1))}
                       disabled={activeQuizIndex === 0}
                     >
-                      Previous
+                      {c.previous}
                     </Button>
                     <Button
                       variant="secondary"
@@ -488,7 +499,7 @@ export default function StudentActivityDetailPage() {
                       }
                       disabled={activeQuizIndex === quizQuestions.length - 1}
                     >
-                      Next
+                      {c.next}
                     </Button>
                   </div>
                 ) : null}
@@ -499,13 +510,17 @@ export default function StudentActivityDetailPage() {
                     <div className="rounded-[24px] border border-[color:var(--line)] bg-white/85 px-5 py-6 text-center">
                       <div className="flex flex-wrap items-center justify-center gap-2">
                         <Badge tone={getActivityTypeTone(activity?.type)}>{titleize(activity?.type)}</Badge>
-                        <Badge tone="blue">Question {activeQuizIndex + 1}</Badge>
+                        <Badge tone="blue">{c.questionLabel} {activeQuizIndex + 1}</Badge>
                       </div>
                       <p className="mt-4 text-lg font-bold text-slate-900">{currentQuizQuestion.q}</p>
                       {currentQuizQuestion.media?.length ? (
                         <div className="mx-auto mt-5 grid max-w-xl gap-3">
                           {currentQuizQuestion.media.map((media, mediaIndex) => (
-                            <QuizMediaBlock key={`question-media-${activeQuizIndex}-${mediaIndex}`} media={media} />
+                            <QuizMediaBlock
+                              key={`question-media-${activeQuizIndex}-${mediaIndex}`}
+                              media={media}
+                              openLabel={c.open}
+                            />
                           ))}
                         </div>
                       ) : null}
@@ -521,21 +536,21 @@ export default function StudentActivityDetailPage() {
                       >
                         <p className="font-semibold">
                           {isCurrentAnswerCorrect ? (
-                            <><span aria-hidden="true">&#10003;</span>{" "}Correct</>
+                            <><span aria-hidden="true">&#10003;</span>{" "}{c.correct}</>
                           ) : (
-                            <><span aria-hidden="true">&#10005;</span>{" "}Incorrect</>
+                            <><span aria-hidden="true">&#10005;</span>{" "}{c.incorrect}</>
                           )}
                         </p>
                         <p className="mt-1">
-                          Your answer:{" "}
+                          {c.yourAnswer}{" "}
                           <span className="font-semibold text-slate-900">
                             {currentSubmittedAnswer !== null
-                              ? currentQuizQuestion.options?.[currentSubmittedAnswer]?.text || "Not available"
-                              : "No answer recorded"}
+                              ? currentQuizQuestion.options?.[currentSubmittedAnswer]?.text || c.notAvailable
+                              : c.noAnswerRecorded}
                           </span>
                         </p>
                         <p className="mt-1">
-                          Correct answer:{" "}
+                          {c.correctAnswer}{" "}
                           <span className="font-semibold text-slate-900">
                             {currentCorrectAnswerLabels.length ? currentCorrectAnswerLabels.join(", ") : "-"}
                           </span>
@@ -591,6 +606,7 @@ export default function StudentActivityDetailPage() {
                                       <QuizMediaBlock
                                         key={`option-media-${activeQuizIndex}-${optionIndex}-${mediaIndex}`}
                                         media={media}
+                                        openLabel={c.open}
                                       />
                                     ))}
                                   </div>
@@ -609,12 +625,12 @@ export default function StudentActivityDetailPage() {
                                     }`}
                                   >
                                     <span aria-hidden="true">{isCorrect ? "\u2713" : "\u2715"}</span>{" "}
-                                    Your answer
+                                    {c.yourAnswerBadge}
                                   </span>
                                 ) : null}
                                 {isCorrect ? (
                                   <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                                    <span aria-hidden="true">&#10003;</span>{" "}Correct answer
+                                    <span aria-hidden="true">&#10003;</span>{" "}{c.correctAnswerBadge}
                                   </span>
                                 ) : null}
                               </div>
@@ -632,33 +648,33 @@ export default function StudentActivityDetailPage() {
 
         <div className="space-y-6">
           <Card>
-            <h2 className="section-title text-2xl font-bold text-slate-900">Assignment status</h2>
+            <h2 className="section-title text-2xl font-bold text-slate-900">{c.assignmentStatus}</h2>
             <div className="mt-5 space-y-3 text-sm text-slate-600">
-              <p>Status: <span className="font-semibold text-slate-900">{titleize(actionItem?.status)}</span></p>
-              <p>Mode: <span className="font-semibold text-slate-900">{titleize(actionItem?.activityMode)}</span></p>
-              <p>Quiz attempt: <span className="font-semibold text-slate-900">{actionItem?.quizAttempt?.attemptedAt ? "Submitted" : "Not yet"}</span></p>
-              <p>Submissions: <span className="font-semibold text-slate-900">{actionItem?.submissions?.length || 0}</span></p>
+              <p>{c.statusLabel} <span className="font-semibold text-slate-900">{titleize(actionItem?.status)}</span></p>
+              <p>{c.modeLabel} <span className="font-semibold text-slate-900">{titleize(actionItem?.activityMode)}</span></p>
+              <p>{c.quizAttemptLabel} <span className="font-semibold text-slate-900">{actionItem?.quizAttempt?.attemptedAt ? c.submittedBadge : c.notYet}</span></p>
+              <p>{c.submissionsLabel} <span className="font-semibold text-slate-900">{actionItem?.submissions?.length || 0}</span></p>
             </div>
 
             <div className="mt-5 flex flex-wrap gap-3">
               {canUseTickDone ? (
                 <Button onClick={handleTickDone} disabled={working === "tick"}>
-                  {working === "tick" ? "Updating..." : "Tick done"}
+                  {working === "tick" ? c.updating : c.tickDone}
                 </Button>
               ) : null}
               {canQuiz ? (
                 <Button variant="accent" onClick={handleSubmitQuiz} disabled={working === "quiz"}>
-                  {working === "quiz" ? "Submitting..." : "Submit quiz"}
+                  {working === "quiz" ? c.submitting : c.submitQuiz}
                 </Button>
               ) : null}
               {canUpload ? (
                 <Button variant="accent" onClick={handleSubmitWork} disabled={working === "upload"}>
-                  {working === "upload" ? "Uploading..." : "Submit work"}
+                  {working === "upload" ? c.uploading : c.submitWork}
                 </Button>
               ) : null}
               {canReview ? (
                 <Button variant="secondary" onClick={handleMarkComplete} disabled={working === "complete"}>
-                  {working === "complete" ? "Updating..." : "Mark complete"}
+                  {working === "complete" ? c.updating : c.markComplete}
                 </Button>
               ) : null}
             </div>
@@ -666,18 +682,18 @@ export default function StudentActivityDetailPage() {
 
           {canUpload ? (
             <Card>
-              <h2 className="section-title text-xl font-bold text-slate-900">Upload submission</h2>
+              <h2 className="section-title text-xl font-bold text-slate-900">{c.uploadSubmission}</h2>
               <div className="mt-5 space-y-4">
                 {uploadRows.map((row, index) => (
                   <div key={`${row.requirementLabel}-${index}`} className="rounded-[24px] bg-white/75 p-5">
                     {uploadRequirements.length > 1 ? (
-                      <Field label="Requirement">
+                      <Field label={c.requirement}>
                         <select
                           value={row.requirementLabel}
                           onChange={(event) => updateUploadRow(index, "requirementLabel", event.target.value)}
                           className="w-full rounded-2xl border border-[color:var(--line)] bg-white/80 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-[color:var(--focus)] focus:ring-4 focus:ring-[color:var(--focus-ring)]"
                         >
-                          <option value="">Select requirement</option>
+                          <option value="">{c.selectRequirement}</option>
                           {uploadRequirements.map((requirement) => (
                             <option key={requirement.label} value={requirement.label}>
                               {requirement.label}
@@ -694,7 +710,7 @@ export default function StudentActivityDetailPage() {
                       className="block text-sm text-slate-600"
                     />
                     <div className="mt-3">
-                      <Field label="Note">
+                      <Field label={c.note}>
                         <Textarea
                           rows={3}
                           value={row.note}
@@ -711,10 +727,10 @@ export default function StudentActivityDetailPage() {
           {(actionItem?.submissions?.length || 0) > 0 ? (
             <Card>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="section-title text-xl font-bold text-slate-900">Submissions</h2>
+                <h2 className="section-title text-xl font-bold text-slate-900">{c.submissions}</h2>
                 {(user.role === "TEACHER" || user.role === "PARENT") && actionItem.status !== "COMPLETED" ? (
                   <Button variant="danger" onClick={handleDeleteAll} disabled={working === "delete-all"}>
-                    {working === "delete-all" ? "Deleting..." : "Delete all"}
+                    {working === "delete-all" ? c.deletingAll : c.deleteAll}
                   </Button>
                 ) : null}
               </div>
@@ -724,15 +740,15 @@ export default function StudentActivityDetailPage() {
                   <div key={submission.requirementLabel} className="rounded-[24px] bg-white/75 p-5">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
-                        <p className="font-bold text-slate-900">{submission.requirementLabel || "Submission"}</p>
-                        <p className="mt-2 text-sm text-slate-600">Submitted {formatDateTime(submission.submittedAt)}</p>
+                        <p className="font-bold text-slate-900">{submission.requirementLabel || c.submissionFallback}</p>
+                        <p className="mt-2 text-sm text-slate-600">{c.submittedOn} {formatDateTime(submission.submittedAt)}</p>
                         <a
                           href={submission.fileUrl}
                           target="_blank"
                           rel="noreferrer"
                           className="mt-2 inline-block text-sm font-semibold text-[color:var(--brand)]"
                         >
-                          Open file
+                          {c.openFile}
                         </a>
                       </div>
                       {(user.role === "TEACHER" || user.role === "PARENT") && actionItem.status !== "COMPLETED" ? (
@@ -741,7 +757,7 @@ export default function StudentActivityDetailPage() {
                           onClick={() => handleDeleteSubmission(submission.requirementLabel)}
                           disabled={working === `delete-${submission.requirementLabel}`}
                         >
-                          Delete
+                          {c.delete}
                         </Button>
                       ) : null}
                     </div>
@@ -763,7 +779,7 @@ export default function StudentActivityDetailPage() {
                           onClick={() => handleSaveSubmissionNote(submission.requirementLabel)}
                           disabled={working === `note-${submission.requirementLabel}`}
                         >
-                          {working === `note-${submission.requirementLabel}` ? "Saving..." : "Save note"}
+                          {working === `note-${submission.requirementLabel}` ? c.saving : c.saveNote}
                         </Button>
                       </div>
                     ) : submission.note ? (
@@ -777,36 +793,36 @@ export default function StudentActivityDetailPage() {
 
           {user.role === "TEACHER" ? (
             <Card>
-              <h2 className="section-title text-xl font-bold text-slate-900">Teacher feedback</h2>
+              <h2 className="section-title text-xl font-bold text-slate-900">{c.teacherFeedback}</h2>
               <div className="mt-5 space-y-4">
                 <Textarea rows={4} value={feedback} onChange={(event) => setFeedback(event.target.value)} />
                 <Button variant="secondary" onClick={handleSaveFeedback} disabled={working === "feedback"}>
-                  {working === "feedback" ? "Saving..." : "Save feedback"}
+                  {working === "feedback" ? c.saving : c.saveFeedback}
                 </Button>
               </div>
             </Card>
           ) : actionItem?.teacherFeedback?.comment ? (
             <Card>
-              <h2 className="section-title text-xl font-bold text-slate-900">Teacher feedback</h2>
+              <h2 className="section-title text-xl font-bold text-slate-900">{c.teacherFeedback}</h2>
               <p className="mt-4 text-sm text-slate-600">{actionItem.teacherFeedback.comment}</p>
             </Card>
           ) : null}
 
           {actionItem?.quizAttempt?.attemptedAt ? (
             <Card>
-              <h2 className="section-title text-xl font-bold text-slate-900">Quiz result</h2>
+              <h2 className="section-title text-xl font-bold text-slate-900">{c.quizResult}</h2>
               <div className="mt-4 space-y-3">
                 <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3">
                   <p className="text-sm text-emerald-800">
-                    Score: <span className="font-semibold text-emerald-900">{actionItem.quizAttempt.score}</span>
+                    {c.score}: <span className="font-semibold text-emerald-900">{actionItem.quizAttempt.score}</span>
                     <span className="text-slate-600"> / {quizQuestions.length}</span>
                   </p>
                 </div>
                 <p className="text-sm text-slate-600">
-                  Submitted {formatDateTime(actionItem.quizAttempt.attemptedAt)}
+                  {c.submittedOn} {formatDateTime(actionItem.quizAttempt.attemptedAt)}
                 </p>
                 <p className="text-sm text-slate-500">
-                  Use the question navigator to review the selected answer and the correct answer.
+                  {c.quizResultHint}
                 </p>
               </div>
             </Card>
