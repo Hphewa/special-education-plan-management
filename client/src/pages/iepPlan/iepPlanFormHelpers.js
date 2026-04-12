@@ -14,7 +14,11 @@ export function getTodayDateInput() {
 
 function parseDateOnly(value) {
   if (!value) return null;
-  const date = new Date(`${value}T00:00:00`);
+  // Normalise to YYYY-MM-DD before appending the time component so that full
+  // ISO timestamps from the API (e.g. "2026-04-03T00:00:00.000Z") don't
+  // produce an invalid date string when concatenated with "T00:00:00".
+  const dateStr = String(value).slice(0, 10);
+  const date = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(date.getTime())) return null;
   date.setHours(0, 0, 0, 0);
   return date;
@@ -184,6 +188,9 @@ export function validatePlanForm(form, currentPlanStatus = null, originalStartDa
   }
 
   const isStartDateChanged = !initialStartDate || startDate.getTime() !== initialStartDate.getTime();
+  if (isStartDateChanged && currentPlanStatus === "ACTIVE") {
+    return "Start date cannot be changed after the plan is activated.";
+  }
   if (isStartDateChanged && startDate < today) {
     return "Start date cannot be in the past.";
   }
