@@ -33,6 +33,7 @@ const getTransporter = (profile) => {
     port,
     secure: false, // 587 uses STARTTLS
     auth: { user, pass },
+    family: 4, // force IPv4 — Render free tier blocks outbound IPv6
     connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 10000),
     greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS || 10000),
     socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS || 20000),
