@@ -90,7 +90,9 @@ export const createCalendarEvent = async ({
   const response = await calendar.events.insert({
     calendarId,
     requestBody: event,
-    sendUpdates: "all",
+    // Keep the calendar event in sync without letting Google send its own
+    // attendee emails. SEP's custom .ics emails handle invite/update/cancel UX.
+    sendUpdates: "none",
     ...(conferenceDataVersion ? { conferenceDataVersion } : {}),
   });
 
@@ -147,7 +149,7 @@ export const updateCalendarEvent = async ({
   await calendar.events.patch({
     calendarId,
     eventId: googleEventId,
-    sendUpdates: "all",
+    sendUpdates: "none",
     requestBody,
   });
 };
@@ -168,6 +170,6 @@ export const deleteCalendarEvent = async (googleEventId) => {
   await calendar.events.delete({
     calendarId,
     eventId: googleEventId,
-    sendUpdates: "all",
+    sendUpdates: "none",
   });
 };
