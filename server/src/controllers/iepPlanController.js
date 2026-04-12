@@ -520,8 +520,25 @@ export const updateIEPPlan = async (req, res, next) => {
     const finalStartDate = updates.startDate || plan.startDate;
     const finalEndDate = updates.endDate || plan.endDate;
 
+    // Only enforce "no past start date" when the user is actually setting a
+    // NEW start date that differs from the one already saved.  The frontend
+    // always sends the current startDate in the payload, so checking mere
+    // presence of updates.startDate would incorrectly block edits on plans
+    // whose start date is already in the past.
+    const incomingStart  = updates.startDate ? startOfDay(updates.startDate) : null;
+    const existingStart  = startOfDay(plan.startDate);
+    const startDateChanged =
+      incomingStart !== null &&
+      existingStart !== null &&
+      incomingStart.getTime() !== existingStart.getTime();
+
+    // Once a plan is ACTIVE its start date is locked.
+    if (startDateChanged && plan.planStatus === "ACTIVE") {
+      return res.status(400).json({ message: "Start date cannot be changed after the plan is activated." });
+    }
+
     const dateErr = validatePlanDates(finalStartDate, finalEndDate, {
-      enforceStartNotPast: Boolean(updates.startDate),
+      enforceStartNotPast: startDateChanged,
     });
     if (dateErr) return res.status(400).json({ message: dateErr });
 

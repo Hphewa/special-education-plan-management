@@ -222,6 +222,7 @@ export default function IEPPlanEditPage() {
             statusOptions={statusOptions}
             enableActivityAssignments
             lockedGoalIds={lockedGoalIds}
+            isActivePlan={plan?.planStatus === "ACTIVE"}
             onCancel={
               <Link to={`/iep-plans/${id}`}>
                 <Button variant="secondary">Cancel</Button>
