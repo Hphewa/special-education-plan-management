@@ -1,13 +1,13 @@
 import Meeting from "../models/meetingModel.js";
 import Student from "../models/studentModel.js";
 import IEPPlan from "../models/iepPlanModel.js";
-import User from "../models/userModel.js";
 import {
   createCalendarEvent,
   updateCalendarEvent,
   deleteCalendarEvent,
 } from "../utils/googleCalendar.js";
 import { sendMeetingInviteEmails } from "../utils/meetingInviteEmail.js";
+import { dedupeEmails, getMeetingRecipientEmails } from "../utils/meetingRecipients.js";
 
 /* ---------------------------
    Helpers
@@ -124,13 +124,6 @@ const buildTeacherStudentFilter = (teacherId) => ({
     { teacherId },
   ],
 });
-
-const getParentEmailsByIds = async (parentUserIds = []) => {
-  if (!parentUserIds.length) return [];
-
-  const parents = await User.find({ _id: { $in: parentUserIds } }).select("email").lean();
-  return parents.map((p) => p.email).filter(Boolean);
-};
 
 const ensureNoMeetingOverlap = async ({
   reqUser,
@@ -635,9 +628,13 @@ export const createMeeting = async (req, res, next) => {
       let nextGoogleEventLink = meeting.googleEventLink || "";
 
       try {
-        parentEmails = await getParentEmailsByIds(parentUserIds);
+        parentEmails = await getMeetingRecipientEmails({
+          parentUserIds,
+          studentIds: studentDocs.map((student) => student._id),
+          preloadedStudents: studentDocs,
+        });
 
-        const attendees = [...new Set([req.user.email, ...parentEmails])].filter(Boolean);
+        const attendees = dedupeEmails([req.user.email, ...parentEmails]);
 
         const eventDescription =
           `Created By Role: ${req.user.role}\n` +
@@ -680,7 +677,7 @@ export const createMeeting = async (req, res, next) => {
 
       try {
         const inviteResults = await sendMeetingInviteEmails({
-          recipients: [req.user.email, ...parentEmails],
+          recipients: dedupeEmails([req.user.email, ...parentEmails]),
           title: meeting.title,
           meetingType: meeting.meetingType,
           startAt: meeting.startAt,
@@ -948,7 +945,11 @@ export const updateMeeting = async (req, res, next) => {
     });
 
     await scheduleBackgroundTask("Meeting update side effects", async () => {
-      const parentEmails = await getParentEmailsByIds(meeting.parentUsers);
+      const parentEmails = await getMeetingRecipientEmails({
+        parentUserIds: meeting.parentUsers,
+        studentIds: meeting.students,
+      });
+      const recipients = dedupeEmails([req.user.email, ...parentEmails]);
 
       try {
         if (meeting.googleEventId) {
@@ -968,7 +969,7 @@ export const updateMeeting = async (req, res, next) => {
             description: eventDescription,
             startAt: meeting.startAt,
             endAt: meeting.endAt,
-            attendees: [req.user.email, ...parentEmails],
+            attendees: recipients,
             meetingLink: meeting.meetingLink || "",
           });
         }
@@ -979,7 +980,7 @@ export const updateMeeting = async (req, res, next) => {
       try {
         const inviteResults = await sendMeetingInviteEmails({
           mode: "update",
-          recipients: [req.user.email, ...parentEmails],
+          recipients,
           title: meeting.title,
           meetingType: meeting.meetingType,
           startAt: meeting.startAt,
@@ -1042,7 +1043,11 @@ export const deleteMeeting = async (req, res, next) => {
 
     if (!isCompleted) {
       await scheduleBackgroundTask("Meeting delete side effects", async () => {
-        const parentEmails = await getParentEmailsByIds(meetingSnapshot.parentUsers);
+        const parentEmails = await getMeetingRecipientEmails({
+          parentUserIds: meetingSnapshot.parentUsers,
+          studentIds: meetingSnapshot.students,
+        });
+        const recipients = dedupeEmails([req.user.email, ...parentEmails]);
 
         try {
           await deleteCalendarEvent(meetingSnapshot.googleEventId);
@@ -1053,7 +1058,7 @@ export const deleteMeeting = async (req, res, next) => {
         try {
           const inviteResults = await sendMeetingInviteEmails({
             mode: "cancel",
-            recipients: [req.user.email, ...parentEmails],
+            recipients,
             title: meetingSnapshot.title,
             meetingType: meetingSnapshot.meetingType,
             startAt: meetingSnapshot.startAt,

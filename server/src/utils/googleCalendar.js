@@ -22,6 +22,12 @@ const getOAuthClient = () => {
 
 const getCalendarId = () => process.env.GOOGLE_CALENDAR_ID || "primary";
 const getTimezone = () => process.env.GOOGLE_TIMEZONE || "Asia/Colombo";
+const getSendUpdatesMode = () => {
+  const raw = String(process.env.GOOGLE_CALENDAR_SEND_UPDATES || "all").trim().toLowerCase();
+  if (raw === "externalonly") return "externalOnly";
+  if (raw === "none") return "none";
+  return "all";
+};
 const getInviteOverrideEmails = () =>
   String(process.env.GOOGLE_INVITE_OVERRIDE_EMAIL || "")
     .split(",")
@@ -90,9 +96,9 @@ export const createCalendarEvent = async ({
   const response = await calendar.events.insert({
     calendarId,
     requestBody: event,
-    // Keep the calendar event in sync without letting Google send its own
-    // attendee emails. SEP's custom .ics emails handle invite/update/cancel UX.
-    sendUpdates: "none",
+    // Attendees must receive Google Calendar create/update/cancel notices so
+    // their calendar entries stay in sync with SEP meeting changes.
+    sendUpdates: getSendUpdatesMode(),
     ...(conferenceDataVersion ? { conferenceDataVersion } : {}),
   });
 
@@ -149,7 +155,7 @@ export const updateCalendarEvent = async ({
   await calendar.events.patch({
     calendarId,
     eventId: googleEventId,
-    sendUpdates: "none",
+    sendUpdates: getSendUpdatesMode(),
     requestBody,
   });
 };
@@ -170,6 +176,6 @@ export const deleteCalendarEvent = async (googleEventId) => {
   await calendar.events.delete({
     calendarId,
     eventId: googleEventId,
-    sendUpdates: "none",
+    sendUpdates: getSendUpdatesMode(),
   });
 };
